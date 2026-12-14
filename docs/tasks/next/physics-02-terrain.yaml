@@ -1,0 +1,37 @@
+id: physics-02
+title: angular terrain and crash
+after: [physics-01]
+purpose: Let the bike ride over steps, spikes and drops with no body inside the line, and end the ride on a head crash.
+scope: The task changes src/physics.ts. It does not change the design inputs, except the drive factor if the feel changes.
+
+design:
+  - part: Substeps
+    does: The step divides into equal substeps so that no body moves more than one quarter of a wheel radius per substep.
+  - part: Contact order
+    does: The contact resolves the overlaps of one body from the deepest to the least deep, in four passes per substep. A segment end point counts as a contact point.
+  - part: Frame points
+    does: >-
+      The frame carries the rider head point, two points under the engine and one at the tail, fixed in frame coordinates from the rest geometry.
+      They collide with the line like the wheels, with no spin.
+  - part: Crash
+    does: A head point contact sets the crash cause to head. The world steps on after the crash, and the controls no longer act.
+
+acceptance:
+  - At top speed the bike passes a 0.5 m step, a 0.4 m spike and a 3 m drop with no wheel inside the line.
+  - A fall from 10 m onto a spike leaves no body inside the line.
+  - Gas and lean back on a flat line flip the bike backwards into a head crash within 3 s.
+  - A frame contact under the engine does not end the ride.
+
+steps:
+  - Write the substeps and the contact order.
+  - Write the frame points and their contact.
+  - Write the crash.
+  - Debug rides over steps, spikes, drops and a mixed rough line headless.
+  - Check that the feel of physics-01 still holds.
+
+limits:
+  - The test lines are written in the headless runs. The track generator comes in tracks-01.
+
+results: []
+
+references: {}

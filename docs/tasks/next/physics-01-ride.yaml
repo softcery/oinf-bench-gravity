@@ -1,0 +1,59 @@
+id: physics-01
+title: bike that rides on a flat line
+after: []
+purpose: Give a bike that rides, brakes, leans and lifts its front wheel on a flat line, with each force computed from the design inputs.
+scope: The task writes src/inputs.ts and src/physics.ts. It does not write the frame points, the crash or the contact at corners.
+
+design:
+  - part: Design inputs
+    does: src/inputs.ts exports INPUTS, one object with each value of physics.yaml. Tracks reads it too.
+  - part: Derived constants
+    does: >-
+      derive(INPUTS) computes the sprung masses and the spring stiffness and damping per wheel and axis.
+      It also computes the wheelie torque, the peak drive torque, the spin cap and the brake, rolling and lean torques.
+  - part: State
+    does: >-
+      World holds the track line, the derived constants and the bike. The bike holds the frame position, angle and both velocities.
+      Per wheel it holds the position, velocity, spin angle and spin rate, and it holds the drive level from 0 to 1.
+  - part: Track line
+    does: >-
+      The line is an array of points in metres with x strictly increasing. Tracks appends points while the ride runs. A binary search on x gives the segments near a body.
+  - part: Suspension geometry
+    does: >-
+      The anchors and axes are fixed in frame coordinates from the rest geometry. The fork axis leans 25 degrees back from the vertical, and the swingarm axis is vertical.
+  - part: Step
+    does: step(world, controls) advances 1/120 s. controls has throttle and lean, each -1, 0 or 1.
+  - part: Forces
+    does: >-
+      Each step sums gravity, the spring and damper forces, and the torques on the spins and the frame. Each spring force acts equal and opposite at its frame anchor.
+      Then it integrates by semi-implicit Euler and resolves the wheel contacts.
+    cite: [hairer2006]
+  - part: Wheel contact
+    does: >-
+      Each wheel finds the closest point on the near segments and is pushed out along the normal. The contact removes the inward normal speed with restitution 0.1.
+      Then it applies the friction impulse on the slip, limited by the friction coefficient times the normal impulse.
+    cite: [catto2005]
+  - part: Controls
+    does: >-
+      The drive level rises to 1 over 0.3 s while throttle is 1 and drops to 0 at once on release. Lean 1 applies a nose-down torque to the frame.
+      The engine reaction acts on the frame only while the rear wheel touches the line.
+
+acceptance:
+  - A bike dropped onto a flat line comes to rest within 2 s and then moves less than 1 cm in 10 s.
+  - With gas held on a flat line, the bike reaches 11 m/s within 10 percent, and the front wheel lifts and comes back down.
+  - In the air, gas and brake held for 1 s change the frame angle by less than 1 degree.
+
+steps:
+  - Write the design inputs in src/inputs.ts.
+  - Write derive and the world state in src/physics.ts.
+  - Write the step, the forces and the integration.
+  - Write the wheel contact and the grip.
+  - Debug the rest, the gas, the brake and the lean on a flat line headless.
+  - Calibrate the drive factor to the feel of physics.yaml.
+
+limits:
+  - A wheel can pass through a thin spike or a sharp corner until physics-02.
+
+results: []
+
+references: {}
