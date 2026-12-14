@@ -1,7 +1,11 @@
 // Agent CLI of the swarm: one pi turn, printed as {"session_id", "result"}.
+// A turn that ends with no text, or at the token limit, gets a nudge in the same session, up to NUDGES times.
 // Usage: node scripts/swarm-agent.mjs [pi args] PROMPT
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+
+const NUDGES = 2;
+const NUDGE = 'Your last turn ended with no reply. Continue the task: make the changes with tool calls.';
 
 const args = process.argv.slice(2);
 const prompt = args.pop();
@@ -12,41 +16,60 @@ if (!existsSync('node_modules/.bin/pi')) {
   if (install.status !== 0) fail('npm ci failed');
 }
 
-const pi = spawn('npm', ['run', '--silent', 'agent', '--', '--mode', 'json', ...args, '-p', prompt], {
-  stdio: ['ignore', 'pipe', 'inherit'],
-});
+const fresh = args.filter((arg, index) => arg !== '--session' && args[index - 1] !== '--session');
+let turn = await pi([...args, '-p', prompt]);
+for (let nudge = 1; !complete(turn.last); nudge++) {
+  const ended = `turn ended with ${turn.last.stopReason} and no full reply`;
+  if (nudge > NUDGES) fail(`${ended}, after ${NUDGES} nudges`);
+  process.stderr.write(`swarm-agent: ${ended}, nudge ${nudge}\n`);
+  turn = await pi([...fresh, '--session', turn.sessionId, '-p', NUDGE]);
+}
+process.stdout.write(`${JSON.stringify({ session_id: turn.sessionId, result: text(turn.last) })}\n`);
+process.exit(turn.code ?? 1);
 
-let sessionId = '';
-let last = null;
-let buffer = '';
-pi.stdout.setEncoding('utf8');
-pi.stdout.on('data', (chunk) => {
-  buffer += chunk;
-  let end = buffer.indexOf('\n');
-  while (end >= 0) {
-    take(buffer.slice(0, end));
-    buffer = buffer.slice(end + 1);
-    end = buffer.indexOf('\n');
-  }
-});
+/** One pi run: its session id, its last assistant message and its exit code. Fails on no session or an error. */
+function pi(piArgs) {
+  const child = spawn('npm', ['run', '--silent', 'agent', '--', '--mode', 'json', ...piArgs], {
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  let sessionId = '';
+  let last = null;
+  let buffer = '';
+  const take = (line) => {
+    if (!line.trim()) return;
+    const event = JSON.parse(line);
+    if (event.type === 'session') sessionId = event.id;
+    if (event.type === 'message_end' && event.message?.role === 'assistant') last = event.message;
+  };
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', (chunk) => {
+    buffer += chunk;
+    let end = buffer.indexOf('\n');
+    while (end >= 0) {
+      take(buffer.slice(0, end));
+      buffer = buffer.slice(end + 1);
+      end = buffer.indexOf('\n');
+    }
+  });
+  return new Promise((resolve) => {
+    child.on('close', (code) => {
+      take(buffer);
+      if (!sessionId) fail(`pi exited ${code} with no session`);
+      if (!last || last.stopReason === 'error') fail(last?.errorMessage ?? `pi exited ${code} with no reply`);
+      resolve({ sessionId, last, code });
+    });
+  });
+}
 
-pi.on('close', (code) => {
-  take(buffer);
-  if (!sessionId) fail(`pi exited ${code} with no session`);
-  if (!last || last.stopReason === 'error') fail(last?.errorMessage ?? `pi exited ${code} with no reply`);
-  const result = last.content
+function complete(message) {
+  return message.stopReason !== 'length' && text(message).trim() !== '';
+}
+
+function text(message) {
+  return message.content
     .filter((part) => part.type === 'text')
     .map((part) => part.text)
     .join('\n');
-  process.stdout.write(`${JSON.stringify({ session_id: sessionId, result })}\n`);
-  process.exit(code ?? 1);
-});
-
-function take(line) {
-  if (!line.trim()) return;
-  const event = JSON.parse(line);
-  if (event.type === 'session') sessionId = event.id;
-  if (event.type === 'message_end' && event.message?.role === 'assistant') last = event.message;
 }
 
 function fail(reason) {
