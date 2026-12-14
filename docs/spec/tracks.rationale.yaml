@@ -1,43 +1,36 @@
 domain: tracks
 
 idea: >-
-  A track is a pure function of its id, the attempt and the generator version. A headless driver rides each track before a player sees it. A table of feature kinds and difficulty ranges is the only design input.
-  So the whole track set changes by one edit of a table, and no track needs a file.
+  The track is one endless line from a fixed seed. A table of feature kinds and difficulty ranges is the only design input, and the physics inputs cap each range.
+  The line grows ahead of the bike, so the game has no levels and no track files.
 
 invariants:
-  - The same id, attempt and version give the same track line on each machine.
-  - A player sees only a track that the driver finished.
-  - No person draws or edits a single track.
-  - Difficulty rises from the first track to the last.
+  - The same seed gives the same track on each machine.
+  - No person draws or edits the track.
+  - Difficulty rises with distance.
 
 decisions:
-  - decision: The source of the tracks
-    chosen: Full generation from the id, with a seeded random generator and a feature table.
+  - decision: The track set
+    chosen: One endless track that gets harder with distance.
+    rejected:
+      - option: A fixed set of levels in groups
+        reason: Levels need a menu, a difficulty curve per level and a proof that each level can be finished. The game does not need them.
+  - decision: The source of the track
+    chosen: Full generation from a seed and a feature table.
     rejected:
       - option: Hand-made point files
-        reason: Each track needs many points by hand, and the shape rules hold only by care. That breaks the invariant that no person draws a track.
-      - option: A hand-written feature list per track, with generated detail
-        reason: The flow of each track is still hand design. That breaks the same invariant.
+        reason: Each track needs many points by hand. That breaks the invariant that no person draws the track.
+  - decision: The proof that the track can be passed
+    chosen: Range tops computed from the physics design inputs.
+    rejected:
+      - option: A headless driver that rides the track before the player
+        reason: An endless track has no end to ride to. The driver adds code that the range tops make mostly unneeded.
   - decision: The random number generator
-    chosen: Mulberry32, seeded by the FNV-1a hash of the id, the attempt and the version.
+    chosen: Mulberry32 with integer output, and points rounded to whole millimetres.
     rejected:
       - option: The random function of the browser
-        reason: It takes no seed. That breaks the invariant that the same id gives the same track.
-  - decision: The point values
-    chosen: Integer random numbers and points rounded to whole millimetres.
-    rejected:
-      - option: Raw floating point output
-        reason: Trigonometric functions can differ in the last bits between engines. That breaks the invariant that the same id gives the same track on each machine.
-  - decision: The proof that a track can be finished
-    chosen: Range tops computed from the physics design inputs, and a headless driver that rides each track on 175cc.
-    rejected:
-      - option: Range limits only
-        reason: A pair of features can fail where each one alone passes. That breaks the invariant that a player sees only a finished track.
-      - option: A play test by a person
-        reason: No person takes part in the work.
+        reason: It takes no seed. That breaks the invariant that the same seed gives the same track.
 
 risks:
-  - risk: The driver is weaker than a good player.
-    effect: The driver rejects hard tracks that a player can finish, so Hard tracks come out easier than planned.
-  - risk: Random sequences give dull or unfair runs of features.
-    effect: Some tracks play worse than others. The weights and the ban on one kind twice in a row reduce it.
+  - risk: Two hard features in a row stop the bike.
+    effect: The player crashes at a place that cannot be passed. Lower range tops or a longer joining piece fix it.

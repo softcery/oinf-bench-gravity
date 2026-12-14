@@ -1,6 +1,6 @@
 domain: render
 purpose: Draw each frame of a ride as thin line art in the style of the original phone game, with smooth motion at each refresh rate.
-scope: Render reads two ride states, the step fraction, the track and the canvas size. It writes the pixels of the canvas.
+scope: Render reads the ride, the bike before the last step, the step fraction, the track and the canvas size. It writes the pixels of the canvas.
 
 design:
   - part: Canvas
@@ -18,10 +18,10 @@ design:
     does: >-
       The front line is the track line in bright green. The back line is a copy of the track line, moved toward a point far above the camera, in darker green.
       A short line of the darker green joins each front point to its back point. The band has no fill.
-  - part: Flags
-    does: A green pennant on a black pole marks the start line. A black and white chequered flag marks the finish line. Both flags wave.
+  - part: Start flag
+    does: A green pennant on a black pole marks the start point. It waves.
   - part: Wheels
-    does: Each wheel is a black ring with a white inside, a small grey hub and five spokes that turn with the spin angle. A small hub ring shows the league colour.
+    does: Each wheel is a black ring with a white inside, a small grey hub and five spokes that turn with the spin angle.
   - part: Bike
     does: >-
       The bike is a red dirt bike seen from the side, drawn as one shape in the frame pose. It has a tank, a grey engine, a seat with an upswept tail and a handlebar.
@@ -34,14 +34,13 @@ design:
     does: A grey line on the track under the bike. It is dark when the wheels touch the ground and lighter with height.
   - part: Heads-up display
     does: >-
-      The timer is at the top left. A thin progress bar runs along the top edge. The message is centred at one fifth of the height.
-      The track name shows as the message for three seconds at the start.
+      The distance and the best distance are at the top left, in metres. The message is centred at one fifth of the height.
 
 rules:
   - Draw the frame, the bike body and the rider in one transform, the frame pose. Do not move a part of the frame alone.
   - Draw from the interpolated state only. Do not round positions to whole pixels.
   - The rider pose follows the same direction as the lean of the physics.
-  - Do not draw an object that the physics does not have, except the rider figure and the flags.
+  - Do not draw an object that the physics does not have, except the rider figure and the start flag.
 
 limits:
   - The art is vector lines and arcs drawn in code. The game has no image files.

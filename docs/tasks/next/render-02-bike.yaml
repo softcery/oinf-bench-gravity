@@ -1,0 +1,35 @@
+id: render-02
+title: bike and rider art
+after: [render-01]
+purpose: Draw the bike and the rider as render.yaml states, with a rider pose that follows the lean.
+scope: The task changes src/render.ts. It does not change the physics or the terrain drawing.
+
+design:
+  - part: Bike shape
+    does: >-
+      One list of shapes in frame coordinates, in metres. It holds the red tank, the grey engine, the seat with the upswept tail and the handlebar.
+      One transform with the frame pose draws them.
+  - part: Rider
+    does: >-
+      Joints for the hip, knee, foot, shoulder, hand and head, in frame coordinates, for neutral, lean forward and lean back. A blue suit and a yellow helmet with a dark visor.
+  - part: Pose
+    does: The render state keeps a pose value from -1 to 1. It moves toward the lean axis at 4 per second, and the joints blend between the three poses.
+  - part: Shadow
+    does: A grey line on the line under the bike. Its shade gets lighter with the height of the frame above the line.
+
+acceptance:
+  - Screenshots at rest, with lean forward, with lean back and in the air show the bike and rider of render.yaml.
+  - Lean forward moves the head forward of neutral, and lean back moves it back.
+
+steps:
+  - Write the bike shapes and draw them in the frame transform.
+  - Write the rider joints, the three poses and the pose blend.
+  - Write the shadow.
+  - Take the four screenshots and fix each fault against render.yaml.
+
+limits:
+  - The art is lines and arcs in code. The repository has no image files.
+
+results: []
+
+references: {}

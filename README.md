@@ -18,6 +18,7 @@ Built for Claude Code, from the Softcery agentic coding template.
 - `scswarm.yaml`: the agent `pi`, the commit prompt, the step timeouts and the merge steps.
 - `scripts/swarm-agent.mjs`: runs one pi turn in JSON mode and prints `session_id` and `result`, as scswarm reads them.
 - `Containerfile.swarm`: Fedora 44 with Node 24, uv and Chromium. A slot runs `npm ci` before its first turn.
+- `scripts/shot.mjs`: starts the Vite dev server, opens the game in the Chromium of the image with playwright-core, holds keys and saves a PNG. It exits 1 on a page error.
 
 ## Structure
 ```

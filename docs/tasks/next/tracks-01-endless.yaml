@@ -1,0 +1,42 @@
+id: tracks-01
+title: endless track generator
+after: [physics-01]
+purpose: Generate one endless angular track from a seed that gets harder with distance.
+scope: The task writes src/tracks.ts. It reads src/inputs.ts and changes no other file.
+
+design:
+  - part: Generator
+    does: >-
+      createTrack(seed) returns the generator state and the first points: the run-in and the start point. extend(track, x) adds features until the line reaches past x plus 100 m.
+  - part: Random numbers
+    does: Mulberry32 gives unsigned 32-bit integers from the seed. A helper maps them to integer ranges in millimetres.
+  - part: Difficulty
+    does: The difficulty is the distance from the start over 1000 m, capped at 1.
+  - part: Feature table
+    does: >-
+      One entry per feature kind holds the minimum difficulty, the weight and each parameter range at difficulty 0 and 1. The generator interpolates the range by difficulty.
+  - part: Range tops
+    does: >-
+      A function computes the step height, slope angle and gap width tops from INPUTS, as tracks.yaml states. The table ranges stay under these tops.
+  - part: Shape
+    does: >-
+      Each feature is segments of 0.4 to 3 m with an angle jitter that grows with difficulty. A rough piece of 2 to 5 m joins two features.
+      Each point rounds to whole millimetres.
+
+acceptance:
+  - Two tracks from one seed give the same points to 2000 m.
+  - To 2000 m the line has x strictly increasing and no step, slope or gap above its range top.
+  - A plot of the first 1500 m shows angular ground that grows harder with distance.
+
+steps:
+  - Write the random generator and the range helpers.
+  - Write the range tops and the feature table.
+  - Write the feature shapes, the sequence and extend.
+  - Plot the track to 1500 m and tune the table until the difficulty rises with distance.
+
+limits:
+  - The range tops make each feature passable alone. A pair of hard features in a row can still stop the bike.
+
+results: []
+
+references: {}

@@ -1,5 +1,5 @@
 <project>
-This repository builds a browser motorbike trials game in the spirit of Gravity Defied (Codebrew, 2004). The player rides a soft-sprung bike over angular line tracks, with gas, brake and lean. Stack: TypeScript, Vite, Canvas 2D, no runtime dependencies. Architecture: `docs/spec/architecture.yaml`. Rationale: `docs/spec/architecture.rationale.yaml`.
+This repository builds a browser motorbike trials game in the spirit of Gravity Defied (Codebrew, 2004). The player rides a soft-sprung bike over angular line tracks, with gas, brake and lean. Stack: TypeScript, Vite, Canvas 2D, no runtime dependencies. Node runs the `.ts` sources directly for headless runs. To see the game, run `node scripts/shot.mjs OUT.png [waitMs] [Key:holdMs ...]`, then read the PNG. Architecture: `docs/spec/architecture.yaml`. Rationale: `docs/spec/architecture.rationale.yaml`.
 </project>
 
 <personality>

@@ -1,0 +1,47 @@
+id: render-01
+title: playable game with plain drawing
+after: [physics-01, tracks-01]
+purpose: Make the game playable in the browser, with the terrain, a plain bike, the distance and the crash restart.
+scope: The task writes src/render.ts and src/shell.ts. It does not write the bike art or the rider.
+
+design:
+  - part: Draw
+    does: draw(ctx, view, camera, ride, previous, alpha) draws one frame. view holds the canvas size, the device pixel ratio and the time.
+  - part: Scale
+    does: The canvas height shows 16 m of the world. Positions stay floating point with no rounding to pixels.
+  - part: Interpolation
+    does: Render blends the bike positions and angles of previous and the current world by alpha. Angles blend along the short way.
+  - part: Camera
+    does: >-
+      createCamera returns the camera state, owned by render. A critically damped spring moves it toward the frame centre plus 0.3 s of velocity, capped at 4 m ahead.
+  - part: Terrain band
+    does: >-
+      The front line is green 0, 255, 0. The back line moves each point 6 percent toward a point 60 m above the camera. It is green 0, 170, 0, with a connector per point.
+  - part: Start flag
+    does: A green pennant on a black pole at the start point. It waves with the time.
+  - part: Plain bike
+    does: Two wheels with five turning spokes, joined by a frame line, a fork line and a swingarm line. render-02 replaces the frame line.
+  - part: Display
+    does: The distance and the best distance at the top left, and the message centred at one fifth of the height.
+  - part: Shell
+    does: >-
+      The shell runs the accumulator loop of architecture.yaml, maps the keys to controls and extends the track ahead of the bike.
+      It holds the game rules of game.yaml: distance, best distance, crash restart, R and pause.
+
+acceptance:
+  - After 2 s of gas, a screenshot shows the white background, the terrain band, the start flag, the bike and the distance.
+  - Gas with lean back gives Crashed, and a new ride starts 1 s later with the best distance kept.
+  - The page logs no error during 30 s of play.
+
+steps:
+  - Write the canvas setup, the scale and the camera.
+  - Write the terrain band, the start flag, the plain bike and the display.
+  - Write the loop, the keys and the game rules in src/shell.ts.
+  - Take screenshots at rest, on gas, in the air and after a crash, and fix each fault.
+
+limits:
+  - The bike is plain lines until render-02.
+
+results: []
+
+references: {}

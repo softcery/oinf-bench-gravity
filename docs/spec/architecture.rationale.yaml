@@ -1,14 +1,14 @@
 domain: architecture
 
 idea: >-
-  The feel of the game lives in a small custom physics. So the physics runs at a fixed step, apart from the display, and the game rules sit on top of it as pure code.
+  The feel of the game lives in a small custom physics. So the physics runs at a fixed step, apart from the display, and the track grows from a seed as pure code.
   Render only draws, and interpolates between steps so the motion is smooth at each refresh rate.
   The shell is the only part that knows about the browser. Each other part runs in Node with no change.
 
 invariants:
   - The game time advances only by fixed physics steps.
   - Each layer has one job, and the dependencies point toward physics.
-  - Render reads the ride state and the track only, and writes nothing back.
+  - Render reads the ride and the track only, and writes nothing back.
   - No step of the work needs a person. Each value comes from a design input or a headless run.
   - The game ships as static files with no runtime dependency.
 
@@ -19,10 +19,12 @@ decisions:
       - option: Plain JavaScript with no build step
         reason: The seams between the layers carry state shapes. Without types a change of a shape breaks a far layer with no warning, which breaks the invariant that each layer has one job.
   - decision: The layers
-    chosen: Five layers, physics, tracks, game, render and shell, each in one source file named as its domain.
+    chosen: Four layers, physics, tracks, render and shell, each in one source file named as its layer.
     rejected:
       - option: A separate input layer
         reason: Key handling is a few lines with one user, the shell. A layer for it adds a seam and gives no gain.
+      - option: A separate game layer
+        reason: The game rules are a crash restart and a distance count. They fit in the shell, and a layer for them adds a seam with no gain.
       - option: One folder per layer with many small files from the start
         reason: Files split before the code exists guess the wrong seams. A file becomes a folder when it grows.
   - decision: A game engine
@@ -34,7 +36,7 @@ decisions:
     chosen: Own physics of a frame and two wheels.
     rejected:
       - option: A general rigid body engine, such as Box2D, Planck.js or Matter.js
-        reason: Grip, lean in the air and the crash rules are game rules that a general solver does not express. Tuning goes through solver internals, and a thin line track lets fast wheels pass through.
+        reason: Grip, lean in the air and the head crash are game rules that a general solver does not express. Tuning goes through solver internals, and a thin line track lets fast wheels pass through.
   - decision: The game loop
     chosen: A fixed step of 1/120 s with interpolation in render.
     rejected:
@@ -50,11 +52,6 @@ decisions:
         reason: The scene is a few hundred lines and arcs. A GPU layer adds code or a dependency and gives no visible gain.
       - option: SVG
         reason: The scene changes each frame. Updating many DOM nodes each frame is slower than one canvas draw and gives no gain.
-  - decision: The menu
-    chosen: DOM elements over the canvas.
-    rejected:
-      - option: A menu drawn on the canvas
-        reason: Text layout, focus and keyboard selection come free in the DOM. On the canvas the game must build them again.
 
 prior_art:
   - product: Gravity Defied, Codebrew Software, 2004
@@ -65,4 +62,4 @@ prior_art:
 
 risks:
   - risk: Physics values from design inputs give a bike that works but feels flat.
-    effect: No person notices it. The league feel statements and the screenshots are the only signal the agent has.
+    effect: No person notices it. The feel statements of physics and the screenshots are the only signal the agent has.
