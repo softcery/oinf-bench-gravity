@@ -9,7 +9,7 @@ invariants:
   - The game time advances only by fixed physics steps.
   - Each layer has one job, and the dependencies point toward physics.
   - Render reads the ride and the track only, and writes nothing back.
-  - No step of the work needs a person. Each value comes from a design input or a headless run.
+  - No step of the work needs a person. Each value comes from a physical input or a headless run.
   - The game ships as static files with no runtime dependency.
 
 decisions:
@@ -38,7 +38,7 @@ decisions:
       - option: A general rigid body engine, such as Box2D, Planck.js or Matter.js
         reason: Grip, lean in the air and the head crash are game rules that a general solver does not express. Tuning goes through solver internals, and a thin line track lets fast wheels pass through.
   - decision: The game loop
-    chosen: A fixed step of 1/120 s with interpolation in render.
+    chosen: A fixed step with interpolation in render.
     rejected:
       - option: A variable step, equal to the frame time
         reason: The feel changes with the refresh rate and the same keys give different rides. That breaks the invariant that the game time advances only by fixed steps.
@@ -61,5 +61,5 @@ prior_art:
     warns: A bike made of springs only looks soft. Players read a bending frame as a fault.
 
 risks:
-  - risk: Physics values from design inputs give a bike that works but feels flat.
+  - risk: Physics values from physical inputs give a bike that works but feels flat.
     effect: No person notices it. The feel statements of physics and the screenshots are the only signal the agent has.

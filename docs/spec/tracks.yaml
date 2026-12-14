@@ -1,34 +1,31 @@
 domain: tracks
 purpose: Generate one endless angular track that gets harder with distance, with no track drawn by hand.
-scope: Tracks reads the seed and the physics design inputs. It writes the track line ahead of the bike.
+scope: Tracks reads the seed and the physical inputs of the bike. It writes the track line ahead of the bike.
 
 design:
   - part: Seed
     does: One fixed 32-bit seed names the track. A seeded mulberry32 generator gives each random number, so each ride gets the same track.
   - part: Growth
-    does: The track starts with a flat run-in of 15 m. The generator adds features while the line ends less than 100 m ahead of the bike.
+    does: The track starts with a flat run-in. The generator adds features ahead of the bike before it comes into view.
   - part: Difficulty
-    does: The difficulty is a number from 0 to 1. It rises with distance from 0 at the start to 1 at 1000 m and stays at 1 after that.
+    does: The difficulty rises with distance from easy at the start to a top level that it then keeps.
   - part: Feature table
     does: >-
       One table lists the feature kinds. They are rough ground, climb, descent, step up, step down, pit, ramp, drop and spike row.
       Each kind has a minimum difficulty, a weight and parameter ranges that grow with the difficulty.
   - part: Range tops
     does: >-
-      The tables compute the top of each range from the physics design inputs. A step is at most 1.5 wheel radii high.
-      A slope is at most 5 degrees below the angle whose tangent is the friction coefficient times the rear load share.
-      A gap is at most 0.6 of the flight range of the bike at top speed off the ramp before it.
+      The generator derives the top of each range from what the bike can do, so each feature is passable alone.
   - part: Sequence
     does: The generator picks features by weight among the kinds that the difficulty allows. It does not pick one kind twice in a row.
   - part: Feature shape
     does: >-
-      Each feature is built from straight segments of 0.4 to 3 m with sudden changes of slope. A short rough piece of 2 to 5 m joins two features.
+      Each feature is built from straight segments of uneven length with sudden changes of slope. A short rough piece joins two features.
   - part: Rounding
     does: The generator uses integer random numbers and rounds each point to whole millimetres. The same seed gives the same points on each browser engine.
 
 rules:
   - Do not draw, edit or store the points of a track. The generator gives them.
-  - Do not set the top of a range by hand. Compute it from the physics design inputs.
   - Do not build a feature from smooth curves, sine waves or many equal small segments.
   - The line keeps x strictly increasing.
 

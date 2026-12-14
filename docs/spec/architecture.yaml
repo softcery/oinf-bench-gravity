@@ -9,21 +9,21 @@ design:
       Render draws the ride. Shell reads the keys, runs the loop and holds the game rules of game.yaml.
   - part: Dependencies
     does: >-
-      Physics depends on no other layer. Tracks reads the design inputs of physics. Render reads the ride and writes nothing back.
+      Physics depends on no other layer. Tracks reads the physical inputs of physics. Render reads the ride and writes nothing back.
       Shell depends on all layers and is the only layer that touches the DOM, except the canvas calls of render.
   - part: Source layout
     does: >-
-      One source file per layer, named as its layer, in the source folder. The design inputs of physics have their own file.
+      One source file per layer, named as its layer, in the source folder. The physical inputs of the bike have their own file.
       A file that grows too large becomes a folder of the same name, with the same imports.
   - part: Controls
     does: The controls are two axes, throttle and lean. Each axis is minus one, zero or plus one. Shell passes them to physics on each step.
   - part: Loop
     does: >-
-      The shell runs one animation frame loop with a time accumulator. Each frame adds the real time since the last frame and runs fixed steps of 1/120 s.
+      The shell runs one animation frame loop with a time accumulator. Each frame adds the real time since the last frame and runs fixed physics steps.
       The game time advances only by these steps.
     cite: [fiedler2004]
   - part: Frame drop
-    does: One frame runs at most 12 steps. The shell drops the rest of the accumulator, so a long pause makes the game slower and not faster.
+    does: One frame runs a capped number of steps. The shell drops the rest of the accumulator, so a long pause makes the game slower and not faster.
   - part: Interpolation
     does: Render gets the bike before and after the last step and the remaining accumulator as a fraction of one step. It draws the bike at that fraction between the two.
     cite: [fiedler2004]
@@ -39,7 +39,6 @@ rules:
   - The same control sequence gives the same ride on one browser.
   - Render does not change the ride.
   - Only the shell owns the loop. No other layer calls the animation frame or a timer.
-  - Each design input lives in the physics design inputs or the tracks tables. Do not put one inline.
   - No step of the work depends on a person who plays the game. The agent confirms the behaviour in headless runs and screenshots.
   - Do not add a runtime dependency.
 

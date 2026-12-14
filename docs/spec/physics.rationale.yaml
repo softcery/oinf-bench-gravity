@@ -14,7 +14,7 @@ invariants:
 
 decisions:
   - decision: How the values are set
-    chosen: Physical design inputs, from which the code computes each force constant. Headless runs confirm the feel.
+    chosen: Physical inputs that the agent chooses and calibrates to the feel in headless runs. The code computes the forces from them.
     rejected:
       - option: Tuning by a person who plays the game
         reason: No person takes part in the work. That breaks the invariant that each motion comes from a design the agent can confirm.
@@ -45,7 +45,7 @@ decisions:
       - option: The reaction torque acts always, as on a real bike
         reason: Gas in the air then turns the frame. That breaks the invariant that only lean changes the spin of the frame in the air.
   - decision: The protection against tunnelling
-    chosen: Substeps that keep the travel of each body per substep under one quarter of a wheel radius.
+    chosen: Substeps short enough that no body passes through a thin part of the track.
     rejected:
       - option: A continuous collision test along the path of each body
         reason: It is more code for the same result, because the speeds of the bike are low and the substep count stays small.
@@ -68,7 +68,7 @@ prior_art:
     confirms: Friction limited by the normal impulse gives stable stacking and rolling at a fixed step.
 
 risks:
-  - risk: Stiff across springs make the wheels shake at the step of 1/120 s.
+  - risk: Stiff across springs make the wheels shake at the fixed step.
     effect: The bike looks like it vibrates. A lower across stiffness, stronger damping or more substeps fix it.
   - risk: Too much grip lets the bike climb each slope.
-    effect: The tracks become easy. The tracks tables limit each slope by the friction coefficient, so the risk stays inside the design inputs.
+    effect: The tracks become easy. The track generator limits each slope by the grip of the bike.

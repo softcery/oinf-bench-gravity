@@ -1,7 +1,7 @@
 domain: tracks
 
 idea: >-
-  The track is one endless line from a fixed seed. A table of feature kinds and difficulty ranges is the only design input, and the physics inputs cap each range.
+  The track is one endless line from a fixed seed. A table of feature kinds and difficulty ranges is the only design input of the track, and what the bike can do caps each range.
   The line grows ahead of the bike, so the game has no levels and no track files.
 
 invariants:
@@ -21,7 +21,7 @@ decisions:
       - option: Hand-made point files
         reason: Each track needs many points by hand. That breaks the invariant that no person draws the track.
   - decision: The proof that the track can be passed
-    chosen: Range tops computed from the physics design inputs.
+    chosen: Range tops derived from what the bike can do.
     rejected:
       - option: A headless driver that rides the track before the player
         reason: An endless track has no end to ride to. The driver adds code that the range tops make mostly unneeded.

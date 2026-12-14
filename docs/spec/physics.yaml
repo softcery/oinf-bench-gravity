@@ -8,33 +8,15 @@ design:
   - part: Bodies
     does: >-
       The bike has three bodies. The frame is one rigid body with position, angle, velocity and angular velocity, and it carries the rider.
-      Each wheel is a point mass with a radius, a spin angle and a spin rate.
-  - part: Design inputs
+      Each wheel has a position, a velocity, a radius, a spin angle and a spin rate.
+  - part: Physical inputs
     does: >-
-      One table holds the physical design inputs only. The code computes each force constant from them when the game loads.
-      The values below are the start values of these tables.
-  - part: Geometry and mass
-    does: >-
-      The wheel radius is 0.35 m and the wheelbase 1.45 m. The frame with the rider weighs 160 kg, and each wheel 10 kg.
-      At rest the frame mass centre is 0.6 m ahead of the rear axle and 0.8 m above the ground. The head point is 1.6 m above the ground.
-  - part: Inertia
-    does: >-
-      The frame moment of inertia is its mass times the square of a radius of gyration of 0.5 m.
-      The wheel moment of inertia is 0.7 times its mass times the square of its radius.
-  - part: Gravity
-    does: Gravity is 6 m/s² on each body. It is below the real value, so jumps last long and falls look slow.
+      One table holds the physical inputs of the bike, such as sizes, masses and spring and grip values. The code computes the forces from them.
+      The agent that builds the game chooses plausible values and calibrates them to the feel in headless runs.
   - part: Suspension
     does: >-
       Each wheel has an anchor point on the frame. The front anchor slides along the fork axis and the rear anchor along the swingarm axis.
-      A spring and a damper act between each wheel and its anchor, along the axis and across it.
-  - part: Suspension values
-    does: >-
-      Along the axis the natural frequency is 2 Hz and the damping ratio 0.8. Across the axis the frequency is 8 Hz and the damping ratio 1.
-      Stiffness is the sprung mass times the square of the angular frequency. Damping is twice the ratio times the root of stiffness times mass.
-  - part: Sprung mass
-    does: The sprung mass of a wheel is its share of the frame weight at rest, from the position of the mass centre between the axles.
-  - part: Travel
-    does: A stiff bump stop holds each wheel within 0.15 m of its rest position along its axis.
+      A spring and a damper act between each wheel and its anchor.
   - part: Collision shapes
     does: Each wheel is a circle. The frame has a set of points fixed to its shape, among them the rider head point and points under the engine.
   - part: Track line
@@ -42,70 +24,47 @@ design:
   - part: Engine
     does: >-
       Throttle plus one applies a drive torque to the rear wheel spin. While the rear wheel touches the ground, an equal and opposite torque acts on the frame.
-      This reaction lifts the front wheel.
-  - part: Wheelie torque
-    does: The wheelie torque is the frame weight times the horizontal distance from the rear axle to the frame mass centre at rest.
-  - part: Drive torque
-    does: >-
-      The peak drive torque is the drive factor of 1.15 times the wheelie torque.
-      The torque rises to the peak over 0.3 s while the key is held.
-  - part: Spin cap
-    does: >-
-      The spin cap is the top speed of 11 m/s divided by the wheel radius.
-      The drive torque falls in a straight line from the peak at zero spin to zero at the cap.
   - part: Brake
-    does: Throttle minus one applies a brake torque on each wheel toward zero spin. Its size is half the total weight times the friction coefficient times the wheel radius.
+    does: Throttle minus one applies a brake torque on each wheel toward zero spin.
   - part: Rolling resistance
-    does: A torque on each wheel spin opposes the spin. On flat ground it slows the bike by 0.3 m/s², so the bike rolls on for seconds.
+    does: A small torque on each wheel spin opposes the spin.
   - part: Lean
     does: >-
       Lean applies a torque to the frame. Lean plus one turns the nose down, and lean minus one lifts it. On the ground the wheels resist, so the frame turns a little only.
       In the air the frame keeps its spin after the key is released.
-  - part: Lean torque
-    does: The lean torque is the frame moment of inertia times the lean acceleration of 3.5 rad/s².
   - part: Integration
     does: >-
-      Each step of 1/120 s first sums the forces and torques, then updates the velocities, then updates the positions with the new velocities.
+      Each fixed step sums the forces and torques, then updates the velocities, then updates the positions with the new velocities.
       This is semi-implicit Euler integration.
     cite: [hairer2006]
-  - part: Substeps
-    does: Physics divides a step into equal substeps so that no body moves more than one quarter of a wheel radius per substep.
   - part: Wheel contact
     does: >-
-      A wheel touches a segment when the circle overlaps the segment or its end point. Physics pushes the wheel out along the contact normal.
-      The restitution is 0.1, so the bike bounces little.
-  - part: Contact order
-    does: Physics resolves the contacts of one body from the deepest to the least deep, and runs this pass four times per substep.
+      A wheel touches the track when the circle overlaps a segment or its end point. Physics pushes the wheel out along the contact normal and removes most of the speed into the ground.
   - part: Grip
     does: >-
       Friction at the contact acts on the slip, the difference between the wheel surface speed and the ground speed. It changes the wheel spin and the bike speed in opposite directions.
-      Its size is at most the friction coefficient of 1.0 times the normal impulse.
+      Its size is limited by the friction coefficient times the normal impulse.
     cite: [catto2005]
   - part: Frame contact
-    does: The frame points collide with the track like the wheels, with the same restitution and no spin. A frame contact turns and slows the bike but does not end the ride.
+    does: The frame points collide with the track like the wheels, with no spin. A frame contact turns and slows the bike but does not end the ride.
   - part: Crash
     does: The ride ends with a head crash when the rider head point touches the track.
   - part: Feel
     does: >-
-      On flat ground with gas held, the bike lifts its front wheel and comes back down. Lean forward keeps the front wheel down.
-  - part: Calibration
-    does: >-
-      The agent that builds the game confirms the feel in headless runs on a flat line. When the bike misses its feel, the agent changes only the drive factor.
+      The bike feels light and slow to fall, so jumps last long. It bounces little on landing, and it rolls on for seconds when the gas is released.
+      On flat ground with gas held, the front wheel lifts and comes back down. Lean forward keeps the front wheel down, and gas with lean back flips the bike.
 
 rules:
   - Do not move the frame shape. Only the two wheels move relative to the frame.
   - In the air, only lean turns the frame. Gas and brake change the wheel spin only.
   - Do not add a hidden force toward an upright frame, a target speed or a target angle.
-  - The engine gives a torque. Do not set a speed.
   - Gravity acts at each moment. A bike that lifts its front wheel comes down when the engine torque falls.
   - Only the rider head point ends a ride by contact.
   - A body never ends a step inside the solid side of the track.
-  - Do not set a force constant directly. Compute it from the design inputs.
 
 limits:
   - The track has no overhangs, loops or exactly vertical walls, because x strictly increases along the line.
   - The rider has no physics of its own. The rider is a part of the frame body.
-  - The wheelie torque ignores the push of the ground on the rear wheel, so the drive factor is approximate.
 
 issues: []
 
