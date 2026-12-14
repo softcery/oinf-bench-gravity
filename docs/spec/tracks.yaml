@@ -1,0 +1,53 @@
+domain: tracks
+purpose: Generate a set of tracks that start easy and become hard, with no track drawn by hand.
+scope: Tracks reads the track id and the generator tables. It writes the track line, the start point, the start line and the finish line.
+
+design:
+  - part: Track id
+    does: The id is the group and the number, such as Hard 3. Three groups, Easy, Medium and Hard, hold five tracks each. The id is also the track name.
+  - part: Seed
+    does: >-
+      The seed is the 32-bit FNV-1a hash of the id, the attempt number and the generator version. A seeded mulberry32 generator gives each random number of the track.
+      Game asks for attempt 0 first and for the next attempt when its driver cannot finish the track.
+    cite: [fnv]
+  - part: Difficulty
+    does: The difficulty is a number from 0 to 1. It rises in equal parts across the fifteen tracks, from Easy 1 to Hard 5.
+  - part: Feature table
+    does: >-
+      One table lists the feature kinds. They are rough ground, climb, descent, step up, step down, pit, ramp, drop and spike row.
+      Each kind has a minimum difficulty, a weight and parameter ranges that grow with the difficulty.
+  - part: Range limits
+    does: >-
+      The tables compute the top of each range from the physics design inputs. A step is at most 1.5 wheel radii high.
+      A slope is at most 5 degrees below the angle whose tangent is the friction coefficient times the rear load share.
+      A gap is at most 0.6 of the flight range of the 175cc bike at top speed off the ramp before it.
+  - part: Sequence
+    does: >-
+      The generator lays a flat run-in, then features picked by weight, then a flat run-out. It adds features until the track reaches its length.
+      The length grows with the difficulty. The generator does not pick one kind twice in a row.
+  - part: Feature shape
+    does: >-
+      Each feature is built from straight segments with uneven lengths and sudden changes of slope. The random numbers set the lengths, the heights and the angle jitter inside the ranges.
+      A short rough piece joins two features.
+  - part: Lines and points
+    does: The start line is at the end of the run-in, and the finish line at the start of the run-out. The start point is above the run-in, before the start line.
+  - part: Rounding
+    does: The generator uses integer random numbers and rounds each point to whole millimetres. The same id and version give the same points on each browser engine.
+  - part: Generator version
+    does: One number names the generator. A change of the generator or its tables raises the number, so the stored best times of the old tracks no longer show.
+
+rules:
+  - Do not draw, edit or store the points of a track. The generator gives them each time.
+  - Do not set the top of a range by hand. Compute it from the physics design inputs.
+  - Do not build a feature from smooth curves, sine waves or many equal small segments.
+  - The generator is a pure function of the id, the attempt and the version.
+
+limits:
+  - The generator alone does not prove that a track can be finished. The driver of game gives this proof.
+  - A change of a table or of the physics design inputs changes each track.
+  - A track has no moving parts, no checkpoints and no objects other than the line and the two flags.
+
+issues: []
+
+references:
+  fnv: Fowler, Noll, Vo 1991. FNV hash. IETF draft-eastlake-fnv

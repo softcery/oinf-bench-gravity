@@ -1,0 +1,69 @@
+domain: game
+purpose: Turn the bike physics into rides that start, end and give a time the player can beat.
+scope: Game reads the track, the league, the controls of each step and the physics state. It writes the ride phase, the timer, the progress, the message and the result.
+
+design:
+  - part: Keys
+    does: >-
+      Arrow Up or W is gas, and Arrow Down or S is brake. Arrow Left or A is lean back, and Arrow Right or D is lean forward.
+      The digit keys of the original phone layout also work. 2 is gas, 8 brake, 4 lean back, 6 lean forward, and 1, 3, 7 and 9 combine them.
+  - part: Controls
+    does: The shell sums the held keys on each axis and keeps the sign. Opposite keys cancel. When the window loses focus, the shell releases each key.
+  - part: Ride phases
+    does: A ride has the phases start, running, finished and crashed. The shell adds the menu and the result screen around the ride.
+  - part: Start
+    does: >-
+      The bike drops from the start point of the track and lands before the start line. The phase is start until the front wheel crosses the start line.
+      The timer shows zero in this phase.
+  - part: Timer
+    does: The timer counts the game time of the running phase in steps and shows minutes, seconds and hundredths. A bike that rolls back over the start line sets the ride to start again.
+  - part: Progress
+    does: The progress is the x position of the front wheel between the start line and the finish line, as a fraction from 0 to 1.
+  - part: Finish
+    does: >-
+      The ride finishes when either wheel crosses the finish line. The timer stops. The physics runs on for one second, then the result screen opens.
+      If the front wheel did not touch the ground after the start line, the message is Wheelie, else Finished.
+  - part: Crash
+    does: >-
+      A head crash or a broken bike sets the phase to crashed and shows the message Crashed. The physics runs on.
+      After one second for a head crash, or three seconds for a broken bike, the same track restarts.
+  - part: Restart and exit
+    does: R restarts the track in each phase. Escape goes back to the menu. A restart gives a clean ride with no state from the ride before.
+  - part: Pause
+    does: When the page is hidden, the shell stops the loop. When the page shows again, the loop starts with an empty accumulator.
+  - part: Driver
+    does: >-
+      The driver gives controls from the ride state. It holds gas, leans to keep the frame parallel to the track under the bike, and brakes above a safe speed before a drop.
+      It runs headless at full speed.
+  - part: Track acceptance
+    does: >-
+      Game gets each track from tracks, attempt 0 first. The driver rides it on 175cc for at most three times the time at top speed.
+      A crash or a timeout rejects the track, and game asks for the next attempt.
+  - part: Acceptance limit
+    does: >-
+      After 20 rejected attempts, game stops with an error that names the track. The fix is lower range tops in the tracks tables.
+      Game keeps each accepted track for the session.
+  - part: Menu
+    does: >-
+      The menu lists the three track groups, the tracks of each group and the four leagues. Up and Down move, Enter selects. The default league is 175cc.
+      Each track shows the best time for the selected league.
+  - part: Result screen
+    does: The result screen shows the message, the time and the best time. Enter starts the next track in list order across the groups. After the last track, Enter opens the menu.
+  - part: Best time
+    does: A finished ride with a time below the stored best time of its track and league becomes the new best time. A Wheelie result counts too.
+
+rules:
+  - Do not run the timer outside the running phase.
+  - Only the shell reads keys. Game gets the controls.
+  - Each league and each track is open from the start.
+  - Do not add a game rule that the player cannot see on the screen.
+  - Do not show a track that the driver did not finish.
+
+limits:
+  - The game has no progression, no unlock and no score other than time.
+  - The game does not record or replay a ride.
+  - The driver runs on floating point physics, so two browser engines can accept different attempts of one track.
+
+issues: []
+
+references: {}

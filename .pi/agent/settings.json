@@ -1,0 +1,8 @@
+{
+  "$schema": "https://pi.dev/schemas/settings.schema.json",
+  "defaultProvider": "openrouter",
+  "defaultModel": "qwen/qwen4-35b-a3b",
+  "defaultThinkingLevel": "high",
+  "defaultTools": ["+grep", "+find", "+ls"],
+  "prompts": ["../../.claude/commands"]
+}

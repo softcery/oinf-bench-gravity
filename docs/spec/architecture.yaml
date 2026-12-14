@@ -1,0 +1,59 @@
+domain: architecture
+purpose: Run one motorbike trials game in the browser, with a physics feel that stays the same on each machine and display.
+scope: The game reads the keyboard and the best times in browser storage. It writes the canvas frames, the menu screens and the best times.
+
+design:
+  - part: Layers
+    does: >-
+      Five layers. Physics simulates the bike on one track line. Tracks generates the track line from a track id. Game holds the rules of one ride.
+      Render draws a ride state. Shell reads the keys and runs the loop, the menu and the storage.
+  - part: Dependencies
+    does: >-
+      Physics depends on no other layer. Tracks reads the design inputs of physics. Game depends on physics and tracks. Render reads the ride state and the track and writes nothing back.
+      Shell depends on all layers and is the only layer that touches the DOM, except the canvas calls of render.
+  - part: Source layout
+    does: >-
+      One source file per layer, named as its domain, in the source folder. The league tables of physics have their own file.
+      A file that grows too large becomes a folder of the same name, with the same imports.
+  - part: Controls
+    does: The controls are two axes, throttle and lean. Each axis is minus one, zero or plus one. Shell gives the controls, and game passes them to physics on each step.
+  - part: Loop
+    does: >-
+      The shell runs one animation frame loop with a time accumulator. Each frame adds the real time since the last frame and runs fixed steps of 1/120 s until the accumulator is below one step.
+      The game time advances only by these steps.
+    cite: [fiedler2004]
+  - part: Frame drop
+    does: One frame runs at most 12 steps. The shell drops the rest of the accumulator, so a long pause makes the game slower and not faster.
+  - part: Interpolation
+    does: Render gets the state before and after the last step and the remaining accumulator as a fraction of one step. It draws the state at that fraction between the two.
+    cite: [fiedler2004]
+  - part: Ride state
+    does: Game keeps the physics state, the ride phase, the timer, the progress and the message of one ride. A copy of this state after each step is all that render needs.
+  - part: Menu and screens
+    does: The shell draws the menu and the result screen as DOM elements over the canvas. Render draws the ride and its heads-up display on the canvas.
+  - part: Storage
+    does: The shell keeps the best time per track, league and generator version in local storage. A failed read or write leaves the game playable with no best times.
+  - part: Build
+    does: >-
+      Vite builds TypeScript in strict mode into static files. The game has no runtime dependencies and no server.
+      Node runs the source files directly by type stripping, so physics, tracks and game run headless with no build.
+
+rules:
+  - Physics and game do not read the clock, random numbers or the DOM.
+  - The same track, league and control sequence give the same ride on one browser.
+  - Render does not change the game state.
+  - Only the shell owns the loop. No other layer calls the animation frame or a timer.
+  - Each design input lives in the physics constants table, the league table or the tracks tables. Do not put one inline.
+  - No step of the work depends on a person who plays the game. The agent confirms the behaviour in headless runs and screenshots.
+  - Do not add a runtime dependency.
+
+limits:
+  - The game supports a desktop keyboard only. Touch controls and gamepads are not built.
+  - Floating point results can differ between browser engines, so a recorded control sequence replays exactly on one engine only.
+  - The game has no sound.
+
+issues:
+  - text: No code exists. Each part of each domain document is unbuilt.
+
+references:
+  fiedler2004: Fiedler 2004. Fix Your Timestep. Gaffer On Games

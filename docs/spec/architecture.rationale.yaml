@@ -1,0 +1,68 @@
+domain: architecture
+
+idea: >-
+  The feel of the game lives in a small custom physics. So the physics runs at a fixed step, apart from the display, and the game rules sit on top of it as pure code.
+  Render only draws, and interpolates between steps so the motion is smooth at each refresh rate.
+  The shell is the only part that knows about the browser. Each other part runs in Node with no change.
+
+invariants:
+  - The game time advances only by fixed physics steps.
+  - Each layer has one job, and the dependencies point toward physics.
+  - Render reads the ride state and the track only, and writes nothing back.
+  - No step of the work needs a person. Each value comes from a design input or a headless run.
+  - The game ships as static files with no runtime dependency.
+
+decisions:
+  - decision: The language and the build
+    chosen: TypeScript in strict mode, built by Vite.
+    rejected:
+      - option: Plain JavaScript with no build step
+        reason: The seams between the layers carry state shapes. Without types a change of a shape breaks a far layer with no warning, which breaks the invariant that each layer has one job.
+  - decision: The layers
+    chosen: Five layers, physics, tracks, game, render and shell, each in one source file named as its domain.
+    rejected:
+      - option: A separate input layer
+        reason: Key handling is a few lines with one user, the shell. A layer for it adds a seam and gives no gain.
+      - option: One folder per layer with many small files from the start
+        reason: Files split before the code exists guess the wrong seams. A file becomes a folder when it grows.
+  - decision: A game engine
+    chosen: No engine. The game has its own loop, physics and drawing code.
+    rejected:
+      - option: Phaser or a similar engine
+        reason: The engine owns the loop and the physics, and the feel of the bike comes from these two. It adds a runtime dependency.
+  - decision: The physics engine
+    chosen: Own physics of a frame and two wheels.
+    rejected:
+      - option: A general rigid body engine, such as Box2D, Planck.js or Matter.js
+        reason: Grip, lean in the air and the crash rules are game rules that a general solver does not express. Tuning goes through solver internals, and a thin line track lets fast wheels pass through.
+  - decision: The game loop
+    chosen: A fixed step of 1/120 s with interpolation in render.
+    rejected:
+      - option: A variable step, equal to the frame time
+        reason: The feel changes with the refresh rate and the same keys give different rides. That breaks the invariant that the game time advances only by fixed steps.
+      - option: A fixed step with no interpolation
+        reason: When the refresh rate is not a multiple of the step rate, the bike moves by uneven amounts per frame and looks like it shakes.
+    sources: [fiedler2004]
+  - decision: The drawing surface
+    chosen: Canvas 2D for the ride and the heads-up display.
+    rejected:
+      - option: WebGL or Pixi
+        reason: The scene is a few hundred lines and arcs. A GPU layer adds code or a dependency and gives no visible gain.
+      - option: SVG
+        reason: The scene changes each frame. Updating many DOM nodes each frame is slower than one canvas draw and gives no gain.
+  - decision: The menu
+    chosen: DOM elements over the canvas.
+    rejected:
+      - option: A menu drawn on the canvas
+        reason: Text layout, focus and keyboard selection come free in the DOM. On the canvas the game must build them again.
+
+prior_art:
+  - product: Gravity Defied, Codebrew Software, 2004
+    confirms: A small fixed step physics of a sprung bike gives a deep game on line tracks with only gas, brake and lean.
+  - product: Elasto Mania, Balázs Rózsa, 2000
+    confirms: Lean that turns the bike in the air is enough control for a trials game with jumps and flips.
+    warns: A bike made of springs only looks soft. Players read a bending frame as a fault.
+
+risks:
+  - risk: Physics values from design inputs give a bike that works but feels flat.
+    effect: No person notices it. The league feel statements and the screenshots are the only signal the agent has.

@@ -1,0 +1,11 @@
+FROM registry.fedoraproject.org/fedora:44@sha256:c96e0cfbbc8d1b1b6822c593382f870d9f76abc98c88d60d16a5a7ec1af7658e
+
+# Node 24 runs the TypeScript sources and pi. uv runs the doc lint. Chromium takes the screenshots.
+RUN dnf -y install git make python3 uv ripgrep nodejs24 nodejs24-npm chromium \
+ && dnf clean all \
+ && node --version && npm --version
+
+RUN useradd --uid 1001 --create-home dev
+USER dev
+
+ENV CHROME_PATH=/usr/bin/chromium-browser

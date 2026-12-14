@@ -1,0 +1,74 @@
+domain: physics
+
+idea: >-
+  The bike is one rigid frame that carries the rider, and two wheels on damped springs. The frame keeps its shape, so the bike never looks soft.
+  The springs give the suspension and the bounce. Engine and brake act on the wheel spin, and the ground turns spin into motion through friction.
+  Lean is a direct torque on the frame. That is an arcade rule, and it is the main control of the game.
+
+invariants:
+  - The frame shape never changes.
+  - Each motion comes from a force or a torque. No rule sets a speed, an angle or a position to a target.
+  - In the air only lean changes the spin of the frame.
+  - No body passes through the track.
+  - Each motion comes from a design the agent can confirm in a headless run.
+
+decisions:
+  - decision: How the values are set
+    chosen: Physical design inputs, from which the code computes each force constant. Headless runs confirm the league feel.
+    rejected:
+      - option: Tuning by a person who plays the game
+        reason: No person takes part in the work. That breaks the invariant that each motion comes from a design the agent can confirm.
+      - option: Measured targets from the original game
+        reason: The agent then fits constants and controllers to numbers. Earlier ports built target controllers this way, which breaks the invariant that each motion comes from a force.
+  - decision: The model of the bike
+    chosen: One rigid frame body and two wheel point masses, each joined to the frame by a spring and a damper.
+    rejected:
+      - option: A truss of point masses joined by springs, as in the original game
+        reason: The frame bends, and stiff frame springs need very small steps and shake. That breaks the invariant that the frame shape never changes.
+      - option: One rigid body for the whole bike
+        reason: The bike has no suspension, so each landing gives a hard bounce. The wheelie and the landing lose their feel.
+  - decision: The grip model
+    chosen: Friction on the slip, limited by the friction coefficient times the normal impulse.
+    rejected:
+      - option: A fixed blend of the wheel surface speed and the ground speed
+        reason: The blend gives the same grip on a steep climb and on flat ground, and the wheels never spin or skid.
+      - option: No slip, the wheel rolls without sliding
+        reason: The engine then sets the bike speed through the spin, which is a target speed. That breaks the invariant that each motion comes from a force.
+  - decision: How lean turns the bike
+    chosen: A torque on the frame.
+    rejected:
+      - option: A shift of the rider mass only, as on a real bike
+        reason: A mass shift in the air does not turn the bike, so the player loses control of the landing angle.
+  - decision: The engine reaction in the air
+    chosen: The reaction torque on the frame acts only while the rear wheel touches the ground.
+    rejected:
+      - option: The reaction torque acts always, as on a real bike
+        reason: Gas in the air then turns the frame. That breaks the invariant that only lean changes the spin of the frame in the air.
+  - decision: The protection against tunnelling
+    chosen: Substeps that keep the travel of each body per substep under one quarter of a wheel radius.
+    rejected:
+      - option: A continuous collision test along the path of each body
+        reason: It is more code for the same result, because the speeds of the bike are low and the substep count stays small.
+      - option: No protection
+        reason: A fast fall onto a thin spike passes through it. That breaks the invariant that no body passes through the track.
+  - decision: The integrator
+    chosen: Semi-implicit Euler at a fixed step.
+    rejected:
+      - option: Explicit Euler
+        reason: It adds energy to each spring, so the suspension oscillates more on each step.
+      - option: Runge-Kutta of fourth order
+        reason: It costs four force passes per step, and the contacts break its accuracy. Semi-implicit Euler keeps the springs stable at this step size.
+    sources: [hairer2006]
+
+prior_art:
+  - product: Gravity Defied, Codebrew Software, 2004
+    confirms: Torque on the rear wheel, a reaction that lifts the front, and lean in the air give the feel of the game.
+    warns: Its point mass bike bends on hard landings.
+  - product: Box2D, Erin Catto
+    confirms: Friction limited by the normal impulse gives stable stacking and rolling at a fixed step.
+
+risks:
+  - risk: Stiff across springs make the wheels shake at the step of 1/120 s.
+    effect: The bike looks like it vibrates. A lower across stiffness, stronger damping or more substeps fix it.
+  - risk: Too much grip lets the bike climb each slope.
+    effect: The tracks become easy. The tracks tables limit each slope by the friction coefficient, so the risk stays inside the design inputs.

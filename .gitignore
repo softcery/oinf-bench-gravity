@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.worktrees/
+CLAUDE.local.md
+node_modules/
+dist/
+.pi/agent/*
+!.pi/agent/settings.json
+!.pi/agent/models.json
