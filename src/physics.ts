@@ -7,7 +7,8 @@ export interface Vec2 {
   y: number;
 }
 
-// Two control axes, each -1, 0 or 1. Controls do not act until physics-02.
+// Controls: throttle and lean axes, each -1, 0 or 1.
+// Lean plus one turns nose down.
 export interface Controls {
   throttle: number;
   lean: number;
@@ -42,7 +43,7 @@ interface Axis {
   crossC: number;
 }
 
-// Spring force on wheel along its axis, from positions.
+// Spring force on wheel along its axis.
 interface Spring {
   fx: number;
   fy: number;
@@ -76,10 +77,14 @@ export class TrackLine {
     let best = Infinity;
     let bx = 0;
     let by = 0;
+    let gx = 0;
+    let gy = 1;
     for (let i = Math.max(0, lo - 1); i < pts.length - 1; i++) {
       const a = pts[i];
       const b = pts[i + 1];
-      if (a === undefined || b === undefined || a.x > x + reach) break;
+      if (a === undefined || b === undefined) break;
+      // Keep one segment past the line, no zero normal.
+      if (best !== Infinity && a.x > x + reach) break;
       const abx = b.x - a.x;
       const aby = b.y - a.y;
       const t = Math.max(0, Math.min(1, ((x - a.x) * abx + (y - a.y) * aby) / (abx * abx + aby * aby)));
@@ -90,11 +95,18 @@ export class TrackLine {
         best = d2;
         bx = qx;
         by = qy;
+        const inv = 1 / Math.hypot(abx, aby);
+        gx = -aby * inv;
+        gy = abx * inv;
       }
     }
     const d = Math.sqrt(best);
-    if (d < 1e-9) return { px: bx, py: by, nx: 0, ny: 1 };
-    return { px: bx, py: by, nx: (x - bx) / d, ny: (y - by) / d };
+    if (d < 1e-9) return { px: bx, py: by, nx: gx, ny: gy };
+    const dx = x - bx;
+    const dy = y - by;
+    // Below-line bodies use the segment free normal.
+    if (dx * gx + dy * gy < 0) return { px: bx, py: by, nx: gx, ny: gy };
+    return { px: bx, py: by, nx: dx / d, ny: dy / d };
   }
 }
 
@@ -173,7 +185,8 @@ export class World {
   readonly gravity: number;
   readonly track: TrackLine;
   readonly bike: Bike;
-  crashCause: 'head' | null = null;
+  // Engine ramp, zero to full torque.
+  ramp = 0;
 
   constructor(league: League, gravityLevel: number) {
     this.league = league;
@@ -215,7 +228,7 @@ export class World {
     const dt = BIKE.step;
     const n = Math.min(BIKE.subMax, Math.max(1, Math.ceil((this.approach() * dt) / BIKE.subTravel)));
     const h = dt / n;
-    for (let k = 0; k < n; k++) this.substep(h);
+    for (let k = 0; k < n; k++) this.substep(controls, h);
   }
 
   // Max speed of wheels toward line, m/s.
@@ -229,7 +242,7 @@ export class World {
     return v;
   }
 
-  private substep(dt: number): void {
+  private substep(controls: Controls, dt: number): void {
     const b = this.bike;
     const cos = Math.cos(b.angle);
     const sin = Math.sin(b.angle);
@@ -245,11 +258,14 @@ export class World {
     // Sum forces and torques from positions: springs and gravity.
     const fx = -s1.fx - s2.fx;
     const fy = -s1.fy - s2.fy;
-    const ft = a1.rpY * s1.fx - a1.rpX * s1.fy + a2.rpY * s2.fx - a2.rpX * s2.fy;
+    const d = this.drive(controls, dt);
+    const ft = a1.rpY * s1.fx - a1.rpX * s1.fy + a2.rpY * s2.fx - a2.rpX * s2.fy + d.ft;
     // Update velocities, contact normal forces of step.
     const solved = this.velocities(s1, s2, a1, a2, c1, c2, fx, fy, ft, dt);
-    // Rolling torque against spin of each wheel, from normal impulse.
-    // It removes spin to zero, never reverses it.
+    b.rear.spinRate += d.rear;
+    b.front.spinRate += d.front;
+    // Rolling torque against wheel spin, from the normal impulse.
+    // Removes spin to zero, never reverses.
     for (let i = 0; i < 2; i++) {
       const w = i === 0 ? b.front : b.rear;
       const j = i === 0 ? solved.j[0] : solved.j[1];
@@ -277,6 +293,53 @@ export class World {
     b.contactRear = this.contact(b.rear, this.track.nearest(b.rear.x, b.rear.y, b.rear.radius), solved.j[1] ?? 0);
   }
 
+  // Engine, brake, lean: frame torque plus wheel spin changes.
+  private drive(controls: Controls, dt: number): { ft: number; rear: number; front: number } {
+    const b = this.bike;
+    const lg = this.league;
+    // Throttle ramp, 0.2 s each way.
+    if (controls.throttle > 0) this.ramp = Math.min(1, this.ramp + dt / BIKE.ramp);
+    else this.ramp = Math.max(0, this.ramp - dt / BIKE.ramp);
+    let ft = 0;
+    let rear = 0;
+    let front = 0;
+    // Engine: league wheel torque on rear spin, capped by power over spin,
+    // cut above top spin; reaction on the frame.
+    const topSpin = lg.topSpeed / BIKE.wheelRadius;
+    if (this.ramp > 0 && Math.abs(b.rear.spinRate) < topSpin) {
+      let cap = lg.torque;
+      if (b.rear.spinRate < 0) cap = Math.min(cap, lg.power / -b.rear.spinRate);
+      const tau = Math.min(lg.torque * this.ramp, cap);
+      rear -= (tau * dt) / BIKE.wheelInertia; // forward spin is negative
+      ft += tau;
+    }
+    // Brake: league wheel torque on each wheel, toward zero spin, can lock,
+    // so grip limits the stop; reaction acts on frame.
+    const brake = controls.throttle < 0 ? -controls.throttle * lg.torque : 0;
+    if (brake > 0) {
+      const kb = (brake * dt) / BIKE.wheelInertia;
+      if (b.rear.spinRate !== 0) {
+        const dir = Math.sign(b.rear.spinRate);
+        rear -= dir * Math.min(kb, Math.abs(b.rear.spinRate));
+        ft += dir * brake;
+      }
+      if (b.front.spinRate !== 0) {
+        const dir = Math.sign(b.front.spinRate);
+        front -= dir * Math.min(kb, Math.abs(b.front.spinRate));
+        ft += dir * brake;
+      }
+    }
+    // Lean: arcade frame torque. Lean plus one turns nose down, torque falls
+    // linearly to zero at lean spin limit.
+    if (controls.lean !== 0) {
+      const dir = -controls.lean;
+      const inDir = b.spin * dir;
+      const off = inDir > 0 ? Math.max(0, 1 - inDir / lg.leanSpinLimit) : 1;
+      ft += lg.leanAccel * off * dir * BIKE.frameInertia;
+    }
+    return { ft, rear, front };
+  }
+
   // Wheel axis from frame: anchor point and direction.
   private axis(side: number, cos: number, sin: number): Axis {
     const b = this.bike;
@@ -301,8 +364,8 @@ export class World {
     };
   }
 
-  // Spring force on wheel along its axis, from positions. Compression spring:
-  // pushes wheel away from anchor, goes slack past natural length, never pulls.
+  // Compression spring on the wheel axis: pushes away from anchor,
+  // slack past natural length, never pulls.
   private spring(w: Wheel, ax: Axis): Spring {
     const s = (w.x - ax.px) * ax.ax + (w.y - ax.py) * ax.ay;
     const comp = NAT - s;
@@ -312,28 +375,18 @@ export class World {
 
   // Wheel contact state from geometry and velocity.
   private contactState(w: Wheel, c: Contact): ContactState | null {
-    const dx = w.x - c.px;
-    const dy = w.y - c.py;
-    const dist = Math.hypot(dx, dy);
-    if (dist > w.radius) return null;
-    let nx = c.nx;
-    let ny = c.ny;
-    if (dist < 1e-9) {
-      nx = 0;
-      ny = 1;
-    } else {
-      nx = dx / dist;
-      ny = dy / dist;
-    }
-    const vn = w.vx * nx + w.vy * ny;
+    // Signed distance: negative below the line.
+    const sgn = (w.x - c.px) * c.nx + (w.y - c.py) * c.ny;
+    if (sgn > w.radius) return null;
     // Remove most of speed into ground.
+    const vn = w.vx * c.nx + w.vy * c.ny;
     const out = vn < 0 ? -BIKE.restitution * vn : 0;
     const target = out < BIKE.bounceSlop ? 0 : out;
-    return { nx, ny, target };
+    return { nx: c.nx, ny: c.ny, target };
   }
 
-  // Velocity update as one linear system: spring and damper on new velocities,
-  // wheel on its axis, contact normal forces. Multipliers are step impulses.
+  // Velocity update as one linear system: springs, dampers, axes, contacts.
+  // Multipliers are step impulses.
   private velocities(
     s1: Spring,
     s2: Spring,
@@ -349,7 +402,7 @@ export class World {
     const b = this.bike;
     const g = this.gravity;
     const axes: [Axis, Axis] = [a1, a2];
-    // Start with both wheels in contact, drop what the solve rejects.
+    // Begin with both wheels in contact, drop rejected ones.
     let act: number[] = [];
     if (c1 !== null && c1 !== undefined) act.push(0);
     if (c2 !== null && c2 !== undefined) act.push(1);
@@ -398,14 +451,16 @@ export class World {
           });
         });
       });
-      // Wheel stays on its axis, for both wheels. Multiplier is the
-      // step impulse along the axis normal.
+      // Wheels stay on their axis; a moving axis sweeps them off anchor,
+      // into the constraint. Reaction at wheel. Multiplier: step impulse along axis normal.
       axes.forEach((ax, i) => {
+        const w = i === 0 ? b.front : b.rear;
+        const s = (w.x - ax.px) * ax.ax + (w.y - ax.py) * ax.ay;
         const row = a[7 + i];
         if (row === undefined) return;
         row[0] = (row[0] ?? 0) - ax.cx;
         row[1] = (row[1] ?? 0) - ax.cy;
-        row[2] = (row[2] ?? 0) - ax.crossC;
+        row[2] = (row[2] ?? 0) - (ax.crossC + s);
         row[3 + 2 * i] = (row[3 + 2 * i] ?? 0) + ax.cx;
         row[4 + 2 * i] = (row[4 + 2 * i] ?? 0) + ax.cy;
         const col = 7 + i;
@@ -418,7 +473,7 @@ export class World {
         const fry = a[1];
         if (fry !== undefined) fry[col] = (fry[col] ?? 0) + ax.cy / BIKE.frameMass;
         const frs = a[2];
-        if (frs !== undefined) frs[col] = (frs[col] ?? 0) + ax.crossC / BIKE.frameInertia;
+        if (frs !== undefined) frs[col] = (frs[col] ?? 0) + (ax.crossC + s) / BIKE.frameInertia;
       });
       // Contact normal forces, from both wheels to none. Multiplier is the
       // step impulse.
@@ -462,6 +517,13 @@ export class World {
   // Keep wheel on its axis within travel of suspension.
   private travel(w: Wheel, ax: Axis): void {
     const b = this.bike;
+    // Step constraint leaves a small lateral offset; project it out,
+    // wheel stays on axis.
+    const lat = (w.x - ax.px) * ax.cx + (w.y - ax.py) * ax.cy;
+    if (Math.abs(lat) > 1e-9) {
+      w.x -= lat * ax.cx;
+      w.y -= lat * ax.cy;
+    }
     const s = (w.x - ax.px) * ax.ax + (w.y - ax.py) * ax.ay;
     const vpx = b.vx - b.spin * ax.rpY;
     const vpy = b.vy + b.spin * ax.rpX;
@@ -492,22 +554,14 @@ export class World {
   // Push wheel out along contact normal and grip the slip.
   // Normal impulse of the step limits grip.
   private contact(w: Wheel, c: Contact, j: number): boolean {
-    const dx = w.x - c.px;
-    const dy = w.y - c.py;
-    const dist = Math.hypot(dx, dy);
-    if (dist > w.radius) return false;
-    let nx = c.nx;
-    let ny = c.ny;
-    if (dist < 1e-9) {
-      nx = 0;
-      ny = 1;
-    } else {
-      nx = dx / dist;
-      ny = dy / dist;
-    }
-    if (dist < w.radius) {
-      w.x += nx * (w.radius - dist);
-      w.y += ny * (w.radius - dist);
+    // Signed distance: negative below the line.
+    const sgn = (w.x - c.px) * c.nx + (w.y - c.py) * c.ny;
+    if (sgn > w.radius) return false;
+    const nx = c.nx;
+    const ny = c.ny;
+    if (sgn < w.radius) {
+      w.x += nx * (w.radius - sgn);
+      w.y += ny * (w.radius - sgn);
     }
     // Grip on slip of wheel surface against ground.
     const m = BIKE.wheelMass;

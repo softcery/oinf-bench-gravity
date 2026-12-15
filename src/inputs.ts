@@ -33,6 +33,7 @@ const anchorHeight = 0.25; // above wheel
 const springRate = ((frameMass / 2) * GRAVITY) / sag; // half frame over sag
 const damping = 1.1 * Math.sqrt(2 * springRate * frameMass); // 1.1 critical
 const rolling = 0.02; // rolling c
+const ramp = 0.2; // s (gd2004)
 const step = 1 / 120; // 12 per suspension period
 const restitution = 0.1; // keeps 10%
 const bounceSlop = 0.1; // kill impact under 1 m/s
@@ -55,6 +56,7 @@ export const BIKE = Object.freeze({
   springRate,
   damping,
   rolling,
+  ramp,
   step,
   restitution,
   bounceSlop,

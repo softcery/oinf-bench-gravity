@@ -181,5 +181,139 @@ function atRest(w: World): boolean {
   check('no body inside the solid', minY >= -1e-6 && minX > -1, `min depth ${Math.max(0, -minY * 1000).toFixed(2)} mm`);
 }
 
+// Front spring compression of the bike, in metres.
+function frontComp(w: World): number {
+  const b = w.bike;
+  const cos = Math.cos(b.angle);
+  const sin = Math.sin(b.angle);
+  const axp = b.x + (BIKE.wheelbase / 2) * cos - BIKE.anchorHeight * sin;
+  const ayp = b.y + (BIKE.wheelbase / 2) * sin + BIKE.anchorHeight * cos;
+  const s = (b.front.x - axp) * sin + (b.front.y - ayp) * -cos;
+  return BIKE.anchorHeight + BIKE.sag - s;
+}
+
+// 5. Gas only on flat ground, each league reaches its top speed within 5 percent and does not pass it.
+for (const id of Object.keys(LEAGUES) as LeagueId[]) {
+  const w = new World(LEAGUES[id], 1);
+  const b = w.bike;
+  const top = LEAGUES[id].topSpeed;
+  let vmax = 0;
+  for (let i = 0; i < 20 * 120; i++) {
+    w.step({ throttle: 1, lean: 0 });
+    vmax = Math.max(vmax, b.vx);
+  }
+  check(`gas reaches top speed ${id} within 5%`, b.vx >= 0.95 * top, `v = ${b.vx.toFixed(2)} m/s, top ${top.toFixed(2)}`);
+  check(`gas does not pass top speed ${id} by more than 5%`, vmax <= 1.05 * top, `max ${vmax.toFixed(2)} m/s`);
+}
+
+// 6. In the air at 175cc, held lean back brings the frame spin to the limit within 5 percent, and no more.
+{
+  const w = new World(LEAGUES['175cc'], 1);
+  const b = w.bike;
+  const limit = LEAGUES['175cc'].leanSpinLimit;
+  b.vy = 10;
+  b.front.vy = 10;
+  b.rear.vy = 10;
+  let smax = 0;
+  let air = true;
+  for (let i = 0; i < Math.round(1.9 / BIKE.step); i++) {
+    w.step({ throttle: 0, lean: -1 });
+    smax = Math.max(smax, b.spin);
+    if (b.contactFront || b.contactRear) air = false;
+  }
+  check('air lean back reaches the lean spin limit within 5%', air && b.spin >= 0.95 * limit, `spin ${b.spin.toFixed(3)} rad/s`);
+  check('air lean back no more than the limit', smax <= 1.05 * limit, `max ${smax.toFixed(3)} rad/s`);
+}
+
+// 7. Gas in air lifts nose, brake in air drops it.
+{
+  const w = new World(LEAGUES['175cc'], 1);
+  const b = w.bike;
+  b.vy = 10;
+  b.front.vy = 10;
+  b.rear.vy = 10;
+  for (let i = 0; i < 120; i++) w.step({ throttle: 1, lean: 0 });
+  check('air gas lifts the nose', b.spin > 0.1, `spin ${b.spin.toFixed(3)} rad/s`);
+}
+{
+  const w = new World(LEAGUES['175cc'], 1);
+  const b = w.bike;
+  b.vx = 5;
+  b.front.vx = 5;
+  b.rear.vx = 5;
+  b.front.spinRate = -5 / BIKE.wheelRadius;
+  b.rear.spinRate = -5 / BIKE.wheelRadius;
+  b.vy = 8;
+  b.front.vy = 8;
+  b.rear.vy = 8;
+  for (let i = 0; i < Math.round(0.8 / BIKE.step); i++) w.step({ throttle: -1, lean: 0 });
+  check('air brake drops the nose', b.spin < -0.1, `spin ${b.spin.toFixed(3)} rad/s`);
+}
+
+// 8. Gas with lean back lifts the front wheel, lean forward keeps it down.
+{
+  const w = new World(LEAGUES['175cc'], 1);
+  let cmin = Infinity;
+  for (let i = 0; i < 2 * 120; i++) {
+    w.step({ throttle: 1, lean: -1 });
+    cmin = Math.min(cmin, frontComp(w));
+  }
+  check('gas with lean back lifts the front wheel', cmin < 0.9 * BIKE.sag, `front min ${(cmin * 1000).toFixed(1)} mm, sag ${(BIKE.sag * 1000).toFixed(1)} mm`);
+}
+{
+  const w = new World(LEAGUES['175cc'], 1);
+  let cmin = Infinity;
+  for (let i = 0; i < 2 * 120; i++) {
+    w.step({ throttle: 1, lean: 1 });
+    if (i >= 120) cmin = Math.min(cmin, frontComp(w));
+  }
+  check('gas with lean forward keeps the front wheel down', cmin >= BIKE.sag, `front min ${(cmin * 1000).toFixed(1)} mm, sag ${(BIKE.sag * 1000).toFixed(1)} mm`);
+}
+
+// 9. Brake stops bike from top speed; grip limits stop.
+for (const id of Object.keys(LEAGUES) as LeagueId[]) {
+  const w = new World(LEAGUES[id], 1);
+  const b = w.bike;
+  for (let i = 0; i < 6 * 120; i++) w.step({ throttle: 1, lean: 0 });
+  const v0 = b.vx;
+  const x0 = b.x;
+  let stopT = -1;
+  let stopDist = 0;
+  let t = 6;
+  for (let i = 0; i < 10 * 120 && stopT < 0; i++) {
+    w.step({ throttle: -1, lean: 0 });
+    t = 6 + (i + 1) * BIKE.step;
+    if (b.vx < 0.1 * v0) {
+      stopT = t - 6;
+      stopDist = b.x - x0;
+    }
+  }
+  check(`brake stops ${id} from top speed`, stopT > 0, stopT > 0 ? `in ${stopT.toFixed(1)} s` : 'not stopped in 10 s');
+  const grip = BIKE.friction * GRAVITY;
+  check(
+    `grip limits the ${id} stop`,
+    stopT > 0 && (v0 - 0.1 * v0) / stopT <= 1.05 * grip && stopDist >= 0.5 * (v0 * v0) / (2 * grip),
+    stopT > 0 ? `avg ${((v0 - 0.1 * v0) / stopT / grip).toFixed(2)} g, stop ${stopDist.toFixed(1)} m` : '-',
+  );
+}
+
+// 10. Held gas and lean back flip the bike; wheels keep out of the solid.
+{
+  const w = new World(LEAGUES['325cc'], 0.5);
+  const b = w.bike;
+  let flipped = false;
+  let depth = 0;
+  for (let i = 0; i < 8 * 120; i++) {
+    w.step({ throttle: 1, lean: -1 });
+    flipped = flipped || Math.abs(b.angle) > Math.PI / 2;
+    depth = Math.max(depth, BIKE.wheelRadius - b.front.y, BIKE.wheelRadius - b.rear.y);
+  }
+  check(
+    'flip keeps the wheels out of the solid',
+    flipped && depth <= 1e-6,
+    `flipped=${flipped}, max depth ${(depth * 1000).toFixed(2)} mm`,
+  );
+}
+
 console.log(failed === 0 ? 'all checks pass' : `${failed} check(s) fail`);
 process.exit(failed === 0 ? 0 : 1);
