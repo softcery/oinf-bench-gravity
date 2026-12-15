@@ -1,5 +1,6 @@
 // Screenshot of the game in the swarm image: starts the Vite dev server, opens the page in Chromium, holds keys, saves a PNG.
 // Usage: node scripts/shot.mjs OUT.png [waitMs=1000] [Key:holdMs ...]   Example: node scripts/shot.mjs gas.png 500 Enter:100 ArrowUp:2000
+// A hold of the form Key+Key:holdMs presses both keys together for the hold time.
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 
@@ -20,10 +21,11 @@ try {
   await page.goto(server.resolvedUrls?.local[0] ?? 'http://localhost:5173/');
   await page.waitForTimeout(Number(wait));
   for (const hold of holds) {
-    const [key, ms = '100'] = hold.split(':');
-    await page.keyboard.down(key);
+    const [keySpec, ms = '100'] = hold.split(':');
+    const keys = keySpec.split('+');
+    for (const key of keys) await page.keyboard.down(key);
     await page.waitForTimeout(Number(ms));
-    await page.keyboard.up(key);
+    for (const key of [...keys].reverse()) await page.keyboard.up(key);
   }
   await page.screenshot({ path: out });
 } finally {

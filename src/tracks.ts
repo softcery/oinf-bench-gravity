@@ -38,7 +38,7 @@ const climbSlopePermille = Math.round(((0.8 * wheelForceN) / weightN) * 1000);
 
 export const rangeTops = {
   climbSlopePermille,
-  rampSlopePermille: Math.round(climbSlopePermille * 1.2),
+  rampSlopePermille: climbSlopePermille,
   stepUpMm: Math.round(0.6 * sourced.wheelRadiusM * 1000),
   spikeMm: Math.round(0.4 * sourced.wheelRadiusM * 1000),
   pitDepthMm: Math.round(2.5 * sourced.suspensionTravelM * 1000),
@@ -49,7 +49,8 @@ export const rangeTops = {
 
 export const rangeTopDerivations: Record<keyof typeof rangeTops, string> = {
   climbSlopePermille: 'the 100cc wheel force over the weight at 1.5G, with a margin of 0.8',
-  rampSlopePermille: 'the climb slope with a momentum margin of 1.2; momentum carries a short ramp',
+  rampSlopePermille:
+    'the climb slope of the limiting pair, because a steeper ramp launches a flip the bike cannot recover from',
   stepUpMm: '0.6 of the wheel radius; momentum rolls the wheel over part of the radius',
   spikeMm: '0.4 of the wheel radius; a row of edges needs more momentum than one edge',
   pitDepthMm: '2.5 of the suspension travel; the springs and dampers absorb the fall',
@@ -123,6 +124,7 @@ function levelScale(level: number, minLevel: number): number {
 }
 
 // Straight segments of uneven length with sudden slope changes; no smooth curves.
+// Each emitter measures its pushes from the feature start, because line.x grows with every push.
 function emitTeeth(
   line: LineState,
   random: Random,
@@ -133,10 +135,14 @@ function emitTeeth(
 ): void {
   const n = random.int(count[0], count[1]);
   const amp = random.int(ampBase, ampTop);
+  const startX = line.x;
+  const startY = line.y;
+  let x = startX;
   for (let i = 0; i < n; i++) {
     const s = random.int(spacing[0], spacing[1]);
-    line.push(line.x + Math.round(s / 2), line.y + amp);
-    line.push(line.x + s, line.y);
+    line.push(x + Math.round(s / 2), startY + amp);
+    line.push(x + s, startY);
+    x += s;
   }
 }
 
@@ -149,12 +155,14 @@ function emitClimb(line: LineState, random: Random, slopeTop: number): void {
 }
 
 function emitStep(line: LineState, random: Random, rise: number): void {
+  const startX = line.x;
+  const startY = line.y;
   const pre = random.int(800, 2500);
   const wall = random.int(40, 120);
   const post = random.int(800, 2500);
-  line.push(line.x + pre, line.y);
-  line.push(line.x + pre + wall, line.y + rise);
-  line.push(line.x + pre + wall + post, line.y + rise);
+  line.push(startX + pre, startY);
+  line.push(startX + pre + wall, startY + rise);
+  line.push(startX + pre + wall + post, startY + rise);
 }
 
 function emitFeature(line: LineState, random: Random, kind: FeatureName, level: number): void {
@@ -183,29 +191,35 @@ function emitFeature(line: LineState, random: Random, kind: FeatureName, level: 
       emitStep(line, random, -random.int(150, grow(150, rangeTops.stepDownMm, t)));
       break;
     case 'pit': {
+      const startX = line.x;
+      const startY = line.y;
       const depth = random.int(250, grow(250, rangeTops.pitDepthMm, t));
       const entry = random.int(80, 200);
       const bottom = random.int(300, 1200);
       const exitSlope = random.int(80, climbSlopeTop);
-      line.push(line.x + entry, line.y - depth);
-      line.push(line.x + entry + bottom, line.y - depth);
-      line.push(line.x + entry + bottom + Math.round((depth * 1000) / exitSlope), line.y);
+      line.push(startX + entry, startY - depth);
+      line.push(startX + entry + bottom, startY - depth);
+      line.push(startX + entry + bottom + Math.round((depth * 1000) / exitSlope), startY);
       break;
     }
     case 'ramp': {
+      const startX = line.x;
+      const startY = line.y;
       const run = random.int(1200, 3200);
       const slope = random.int(200, grow(200, rangeTops.rampSlopePermille, t));
       const height = Math.round((run * slope) / 1000);
-      line.push(line.x + run, line.y + height);
-      line.push(line.x + run + random.int(20, 60), line.y);
+      line.push(startX + run, startY + height);
+      line.push(startX + run + random.int(20, 60), startY);
       break;
     }
     case 'drop': {
+      const startX = line.x;
+      const startY = line.y;
       const depth = random.int(600, grow(600, rangeTops.dropDepthMm, t));
       const edge = random.int(30, 100);
       const lower = random.int(3000, 8000);
-      line.push(line.x + edge, line.y - depth);
-      line.push(line.x + edge + lower, line.y - depth);
+      line.push(startX + edge, startY - depth);
+      line.push(startX + edge + lower, startY - depth);
       break;
     }
     case 'spikes':
