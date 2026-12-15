@@ -1,0 +1,59 @@
+id: render-02
+title: bike and rider art
+after: [render-01]
+purpose: Draw the bike and the rider as render.yaml states, with a rider pose that follows the lean.
+scope: The task changes the render layer. It does not change the physics or the terrain drawing.
+
+design:
+  - part: Bike
+    does: The bike shapes of render.yaml in frame coordinates, drawn in one transform with the frame pose.
+  - part: Rider
+    does: The rider of render.yaml with a neutral, a lean forward and a lean back pose. The pose eases between them with the lean axis.
+  - part: Shadow
+    does: The shadow of render.yaml.
+
+acceptance:
+  - The game shows the bike and rider of render.yaml at rest, with lean forward, with lean back and in the air.
+  - The rider moves forward with lean forward and back with lean back.
+
+steps:
+  - Add the lean axis of the last step to the ride.
+  - Draw the bike shapes in the frame transform.
+  - Build the rider pose with fixed limb lengths and ease it with the lean axis.
+  - Draw the shadow on the track under the wheels.
+  - Run the headless checks of the pose, the easing and the shadow height.
+  - Take screenshots at rest, with lean forward, with lean back and in the air.
+
+limits:
+  - The art is lines and arcs in code. The repository has no image files.
+
+results:
+  - text: >-
+      Screenshots show the red bike with a tank, a grey engine, a black seat, an upswept tail, a handlebar and a skid plate line.
+      They show the rider in a blue suit and a yellow helmet with a dark visor. The shots are at rest, with each lean and in the air.
+  - text: >-
+      Lean forward moves the hip, the shoulder and the helmet forward and down, with bent arms. The helmet moves 0.24 m forward and 0.15 m down.
+      Lean back moves them back, and the arms are exactly straight. The feet stay on the pegs, the hands stay on the grips, and the limb lengths stay fixed.
+    evidence: test/render.test.ts
+  - text: >-
+      The pose follows the lean axis by an exponential approach at 10 per second, so 0.1 s gives 63 percent of the change.
+      It gives the same path at 30 and 240 frames per second. A new ride sets the pose to the lean axis at once.
+    evidence: test/render.test.ts
+  - text: >-
+      The ride holds the lean axis of the last step. After a crash the shell sets it to zero, because the physics then steps with idle controls.
+      This changes the shell and the ride of architecture.yaml, outside the render scope of the task.
+    evidence: docs/spec/architecture.yaml
+  - text: >-
+      The shadow is a grey line on the track from the back of the rear wheel to the front of the front wheel.
+      It is dark grey with a wheel on the ground and gets lighter up to 3 m of height of the lower wheel. A screenshot of the start drop shows the lighter shadow.
+  - text: The neutral helmet is on the head point of the physics. A crash screenshot shows the helmet on the ground.
+  - text: >-
+      The render document closes its issue of the bike, the rider and the shadow. It records the head point that does not move with the pose as a limit.
+    evidence: docs/spec/render.yaml
+  - text: >-
+      The screenshot tool can keep keys down for the shot and zoom into the page centre. The agent uses it to check the lean poses.
+    evidence: scripts/shot.mjs
+  - text: A browser ride of 11 s with mixed keys and an R press logs no page error.
+  - text: Open checks. A device pixel ratio above 1 has a headless run at the zoom of the screenshot tool only. No person has judged the art.
+
+references: {}

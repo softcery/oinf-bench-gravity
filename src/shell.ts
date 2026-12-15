@@ -39,7 +39,7 @@ export function createGame(best: number): Game {
   rear.contact = front.contact = false;
   return {
     track,
-    ride: { world, distance: 0, best, message: null },
+    ride: { world, lean: 0, distance: 0, best, message: null },
     before: structuredClone(world.bike),
     afterCrash: 0,
   };
@@ -51,6 +51,8 @@ export function advance(game: Game, controls: Controls): Game {
   const { world } = ride;
   game.before = structuredClone(world.bike);
   step(world, controls);
+  // physics leans with idle controls after crash
+  ride.lean = world.crash ? 0 : controls.lean;
   extendTrack(game.track, world.bike.front.x + AHEAD);
   if (world.crash) {
     ride.message = 'Crashed';
