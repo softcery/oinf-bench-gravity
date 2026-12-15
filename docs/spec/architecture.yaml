@@ -6,7 +6,7 @@ design:
   - part: Layers
     does: >-
       Four layers. Physics simulates the bike on the track line. Tracks generates the track line from a seed.
-      Render draws the ride. Shell reads the keys, runs the loop and holds the game rules of game.yaml.
+      Render draws the ride. Shell reads the keys and the selector clicks, runs the loop and holds the game rules of game.yaml.
   - part: Dependencies
     does: >-
       Physics depends on no other layer. Tracks reads the physical inputs of physics. Render reads the ride and writes nothing back.
@@ -47,8 +47,7 @@ limits:
   - Floating point results can differ between browser engines, so a recorded control sequence replays exactly on one engine only.
   - The game has no sound.
 
-issues:
-  - text: The code builds the four layers and the loop. It does not build the selector.
+issues: []
 
 references:
   fiedler2004: Fiedler 2004. Fix Your Timestep. Gaffer On Games

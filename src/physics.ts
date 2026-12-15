@@ -1,4 +1,4 @@
-import type { PhysicsSettings } from './inputs.ts';
+import type { GravityLevel, PhysicsSettings } from './inputs.ts';
 import {
   CENTRE_HEIGHT,
   FIXED_STEP,
@@ -417,7 +417,7 @@ export class World {
   frameContact = false;
   private throttle = 0;
 
-  constructor(track: TrackLine, leagueName: LeagueName, gravityLevel: number) {
+  constructor(track: TrackLine, leagueName: LeagueName, gravityLevel: GravityLevel) {
     if (track.length < 2) throw new Error('the track needs at least two points');
     for (let index = 1; index < track.length; index += 1) {
       const previous = track[index - 1];

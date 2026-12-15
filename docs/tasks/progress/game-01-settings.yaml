@@ -1,0 +1,56 @@
+id: game-01
+title: settings selector
+after: [render-01]
+purpose: Let the player choose the difficulty, the league and the gravity of game.yaml from the selector.
+scope: The task changes the shell. It does not change the physics, the tracks, the render layer or the ride keys.
+
+design:
+  - part: Selector
+    does: The selector of game.yaml, with one row each for the difficulty, the league and the gravity.
+  - part: Settings
+    does: Each level passes its difficulty setting to tracks, and its league values and gravity to physics.
+  - part: Change
+    does: The change of game.yaml. A click starts a new ride and leaves the focus on the page.
+  - part: Best distance
+    does: The best distance of game.yaml, one for each set of settings.
+
+acceptance:
+  - The selector shows at the top right with the current levels selected, at the start, during a ride and after a crash.
+  - A click on a level selects it and starts a new ride, and the ride keys then move the bike.
+  - The track points change with the difficulty setting only.
+  - The page logs no error.
+
+steps:
+  - Add the league names and the gravity levels to the physical inputs, and the difficulty names to the tracks.
+  - Add the settings of game.yaml to the shell, with Medium, 175cc and 1G as the start levels.
+  - Add one row of buttons per setting to the shell, over the canvas at the top right.
+  - Pass the difficulty to the track and the league and gravity to the physics on each change.
+  - Keep one best distance for each set of settings.
+  - Check each acceptance in the browser and in a headless run.
+
+limits:
+  - The game stores no settings and no scores.
+
+results:
+  - text: The page shows three rows of buttons at the top right, with Medium, 175cc and 1G selected at the start.
+    evidence: index.html
+  - text: The selector keeps the top right corner during a ride and in front of the Crashed message.
+    evidence: index.html
+  - text: The selector grows with the window height, as the distance display does, so the two keep one style.
+    evidence: index.html
+  - text: The click starts a new ride and the button keeps no focus, so the ride keys move the bike.
+    evidence: src/shell.ts
+  - text: A ride takes the difficulty of the track and the league and gravity of the physics from the settings.
+    evidence: src/shell.ts
+  - text: The shell rebuilds the rows from the settings after a click, so each row shows one selected level.
+    evidence: src/shell.ts
+  - text: The track takes the seed and the difficulty only, so the league and gravity leave the points unchanged.
+    evidence: src/tracks.ts
+  - text: The shell keeps one best distance for each set of settings, and a change shows the best of the chosen set.
+    evidence: src/shell.ts
+  - text: Each gravity level and each league name comes from one list in the physical inputs.
+    evidence: src/inputs.ts
+  - text: The browser runs show no page error, and the click, key and best distance checks pass.
+    evidence: scripts/shot.mjs
+
+references: {}
