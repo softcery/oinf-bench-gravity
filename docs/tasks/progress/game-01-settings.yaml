@@ -62,5 +62,23 @@ results:
       Open finding for physics. With gas and lean forward on the run-in, the bike turns over backwards in 4 s for some leagues at low gravity.
       This occurs for 175cc at 0.5G and 0.75G, for 220cc at 0.75G and for 325cc at 0.5G and 0.75G. The physics document does not record it, and this task does not change physics.
   - text: Open checks. The selector has no run with a real mouse, and the headless browser runs at 60 frames per second only.
+  - text: >-
+      Audit B2. At the opening settings, gas alone flips the bike into a head crash after 1.66 s and 4 m. Add an acceptance that gas only rides the run-in.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit A4. The open finding of this task on gas with lean forward at low gravity is still not in physics.yaml. The audit confirms it.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit A3. The gravity levels of the selector come from the tracks layer. Move them into the physical inputs beside the leagues.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit N5. The key map is a plain object, so a key name such as constructor resolves to an object member. Only the filter of the key handler prevents it.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit N10. The selector buttons still take the keyboard focus. Tab focuses Easy, and Space then selects it and starts a new ride. Remove the buttons from the tab order.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit check. A click on the selected level starts a new ride and keeps the best distance. No browser run logs a page error.
+    evidence: docs/issues/game.audit.md
 
 references: {}

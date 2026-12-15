@@ -67,5 +67,26 @@ results:
     evidence: test/physics.test.ts
   - text: >-
       The acceptance cases that do not hold run as todo tests. The task stays open until a decision on the model or on the acceptance closes the physics.yaml issues.
+  - text: >-
+      Audit B1. The lean torque is 42 to 71 percent of the wheel torque at 175cc, 220cc and 325cc. So lean forward cannot hold the front wheel down against the engine.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit B1. On a flat line from rest, gas with lean forward flips 175cc at 0.75G and 325cc at 0.5G into a head crash within 2 s.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit B1. The outcome is not monotonic in gravity. Decide in physics.rationale that lean forward holds the peak wheelie moment, by lean torque size or by a rider weight shift.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit B2. With gas only, the opening 175cc bike at 1G flips into a head crash after 1.66 s and 4 m. The 325cc bike flips at each gravity level.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit N1. The brake torque uses the weight at 1G, not at the gravity level. Write this in physics.yaml.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit N11. Held lean in the air reaches 98.5 percent of the spin limit at 325cc, not 96.9 percent. The 220cc bike flips in 0.97 s on lean back. Update the rationale tests.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit check. The roll, top speed, front lift, air spin and brake values of these results hold in a re-run.
+    evidence: docs/issues/game.audit.md
 
 references: {}
