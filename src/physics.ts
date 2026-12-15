@@ -28,6 +28,15 @@ export type Controls = {
 
 export type CrashCause = 'none' | 'head';
 
+const THROTTLE_RAMP = 0.2;
+const CONTACT_TOLERANCE = 1e-6;
+
+type Drive = {
+  readonly frame: number;
+  readonly frontSpin: number;
+  readonly rearSpin: number;
+};
+
 export type FrameState = {
   position: Vec2;
   angle: number;
@@ -194,20 +203,46 @@ function massMatrix(geometry: readonly [WheelGeometry, WheelGeometry]): Matrix {
   return matrix;
 }
 
-function rollingTorque(rate: number): number {
+function resistTorque(rate: number, limit: number): number {
   if (rate === 0) return 0;
   const stop = (WHEEL_INERTIA * Math.abs(rate)) / FIXED_STEP;
-  return -Math.sign(rate) * Math.min(ROLLING_TORQUE, stop);
+  return -Math.sign(rate) * Math.min(limit, stop);
+}
+
+function engineTorque(settings: PhysicsSettings, rate: number, throttle: number): number {
+  const topSpin = settings.league.topSpeed / WHEEL_RADIUS;
+  if (-rate >= topSpin) return 0;
+  const spin = Math.abs(rate);
+  const powerCap = spin > 0 ? settings.league.power / spin : Number.POSITIVE_INFINITY;
+  const torqueToTop = (WHEEL_INERTIA * (topSpin + rate)) / FIXED_STEP;
+  return -Math.min(settings.league.torque, powerCap, torqueToTop) * throttle;
+}
+
+function leanTorque(
+  settings: PhysicsSettings,
+  controls: Controls,
+  frameSpin: number,
+  geometry: readonly [WheelGeometry, WheelGeometry],
+): number {
+  const direction = -controls.lean;
+  if (direction === 0) return 0;
+  const limit = settings.league.leanSpinLimit;
+  const fade = clamp(1 - Math.max(0, direction * frameSpin) / limit, 0, 1);
+  if (fade === 0) return 0;
+  const bikeInertia =
+    FRAME_INERTIA + WHEEL_MASS * (dot(geometry[0].rho, geometry[0].rho) + dot(geometry[1].rho, geometry[1].rho));
+  return direction * bikeInertia * settings.league.leanAcceleration * fade;
 }
 
 function forceVector(
   settings: PhysicsSettings,
   wheels: readonly [WheelState, WheelState],
   geometry: readonly [WheelGeometry, WheelGeometry],
+  drive: Drive,
 ): number[] {
   const force = new Array<number>(7).fill(0);
   force[1] = -(FRAME_MASS + 2 * WHEEL_MASS) * settings.gravity;
-  force[2] = -settings.gravity * WHEEL_MASS * (geometry[0].rho.x + geometry[1].rho.x);
+  force[2] = -settings.gravity * WHEEL_MASS * (geometry[0].rho.x + geometry[1].rho.x) + drive.frame;
   force[3] =
     -SUSPENSIONS[0].springRate * wheels[0].travel -
     SUSPENSIONS[0].damping * wheels[0].travelRate +
@@ -216,8 +251,8 @@ function forceVector(
     -SUSPENSIONS[1].springRate * wheels[1].travel -
     SUSPENSIONS[1].damping * wheels[1].travelRate +
     WHEEL_MASS * settings.gravity * geometry[1].axis.y;
-  force[5] = rollingTorque(wheels[0].spinRate);
-  force[6] = rollingTorque(wheels[1].spinRate);
+  force[5] = resistTorque(wheels[0].spinRate, ROLLING_TORQUE) + drive.frontSpin;
+  force[6] = resistTorque(wheels[1].spinRate, ROLLING_TORQUE) + drive.rearSpin;
   return force;
 }
 
@@ -325,6 +360,7 @@ export class World {
   readonly frame: FrameState;
   readonly wheels: readonly [WheelState, WheelState];
   crash: CrashCause = 'none';
+  private throttle = 0;
 
   constructor(track: TrackLine, leagueName: LeagueName, gravityLevel: number) {
     if (track.length < 2) throw new Error('the track needs at least two points');
@@ -345,10 +381,12 @@ export class World {
     this.placeOnLine();
   }
 
-  step(_controls: Controls): void {
+  step(controls: Controls): void {
+    this.throttle = this.rampThrottle(controls.throttle === 1);
     const geometry = this.geometry();
     const matrix = massMatrix(geometry);
-    const acceleration = solve(matrix, forceVector(this.settings, this.wheels, geometry));
+    const drive = this.drive(controls, geometry);
+    const acceleration = solve(matrix, forceVector(this.settings, this.wheels, geometry, drive));
     const velocity = [
       this.frame.velocity.x,
       this.frame.velocity.y,
@@ -365,6 +403,21 @@ export class World {
     this.writeVelocity(velocity);
     this.integratePose();
     this.updateWheels();
+  }
+
+  private rampThrottle(on: boolean): number {
+    const change = FIXED_STEP / THROTTLE_RAMP;
+    return on ? Math.min(1, this.throttle + change) : Math.max(0, this.throttle - change);
+  }
+
+  private drive(controls: Controls, geometry: readonly [WheelGeometry, WheelGeometry]): Drive {
+    const load = (FRAME_MASS / 2 + WHEEL_MASS) * this.settings.gravity;
+    const brakeLimit = FRICTION_COEFFICIENT * load * WHEEL_RADIUS;
+    const frontSpin = controls.throttle === -1 ? resistTorque(this.wheels[0].spinRate, brakeLimit) : 0;
+    const rearBrake = controls.throttle === -1 ? resistTorque(this.wheels[1].spinRate, brakeLimit) : 0;
+    const rearSpin = rearBrake + engineTorque(this.settings, this.wheels[1].spinRate, this.throttle);
+    const frame = -frontSpin - rearSpin + leanTorque(this.settings, controls, this.frame.angularVelocity, geometry);
+    return { frame, frontSpin, rearSpin };
   }
 
   private geometry(): [WheelGeometry, WheelGeometry] {
@@ -419,7 +472,7 @@ export class World {
         const tangentResponse = solve(matrix, tangentJacobian);
         const tangentSpeed = dotProduct(tangentJacobian, velocity);
         const tangentMass = dotProduct(tangentJacobian, tangentResponse);
-        if (gap <= 0 && tangentMass > 0) {
+        if (gap <= CONTACT_TOLERANCE && tangentMass > 0) {
           const limit = FRICTION_COEFFICIENT * normalImpulses[wheel.index];
           const impulse = clamp(-tangentSpeed / tangentMass, -limit, limit);
           applyImpulse(velocity, tangentResponse, impulse);
@@ -464,7 +517,7 @@ export class World {
           scale(wheel.geometry.axis, -wheel.state.travelRate),
         ),
       );
-      wheel.state.contact = findContact(wheel.state.position, WHEEL_RADIUS, this.track) !== null;
+      wheel.state.contact = findContact(wheel.state.position, WHEEL_RADIUS, this.track, CONTACT_TOLERANCE) !== null;
     }
   }
 }

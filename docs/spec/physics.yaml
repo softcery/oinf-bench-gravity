@@ -86,7 +86,7 @@ limits:
   - The league power and torque scale one measured engine by displacement. Real engines of one size differ.
 
 issues:
-  - text: The code does not build the engine, the brake, the lean or the throttle ramp. It does not build the frame points, the corner contact or the crash.
+  - text: The code does not build the frame points, the corner contact or the crash.
 
 references:
   hairer2006: Hairer, Lubich, Wanner 2006. Geometric Numerical Integration. Springer. doi 10.1007/3-540-30666-8
