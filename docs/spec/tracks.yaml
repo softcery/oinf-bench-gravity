@@ -14,10 +14,11 @@ design:
   - part: Feature table
     does: >-
       One table lists the feature kinds. They are rough ground, climb, descent, step up, step down, pit, ramp, drop and spike row.
-      Each kind has a minimum difficulty, a weight and parameter ranges that grow with the difficulty.
+      Each kind has a minimum difficulty and a weight. The parameters of each kind grow with the difficulty.
   - part: Range tops
     does: >-
-      The generator derives the top of each range from what the bike can do. Each top comes from the league and gravity pair that limits it most.
+      The generator derives the top of each range from what the bike can do. The climb and the ramp slopes come from the wheel force over the weight of the 100cc league at 1.5G.
+      The other tops come from the wheel geometry and the suspension travel, and the passability check proves each of them.
       So each feature is passable alone with each league and gravity. The track does not depend on the league or the gravity.
   - part: Sequence
     does: The generator picks features by weight among the kinds that the difficulty allows. It does not pick one kind twice in a row.

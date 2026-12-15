@@ -1,6 +1,6 @@
 // Headless acceptance check of physics-01 and physics-02. Run: node scripts/physics-check.ts
 import { derived, derivations, leagues, sourced, type League } from '../src/inputs.ts';
-import { framePointWorlds, suspensionGap, World, type BikeState, type Controls, type TrackPoint } from '../src/physics.ts';
+import { framePointWorlds, lineHeightAt, suspensionGap, World, type BikeState, type Controls, type TrackPoint } from '../src/physics.ts';
 
 const NEUTRAL: Controls = { throttle: 0, lean: 0 };
 
@@ -291,21 +291,6 @@ function checkBrake(): void {
   done(`brake: the bike stops from its top speed in ${distance.toFixed(1)} m, the grip limit is ${gripMin.toFixed(1)} m`);
 }
 
-// Line height at x, for the solid test.
-function lineYAt(points: TrackPoint[], x: number): number {
-  let i = 0;
-  while (i + 1 < points.length) {
-    const next = points[i + 1];
-    if (!next || next.x >= x) break;
-    i++;
-  }
-  const a = points[i];
-  const b = points[Math.min(i + 1, points.length - 1)];
-  if (!a || !b) return 0;
-  const t = b.x === a.x ? 0 : Math.min(1, Math.max(0, (x - a.x) / (b.x - a.x)));
-  return a.y + t * (b.y - a.y);
-}
-
 // Shortest distance from point to track line.
 function minDistToLine(points: TrackPoint[], x: number, y: number): number {
   let best = Infinity;
@@ -329,10 +314,10 @@ function worstBodyInside(world: World, points: TrackPoint[]): number {
   for (const wheel of [world.bike.front, world.bike.rear]) {
     // Circle clears the line; centre stays above it.
     worst = Math.max(worst, wheel.radius - minDistToLine(points, wheel.pos.x, wheel.pos.y));
-    worst = Math.max(worst, lineYAt(points, wheel.pos.x) - wheel.pos.y);
+    worst = Math.max(worst, (lineHeightAt(points, wheel.pos.x) ?? 0) - wheel.pos.y);
   }
   for (const p of framePointWorlds(world.bike)) {
-    worst = Math.max(worst, lineYAt(points, p.x) - p.y);
+    worst = Math.max(worst, (lineHeightAt(points, p.x) ?? 0) - p.y);
   }
   return worst;
 }

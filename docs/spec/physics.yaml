@@ -36,12 +36,12 @@ design:
   - part: Engine
     does: >-
       The engine has one gear. Throttle plus one applies to the rear wheel spin the wheel torque of the league, capped by the peak power divided by the spin rate.
-      Above the top spin, the top speed divided by the wheel radius, the engine applies no torque. An equal and opposite torque acts on the frame.
+      Above the top spin, the top speed divided by the wheel radius, the engine applies no torque. The reaction torque acts on the frame and lifts the nose.
   - part: Throttle ramp
     does: With gas held, the engine torque rises from zero to full in 0.2 s. With gas released, it falls to zero in 0.2 s.
     cite: [gd2004]
   - part: Brake
-    does: Throttle minus one applies a brake torque on each wheel toward zero spin. The torque can lock a wheel, so grip limits the stop. An equal and opposite torque acts on the frame.
+    does: Throttle minus one applies a brake torque on each wheel toward zero spin. The torque can lock a wheel, so grip limits the stop. The reaction torque acts on the frame and drops the nose.
   - part: Rolling resistance
     does: A small torque on each wheel spin opposes the spin.
   - part: Lean

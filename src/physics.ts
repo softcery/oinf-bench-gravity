@@ -78,8 +78,8 @@ interface Overlap {
 interface GroundContact {
   normal: Vec;
   tangent: Vec;
-  load: number; // normal load for the friction budget, in newtons
   approach: number; // normal speed before the solve, in metres per second
+  normalImpulse: number; // accumulated normal impulse, for the friction budget
 }
 
 interface FramePointContact {
@@ -113,26 +113,34 @@ function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
 }
 
-function firstSegmentIndex(points: TrackPoint[], x: number): number {
+// First index of a track point at or after x, on the line with x strictly increasing.
+// It returns the point count when no point sits at or after x.
+export function firstPointAtOrAfter(points: readonly TrackPoint[], x: number): number {
   let lo = 0;
-  let hi = points.length - 2;
+  let hi = points.length;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    const next = points[mid + 1];
-    if (next !== undefined && next.x >= x) hi = mid;
+    const p = points[mid];
+    if (p !== undefined && p.x >= x) hi = mid;
     else lo = mid + 1;
   }
   return lo;
 }
 
-function lineHeightAt(points: TrackPoint[], x: number): number {
+// Index of the segment holding x, clamped to the first and last segment.
+function segmentIndexAt(points: readonly TrackPoint[], x: number): number {
+  return clamp(firstPointAtOrAfter(points, x) - 1, 0, points.length - 2);
+}
+
+// Line height at x on the track line, or null when x lies outside the line.
+export function lineHeightAt(points: readonly TrackPoint[], x: number): number | null {
   const first = points[0];
   const last = points[points.length - 1];
-  if (!first || !last || x < first.x || x > last.x) throw new RangeError('the track line must cover the start');
-  const index = firstSegmentIndex(points, x);
+  if (!first || !last || x < first.x || x > last.x) return null;
+  const index = segmentIndexAt(points, x);
   const a = points[index];
   const b = points[index + 1];
-  if (!a || !b) throw new RangeError('the track line must cover the start');
+  if (!a || !b) return null;
   const t = (x - a.x) / (b.x - a.x);
   return a.y + t * (b.y - a.y);
 }
@@ -211,7 +219,9 @@ export class World {
     this.invWheelInertia = 1 / derived.wheelInertiaKgM2;
     this.topSpin = league.topSpeedKmh / 3.6 / sourced.wheelRadiusM;
     this.stepS = derived.stepS;
-    this.bike = restBike(lineHeightAt(this.points, 0));
+    const restY = lineHeightAt(this.points, 0);
+    if (restY === null) throw new RangeError('the track line must cover the bike at the start');
+    this.bike = restBike(restY);
   }
 
   addPoints(newPoints: readonly TrackPoint[]): void {
@@ -362,7 +372,7 @@ export class World {
   // The line and its out-of-solid normal at a given x, for the solid-safe contact test.
   private lineAndNormalAt(x: number): { lineY: number; normal: Vec } {
     const points = this.points;
-    const index = firstSegmentIndex(points, x);
+    const index = segmentIndexAt(points, x);
     const a = points[index];
     const b = points[index + 1];
     if (!a || !b) return { lineY: 0, normal: { x: 0, y: 1 } };
@@ -394,16 +404,14 @@ export class World {
   }
 
   private groundContacts(wheel: WheelBody): GroundContact[] {
-    const s = this.suspension(wheel);
-    const force = this.suspensionForce(s);
     const out: GroundContact[] = [];
     for (const hit of this.surfaceHits(wheel, 0)) {
       const n = hit.normal;
       out.push({
         normal: n,
         tangent: { x: n.y, y: -n.x },
-        load: Math.max(0, -force * (s.axis.x * n.x + s.axis.y * n.y) + derived.wheelMassKg * this.gravity),
         approach: wheel.vel.x * n.x + wheel.vel.y * n.y,
+        normalImpulse: 0,
       });
     }
     return out;
@@ -422,7 +430,7 @@ export class World {
       return [{ normal: below.normal, penetration }];
     }
     const out: Overlap[] = [];
-    const start = firstSegmentIndex(points, wheel.pos.x - reach);
+    const start = segmentIndexAt(points, wheel.pos.x - reach);
     for (let i = start; i + 1 < points.length; i++) {
       const a = points[i];
       const b = points[i + 1];
@@ -461,10 +469,11 @@ export class World {
         const dv = target - vn;
         wheel.vel.x += dv * c.normal.x;
         wheel.vel.y += dv * c.normal.y;
+        c.normalImpulse += dv * derived.wheelMassKg;
       }
       const slip = wheel.vel.x * c.tangent.x + wheel.vel.y * c.tangent.y - wheel.spinRate * wheel.radius;
       const invMass = this.invWheelMass + wheel.radius * wheel.radius * this.invWheelInertia;
-      const budget = sourced.tyreFriction * (c.load * h + derived.wheelMassKg * Math.max(0, -c.approach));
+      const budget = sourced.tyreFriction * (c.normalImpulse + derived.wheelMassKg * this.gravity * h);
       const j = clamp(-slip / invMass, -budget, budget);
       wheel.vel.x += j * c.tangent.x * this.invWheelMass;
       wheel.vel.y += j * c.tangent.y * this.invWheelMass;

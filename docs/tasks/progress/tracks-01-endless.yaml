@@ -35,15 +35,17 @@ results:
     evidence: src/tracks.ts
   - text: Mulberry32 gives integer random numbers, and each point sits on the whole millimetre grid.
     evidence: src/tracks.ts
-  - text: The feature table holds nine kinds, each with a minimum difficulty, a weight and ranges that grow with the level.
+  - text: The feature table holds nine kinds, each with a minimum difficulty and a weight, and the parameters of each kind grow with the level.
     evidence: src/tracks.ts
-  - text: The range tops come from the 100cc league at 1.5G, and each derivation states its rule.
+  - text: The climb and the ramp slope tops come from the wheel force over the weight of the 100cc league at 1.5G.
+    evidence: src/tracks.ts
+  - text: The other tops come from the wheel geometry and the suspension travel, and each derivation states its rule.
     evidence: src/tracks.ts
   - text: The determinism check passes, one seed and one setting give the same points and repeated calls give the same points.
     evidence: scripts/tracks-check.ts
   - text: The angular check passes, every 10 m window past the run-in holds a sudden slope change and a smooth control line fails.
     evidence: scripts/tracks-check.ts
-  - text: The growth check passes, the curve rises and keeps order, and hard features rise 0.90 m early while easy features rise 0.47 m late.
+  - text: The growth check passes, the curve rises and keeps order, and hard features rise 0.84 m early while easy features rise 0.67 m late.
     evidence: scripts/tracks-check.ts
   - text: The passability check passes, each feature kind is passable alone on 100cc at 0.5G and at 1.5G, three seeds each.
     evidence: scripts/tracks-check.ts

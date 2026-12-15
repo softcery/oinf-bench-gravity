@@ -1,9 +1,11 @@
 // Acceptance check of game-01. The node part proves the track points change with the
-// difficulty setting only. The browser part clicks the selector rows, rides on gas,
-// crashes at 0.5G and reports page errors. Usage: node scripts/game-check.mjs
+// difficulty setting only. The browser part clicks the selector rows, proves the new ride and
+// the key-driven motion by the HUD distance, crashes at 0.5G and reports page errors.
+// Usage: node scripts/game-check.mjs
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 import { TrackGenerator } from '../src/tracks.ts';
+import { hudLine, messageDark } from './hud.mjs';
 
 // The generator reads the seed and the difficulty only, so league and gravity cannot
 // change the points; one difficulty gives one track.
@@ -50,6 +52,7 @@ try {
 
   // The selector shows three rows at the top right, with the opening levels selected.
   const atStart = await readSelector();
+  const distAtStart = await hudLine(page, 'distance');
   if (!atStart?.atTopRight) throw new Error('the selector must show at the top right');
   const titles = atStart.rows.map((row) => row.title).join(',');
   if (titles !== 'Difficulty,League,Gravity') throw new Error(`the selector rows read ${titles}`);
@@ -71,11 +74,21 @@ try {
   await page.waitForTimeout(250);
   const afterHard = await readSelector();
   if (afterHard?.rows[0]?.selected.join() !== 'Hard') throw new Error('the click must select the level');
+  // The new ride resets the distance to zero.
+  const distAfterHard = await hudLine(page, 'distance');
+  if (JSON.stringify(distAfterHard) !== JSON.stringify(distAtStart)) {
+    throw new Error('the click must start a new ride with the distance reset');
+  }
   await page.screenshot({ path: '/tmp/game-hard.png' });
   await page.keyboard.down('ArrowUp');
   await page.waitForTimeout(2500);
   await page.screenshot({ path: '/tmp/game-hard-riding.png' });
   await page.keyboard.up('ArrowUp');
+  // The ride keys move the bike on the new ride, so the distance passes zero.
+  const distRiding = await hudLine(page, 'distance');
+  if (JSON.stringify(distRiding) === JSON.stringify(distAtStart)) {
+    throw new Error('the ride keys must move the bike, the distance still reads zero');
+  }
 
   // Back to Medium keeps the best distance of the Medium set.
   await page.getByRole('button', { name: 'Medium', exact: true }).click();
@@ -90,22 +103,7 @@ try {
   const deadline = Date.now() + 30000;
   while (Date.now() < deadline && !crashed) {
     await page.waitForTimeout(120);
-    const dark = await page.evaluate(() => {
-      const canvas = document.querySelector('#game');
-      if (!canvas) return -1;
-      const ctx = canvas.getContext('2d');
-      const x0 = Math.round(canvas.width / 2 - 120);
-      const y0 = Math.round(canvas.height / 5 - 20);
-      const data = ctx.getImageData(x0, y0, 240, 40).data;
-      let count = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        const max = Math.max(data[i], data[i + 1], data[i + 2]);
-        const min = Math.min(data[i], data[i + 1], data[i + 2]);
-        // The message is black; the dark green band line reads (0, 100, 0) and must not count.
-        if (max < 100 && max - min < 40) count++;
-      }
-      return count;
-    });
+    const dark = await messageDark(page);
     if (dark > 30) crashed = true;
   }
   await page.screenshot({ path: '/tmp/game-crash.png' });

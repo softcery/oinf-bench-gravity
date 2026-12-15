@@ -33,6 +33,10 @@ design:
     does: >-
       Vite builds TypeScript in strict mode into static files. The game has no runtime dependencies and no server.
       Node runs the source files directly by type stripping, so physics and tracks run headless with no build.
+  - part: Acceptance harness
+    does: >-
+      The acceptance harness runs the headless checks under Node and the browser checks in a headless browser against the dev server.
+      A headless probe walks the physics to name the air windows that the browser shots land on.
 
 rules:
   - Physics and tracks do not read the clock or the DOM. Tracks takes its random numbers from its seed only.

@@ -1,7 +1,6 @@
 // Headless probe of one control timeline: air windows and crash step of the ride.
-// Node runs .ts by type stripping, so the probe needs no build.
 import { leagues, sourced } from '../src/inputs.ts';
-import { World, type Controls, type TrackPoint } from '../src/physics.ts';
+import { lineHeightAt, World, type Controls } from '../src/physics.ts';
 import { TrackGenerator } from '../src/tracks.ts';
 
 export const KEY_STEP = 36; // keys press at 0.3 s of the ride
@@ -9,22 +8,6 @@ const NEUTRAL: Controls = { throttle: 0, lean: 0 };
 const GAS_LEAN_BACK: Controls = { throttle: 1, lean: -1 };
 const SEED = 4;
 const LEAGUE = '175cc';
-
-function lineYAt(points: readonly TrackPoint[], x: number): number {
-  let lo = 0;
-  let hi = points.length - 2;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    const next = points[mid + 1];
-    if (next && next.x >= x) hi = mid;
-    else lo = mid + 1;
-  }
-  const a = points[lo];
-  const b = points[lo + 1];
-  if (!a || !b) return 0;
-  const t = (x - a.x) / (b.x - a.x);
-  return a.y + t * (b.y - a.y);
-}
 
 export interface Probe {
   airWindows: number[]; // mid step of each air window, both wheels clear of the line
@@ -54,7 +37,7 @@ export function probe(maxStep = 120000): Probe {
     const clear =
       Math.min(bike.front.pos.y, bike.rear.pos.y) -
       sourced.wheelRadiusM -
-      Math.max(lineYAt(world.points, bike.front.pos.x), lineYAt(world.points, bike.rear.pos.x));
+      Math.max(lineHeightAt(world.points, bike.front.pos.x) ?? 0, lineHeightAt(world.points, bike.rear.pos.x) ?? 0);
     const air = !bike.front.grounded && !bike.rear.grounded && clear > 0.12;
     if (air && open === null) open = step;
     if (!air && open !== null) {

@@ -46,7 +46,7 @@ results:
     evidence: scripts/physics-check.ts
   - text: The wheelie check passes at the 325cc league. The 100, 175 and 220 leagues hold the front down under gas with lean back, recorded as an issue in the physics document.
     evidence: scripts/physics-check.ts
-  - text: The brake check passes, the bike stops from its top speed in 3.5 m and the grip limits the stop.
+  - text: The brake check passes, the bike stops from its top speed in 3.0 m and the grip limits the stop.
     evidence: scripts/physics-check.ts
   - text: The acceptance of physics-01 still holds, all four checks pass.
     evidence: scripts/physics-check.ts
