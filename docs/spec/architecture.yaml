@@ -15,6 +15,7 @@ design:
     does: >-
       One source file per layer, named as its layer, in the source folder. The physical inputs of the bike have their own file.
       A file that grows too large becomes a folder of the same name, with the same imports.
+      The entry file keeps the same import path for other layers.
   - part: Controls
     does: The controls are two axes, throttle and lean. Each axis is minus one, zero or plus one. Shell passes them to physics on each step.
   - part: Loop
@@ -28,7 +29,9 @@ design:
     does: Render gets the bike before and after the last step and the remaining accumulator as a fraction of one step. It draws the bike at that fraction between the two.
     cite: [fiedler2004]
   - part: Ride
-    does: The ride is the physics world, the distance, the best distance, the message and the lean axis. Render needs nothing else.
+    does: >-
+      The ride holds a read-only view of the physics world, the distance, the best distance, the message and the lean axis.
+      Render needs nothing else.
   - part: Build
     does: >-
       Vite builds TypeScript in strict mode into static files. The game has no runtime dependencies and no server.

@@ -28,19 +28,16 @@ results:
     evidence: src/render.ts
   - text: Render eases the rider pose along the lean axis and passes the lean axis from shell in the ride.
     evidence: src/shell.ts
-  - text: Render draws the grey track shadow line and makes it lighter with bike height.
+  - text: Render draws the grey shadow line and keeps it dark when either wheel touches the track.
     evidence: src/render.ts
-  - text: Headless browser screenshots show the bike and rider at rest, lean forward, lean back and in the air.
-  - text: The browser pages log no error at rest and with lean keys held.
+  - text: Saved screenshots show the bike and rider at rest, lean forward, lean back and in the air.
+    evidence: docs/evidence
+  - text: The browser page logs no error at rest and with lean keys held.
+    evidence: docs/evidence/browser-check.txt
   - text: The render document records no open issue for bike art, rider figure or shadow.
     evidence: docs/spec/render.yaml
-  - text: The architecture document states that the ride carries the lean axis.
+  - text: The architecture document states that the ride carries the lean axis and a read-only world view.
     evidence: docs/spec/architecture.yaml
-  - text: Audit finding - shadow darkness uses vertical clearance instead of wheel contact or normal distance.
-    evidence: src/render.ts:219
-  - text: Audit finding - the physics head point stays fixed while the rendered rider head moves with lean.
-    evidence: src/physics.ts:227
-  - text: Audit finding - render.yaml issues list is empty despite the shadow contact gap.
-    evidence: docs/spec/render.yaml:49
-
+  - text: The physics head contact point stays fixed while the drawn helmet moves with the lean pose.
+    evidence: docs/spec/physics.yaml
 references: {}

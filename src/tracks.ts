@@ -1,4 +1,4 @@
-import { LEAGUES, type League, PHYSICAL_INPUTS } from './physical-inputs.ts';
+import { GRAVITY_LEVELS, LEAGUES, type League, PHYSICAL_INPUTS } from './physical-inputs.ts';
 
 export type DifficultyId = 'easy' | 'medium' | 'hard';
 
@@ -45,8 +45,8 @@ export interface RangeTops {
   featureLength: number;
 }
 
-const GRAVITY_LEVELS = [0.5, 0.75, 1, 1.25, 1.5] as const;
 const RUN_IN = 16;
+const TRACK_START_X = 0;
 const CLIMB_MARGIN = 0.78;
 const DESCENT_MARGIN = 0.75;
 const STEP_FACE_SLOPE = 0.8;
@@ -55,11 +55,9 @@ const DROP_SLOPE = 1.6;
 const RAMP_DROP_SLOPE = 1.4;
 const SPIKE_SIDE_SLOPE = 0.9;
 
-const totalMass = PHYSICAL_INPUTS.frameMass + PHYSICAL_INPUTS.wheelMassFront + PHYSICAL_INPUTS.wheelMassRear;
-
 function pairLimits(league: League, gravityLevel: number): RangeTops {
   const gravity = PHYSICAL_INPUTS.gravity * gravityLevel;
-  const weight = totalMass * gravity;
+  const weight = PHYSICAL_INPUTS.totalMass * gravity;
   const driveForce = league.wheelTorqueNm / PHYSICAL_INPUTS.wheelRadius;
   const rollForce = (PHYSICAL_INPUTS.rollingResistanceTorque / PHYSICAL_INPUTS.wheelRadius) * gravityLevel;
   const netDrive = Math.max(0, driveForce - rollForce);
@@ -69,7 +67,7 @@ function pairLimits(league: League, gravityLevel: number): RangeTops {
   const frictionAngle = Math.atan2(1, PHYSICAL_INPUTS.friction);
   const tractionClimb = ratio >= frictionHypot ? 0 : Math.acos(ratio / frictionHypot) - frictionAngle;
   const climbAngle = Math.min(torqueClimb, tractionClimb);
-  const brakeForce = 0.35 * PHYSICAL_INPUTS.friction * totalMass * PHYSICAL_INPUTS.gravity;
+  const brakeForce = (2 * PHYSICAL_INPUTS.brakeTorque) / PHYSICAL_INPUTS.wheelRadius;
   const descentAngle = Math.asin(Math.min(1, (brakeForce + rollForce) / weight));
   const speed = league.topSpeedKmh / 3.6;
   return {
@@ -260,12 +258,17 @@ export class TrackGenerator {
     this.seed = Math.trunc(seed) >>> 0;
     this.difficulty = difficulty;
     this.#rng = new Mulberry32(this.seed);
-    this.#pushPoint(0, 0);
+    this.#pushPoint(-RUN_IN, 0);
+    this.#pushPoint(TRACK_START_X, 0);
     this.#pushPoint(RUN_IN, 0);
   }
 
   get points(): readonly TrackPoint[] {
-    return this.#points;
+    return Object.freeze([...this.#points]);
+  }
+
+  get startX(): number {
+    return TRACK_START_X;
   }
 
   difficultyAt(x: number): number {
@@ -290,11 +293,22 @@ export class TrackGenerator {
     this.extendTo(x + ahead);
   }
 
+  appendFeature(kind: FeatureKind, level = 1): void {
+    const spec = FEATURE_TABLE.find((entry) => entry.kind === kind);
+    if (!spec) throw new Error(`unknown feature ${kind}`);
+    this.#appendShape(this.#featureShape(spec, Math.min(1, Math.max(0, level))));
+  }
+
+  appendFlat(length: number): void {
+    if (!Number.isFinite(length) || length <= 0) throw new Error('flat length is invalid');
+    this.#pushPoint(this.#lastX + length, this.#lastY);
+  }
+
   #pushPoint(x: number, y: number): void {
     let nextX = wholeMillimetres(x);
     if (this.#points.length > 0 && nextX <= this.#lastX) nextX = wholeMillimetres(this.#lastX + 0.001);
     const nextY = wholeMillimetres(y);
-    this.#points.push({ x: nextX, y: nextY });
+    this.#points.push(Object.freeze({ x: nextX, y: nextY }));
     this.#lastX = nextX;
     this.#lastY = nextY;
   }
@@ -512,6 +526,7 @@ export class TrackGenerator {
     let x = 0;
     for (let i = 0; i < count; i += 1) {
       x += gapBase * (0.5 + this.#rng.nextInt(61) / 100);
+      shape.push({ x, y: 0 });
       const spikeHeight = height * (0.8 + this.#rng.nextInt(21) / 100);
       const leftSlope = SPIKE_SIDE_SLOPE * (0.85 + this.#rng.nextInt(31) / 100);
       const rightSlope = SPIKE_SIDE_SLOPE * (0.85 + this.#rng.nextInt(31) / 100);
@@ -528,5 +543,18 @@ export class TrackGenerator {
 export function generateTrack(seed: number, difficulty: DifficultyId, toX = 200): readonly TrackPoint[] {
   const generator = new TrackGenerator(seed, difficulty);
   generator.extendTo(toX);
+  return generator.points;
+}
+
+export function generateFeatureTrack(
+  kind: FeatureKind,
+  difficulty: DifficultyId,
+  seed = 1,
+  runOut = 12,
+): readonly TrackPoint[] {
+  const generator = new TrackGenerator(seed, difficulty);
+  generator.extendTo(RUN_IN);
+  generator.appendFeature(kind, 1);
+  generator.appendFlat(runOut);
   return generator.points;
 }

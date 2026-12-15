@@ -6,7 +6,9 @@ design:
   - part: Seed
     does: One fixed 32-bit seed names the track. A seeded mulberry32 generator gives each random number, so each ride gets the same track.
   - part: Growth
-    does: The track starts with a flat run-in. The generator adds features ahead of the bike before it comes into view.
+    does: >-
+      The track starts with a flat run-in from 16 m behind to 16 m ahead of the start point. The start point holds the start flag.
+      The generator adds features ahead of the bike before it comes into view.
   - part: Difficulty
     does: >-
       The difficulty rises with distance from a start level to a top level that it then keeps. The difficulty setting sets the start level, the top level and the distance to the top.

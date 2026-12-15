@@ -1,0 +1,26 @@
+PASS static sag within 10 percent: front 0.0567 m, rear 0.0567 m, target 0.0567 m
+PASS drop from 0.5 m settles in one contact: contacts 1, rest speed 9.45e-4 m/s
+PASS push at 5 m/s rolls for at least 3 s and stops: rolled 10.61 s, final speed 0.050 m/s
+PASS gas alone passes all 20 league and gravity pairs: max overshoot 2.41 percent, max undershoot 0.09 percent
+PASS gas with lean forward passes all 20 pairs
+PASS gas with lean back flips all 20 pairs into a head crash: max crash time 6.91 s
+PASS air lean back stops at the league spin limit: final 2.0945 rad/s, peak 2.0945 rad/s, limit 2.1 rad/s
+PASS gas in air lifts the nose: angle 0.164 rad
+PASS brake in air on a rolling bike drops the nose: angle -0.222 rad
+PASS brake after gas stops the nose lift: omega 0.501 to -0.000 rad/s
+PASS brake stops the bike from top speed: from 26.98 km/h in 1.28 s
+PASS sloped start uses local line height and both wheel contacts: front clearance -5.55e-17, rear -5.55e-17
+PASS front wheel starts at the start point with zero distance: front x 0.000 m, start 0 m
+PASS engine frame point contact does not end the ride: crash null, angle -0.000 rad
+PASS head contact ends the ride and ignores controls after crash: crash head, throttle ramp 0.00
+PASS bodies do not end a step inside the solid side: 5760 steps, worst penetration 9.94e-8 m
+PASS one seed and setting give equal track points
+PASS track x strictly increases in whole millimetres
+PASS track points are read-only at the layer boundary
+PASS difficulty curves stay ordered
+PASS Hard has larger average and maximum slope than Easy: average 0.184 vs 0.077, maximum 1.623 vs 0.370
+PASS range tops are finite positive numbers
+PASS spike row has a base point before each apex and flat gaps: apices 3, flat gaps 5
+PASS each feature kind is passable alone on 100cc at 0.5G and 1.5G: kinds 9
+PASS each feature kind is passable alone for all 20 pairs: 180 checks
+0 failures

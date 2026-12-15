@@ -1,11 +1,33 @@
-import { type Bike, FIXED_STEP, type PhysicsWorld, type Point, type WheelBody } from './physics.ts';
+import {
+  type Bike,
+  FIXED_STEP,
+  FRAME_COM_DROP,
+  type FrameBody,
+  type Point,
+  type TrackLine,
+  type WheelBody,
+} from './physics.ts';
+
+export type ReadonlyBike = {
+  readonly frame: Readonly<FrameBody>;
+  readonly frontWheel: Readonly<WheelBody>;
+  readonly rearWheel: Readonly<WheelBody>;
+};
+
+export type RenderTrack = Pick<TrackLine, 'startX' | 'points' | 'heightAt' | 'slopeAt' | 'nearSegments'>;
+
+export interface RideWorld {
+  readonly bike: ReadonlyBike;
+  readonly time: number;
+  readonly track: RenderTrack;
+}
 
 export interface Ride {
-  world: PhysicsWorld;
-  distance: number;
-  bestDistance: number;
-  message: string;
-  lean: number;
+  readonly world: RideWorld;
+  readonly distance: number;
+  readonly bestDistance: number;
+  readonly message: string;
+  readonly lean: number;
 }
 
 const VIEW_HEIGHT_M = 8;
@@ -99,7 +121,7 @@ function blendPose(a: RiderPose, b: RiderPose, t: number): RiderPose {
   };
 }
 
-function interpolateWheel(previous: WheelBody, current: WheelBody, t: number): WheelBody {
+function interpolateWheel(previous: Readonly<WheelBody>, current: Readonly<WheelBody>, t: number): WheelBody {
   return {
     ...previous,
     x: lerp(previous.x, current.x, t),
@@ -114,7 +136,7 @@ function interpolateWheel(previous: WheelBody, current: WheelBody, t: number): W
   };
 }
 
-function interpolateBike(previous: Bike, current: Bike, t: number): Bike {
+function interpolateBike(previous: ReadonlyBike, current: ReadonlyBike, t: number): Bike {
   return {
     frame: {
       ...previous.frame,
@@ -139,10 +161,10 @@ export class Renderer {
   #cameraVx = 0;
   #cameraVy = 0;
   #hasCamera = false;
-  #world: PhysicsWorld | null = null;
+  #world: RideWorld | null = null;
   #lastGameTime = 0;
   #leanPose = 0;
-  #poseWorld: PhysicsWorld | null = null;
+  #poseWorld: RideWorld | null = null;
   #lastPoseTime = 0;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -158,7 +180,7 @@ export class Renderer {
     this.#canvas.height = Math.max(1, Math.round(height * dpr));
   }
 
-  draw(ride: Ride, previousBike: Bike, fraction: number): void {
+  draw(ride: Ride, previousBike: ReadonlyBike, fraction: number): void {
     const canvas = this.#canvas;
     const ctx = this.#ctx;
     const alpha = clamp(fraction, 0, 1);
@@ -188,39 +210,37 @@ export class Renderer {
 
     this.drawTerrain(vertices, toX, toY);
     this.drawShadow(bike, track, toX, toY);
-    this.drawFlag(track.points[0], gameTime, toX, toY, scale);
+    this.drawFlag({ x: track.startX, y: track.heightAt(track.startX) }, gameTime, toX, toY, scale);
     this.drawBike(bike, toX, toY, scale);
     this.drawHud(ride, width, height);
   }
 
   private updateLeanPose(ride: Ride, gameTime: number): void {
-    if (this.#poseWorld !== ride.world || gameTime < this.#lastPoseTime - 1e-6) {
+    if (this.#poseWorld !== ride.world) {
       this.#poseWorld = ride.world;
       this.#lastPoseTime = gameTime;
       this.#leanPose = 0;
       return;
     }
     const dt = Math.max(0, gameTime - this.#lastPoseTime);
-    this.#lastPoseTime = gameTime;
+    if (dt > 0) this.#lastPoseTime = gameTime;
     if (dt === 0) return;
     const target = clamp(ride.lean, -1, 1);
     this.#leanPose += (target - this.#leanPose) * (1 - Math.exp(-10 * dt));
   }
 
-  private drawShadow(
-    bike: Bike,
-    track: PhysicsWorld['track'],
-    toX: (x: number) => number,
-    toY: (y: number) => number,
-  ): void {
+  private drawShadow(bike: Bike, track: RenderTrack, toX: (x: number) => number, toY: (y: number) => number): void {
     const ctx = this.#ctx;
     const low = Math.min(bike.rearWheel.x, bike.frontWheel.x);
     const high = Math.max(bike.rearWheel.x, bike.frontWheel.x);
-    const clearance = Math.min(
-      bike.frontWheel.y - bike.frontWheel.radius - track.heightAt(bike.frontWheel.x),
-      bike.rearWheel.y - bike.rearWheel.radius - track.heightAt(bike.rearWheel.x),
-    );
-    const shade = Math.round(lerp(85, 216, clamp(Math.max(0, clearance), 0, 1)));
+    const wheelClearance = (wheel: WheelBody): number => {
+      if (wheel.contact) return 0;
+      const slope = track.slopeAt(wheel.x);
+      const perpendicular = (wheel.y - track.heightAt(wheel.x)) / Math.hypot(1, slope);
+      return Math.max(0, perpendicular - wheel.radius);
+    };
+    const clearance = Math.min(wheelClearance(bike.frontWheel), wheelClearance(bike.rearWheel));
+    const shade = Math.round(lerp(85, 216, clamp(clearance, 0, 1)));
     ctx.strokeStyle = `rgb(${shade}, ${shade}, ${shade})`;
     ctx.lineWidth = Math.max(1.5, 2 * this.#dpr);
     ctx.lineCap = 'round';
@@ -236,10 +256,10 @@ export class Renderer {
     ctx.stroke();
   }
 
-  private updateCamera(bike: Bike, gameTime: number, world: PhysicsWorld): void {
+  private updateCamera(bike: Bike, gameTime: number, world: RideWorld): void {
     const targetX = bike.frame.x + clamp(bike.frame.vx * CAMERA_LOOK_AHEAD, -CAMERA_MAX_X, CAMERA_MAX_X);
     const targetY = bike.frame.y + clamp(bike.frame.vy * CAMERA_LOOK_AHEAD * 0.45, -CAMERA_MAX_Y, CAMERA_MAX_Y);
-    if (!this.#hasCamera || this.#world !== world || gameTime < this.#lastGameTime - 1e-6) {
+    if (!this.#hasCamera || this.#world !== world) {
       this.#cameraX = targetX;
       this.#cameraY = targetY;
       this.#cameraVx = 0;
@@ -250,7 +270,7 @@ export class Renderer {
       return;
     }
     const dt = Math.max(0, gameTime - this.#lastGameTime);
-    this.#lastGameTime = gameTime;
+    if (dt > 0) this.#lastGameTime = gameTime;
     if (dt === 0) return;
     const w = CAMERA_FREQUENCY;
     const offsetX = this.#cameraX - targetX;
@@ -348,7 +368,7 @@ export class Renderer {
     const localPoint = (point: Point): Point => {
       const dx = point.x - frame.x;
       const dy = point.y - frame.y;
-      return { x: cos * dx + sin * dy, y: -sin * dx + cos * dy };
+      return { x: cos * dx + sin * dy, y: -sin * dx + cos * dy - FRAME_COM_DROP };
     };
     const rearLocal = localPoint(bike.rearWheel);
     const frontLocal = localPoint(bike.frontWheel);
@@ -360,6 +380,7 @@ export class Renderer {
     ctx.translate(toX(frame.x), toY(frame.y));
     ctx.rotate(-frame.angle);
     ctx.scale(scale, -scale);
+    ctx.translate(0, FRAME_COM_DROP);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = COLORS.line;

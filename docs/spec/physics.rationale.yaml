@@ -44,7 +44,7 @@ decisions:
         reason: Makers do not publish the power of trials bikes. One dyno run is the only published measurement.
     sources: [dirtrider2020, gd2004]
   - decision: The model of the bike
-    chosen: One rigid frame body and two wheel point masses, each joined to the frame by a spring and a damper.
+    chosen: One rigid frame body and two wheel point masses, each joined to the frame by a spring and a damper. The frame and rider centre of mass sits at wheel radius plus 0.15 m above the ground.
     rejected:
       - option: A truss of point masses joined by springs, as in the original game
         reason: The frame bends, and stiff frame springs need very small steps and shake. That breaks the invariant that the frame shape never changes.
@@ -58,7 +58,7 @@ decisions:
       - option: No slip, the wheel rolls without sliding
         reason: The engine then sets the bike speed through the spin, which is a target speed. That breaks the invariant that each motion comes from a force.
   - decision: How lean turns the bike
-    chosen: An arcade torque on the frame that gives the lean acceleration of the league and falls to zero at the lean spin limit.
+    chosen: An arcade torque on the frame that gives the lean acceleration of the league and falls to zero at the lean spin limit. While a wheel touches the track, lean back gets a derived wheelie assist factor.
     rejected:
       - option: A shift of the rider mass only, as on a real bike
         reason: A mass shift in the air does not turn the bike, so the player loses control of the landing angle.

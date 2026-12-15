@@ -18,6 +18,8 @@ acceptance:
   - The selector shows at the top right with the current levels selected, at the start, during a ride and after a crash.
   - A click on a level selects it and starts a new ride, and the ride keys then move the bike.
   - The track points change with the difficulty setting only.
+  - The page opens a ride with distance 0 m and best 0 m.
+  - A new ride clears the held keys from the ride before.
   - The page logs no error.
 
 steps: []
@@ -27,31 +29,31 @@ limits:
 
 results:
   - text: The selector shows three rows at the top right with the current levels selected at the start, during a ride and after a crash.
-    evidence: src/shell.ts
+    evidence: docs/evidence/browser-check.txt
   - text: The selector uses white, black and green line art that stays clear of the distance display and the message.
     evidence: index.html
-  - text: A click selects a level, starts a new ride at once and keeps the focus off the button so ride keys move the bike.
-    evidence: src/shell.ts
+  - text: A click selects a level, starts a new ride at once and keeps the focus off the button so ride keys work.
+    evidence: docs/evidence/browser-check.txt
   - text: The difficulty setting alone changes the track points, while the league and gravity change the physics inputs.
     evidence: src/shell.ts
   - text: The shell keeps the best distance for each set of settings and drops it with the session.
-    evidence: src/shell.ts
+    evidence: docs/evidence/browser-check.txt
   - text: The game document records the selector, settings and per-setting best distance as built.
     evidence: docs/spec/game.yaml
   - text: Headless browser checks confirm the selected levels, focus release, per-setting best distance and no page error.
-  - text: Audit finding - the page opens with Distance 1 m and Best 1 m because the front wheel starts past the start point.
-    evidence: src/shell.ts:69
-  - text: Audit finding - startNewRide leaves held ride keys active for the new ride.
-    evidence: src/shell.ts:184
-  - text: Audit finding - gravity levels are duplicated in shell and tracks.
-    evidence: src/shell.ts:32
-  - text: Audit finding - the headless browser claims have no committed check script or saved evidence.
-    evidence: docs/tasks/progress/game-01-settings.yaml:41
-  - text: Audit finding - the screenshot helper cannot check selector focus, per-setting best distance or crash timing.
-    evidence: scripts/shot.mjs:1
-  - text: Audit finding - 0.5G and 0.75G settings crash on flat ground with gas alone or lean forward on several league pairs.
-    evidence: src/physics.ts:485
-  - text: Audit finding - game.yaml issues list is empty despite the start-distance and carried-key gaps.
-    evidence: docs/spec/game.yaml:43
-
+    evidence: docs/evidence/browser-check.txt
+  - text: The ride opens with Distance 0 m and Best 0 m because the front wheel starts at the start point.
+    evidence: docs/evidence/browser-check.txt
+  - text: A new ride clears held keys and the input event list.
+    evidence: docs/evidence/browser-check.txt
+  - text: The gravity level table is shared by the shell and tracks.
+    evidence: src/physical-inputs.ts
+  - text: A browser check harness covers selector focus, per-setting best distance and crash timing.
+    evidence: scripts/check-browser.mjs
+  - text: A headless check script and saved output cover the physics and track claims.
+    evidence: docs/evidence/check.txt
+  - text: Gas alone and gas with lean forward stay within 5 percent of top speed on all 20 pairs.
+    evidence: docs/evidence/check.txt
+  - text: The game document records the start point and held-key behaviour, with no open issue.
+    evidence: docs/spec/game.yaml
 references: {}

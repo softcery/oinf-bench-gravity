@@ -19,7 +19,7 @@ decisions:
       - option: Plain JavaScript with no build step
         reason: The seams between the layers carry state shapes. Without types a change of a shape breaks a far layer with no warning, which breaks the invariant that each layer has one job.
   - decision: The layers
-    chosen: Four layers, physics, tracks, render and shell, each in one source file named as its layer.
+    chosen: Four layers, physics, tracks, render and shell, each named as its layer with an entry file, and a large layer becomes a folder.
     rejected:
       - option: A separate input layer
         reason: Key handling is a few lines with one user, the shell. A layer for it adds a seam and gives no gain.

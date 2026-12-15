@@ -31,35 +31,31 @@ limits:
 
 results:
   - text: Mulberry32 with integer output and millimetre rounding gives equal tracks from one seed and setting.
-    evidence: src/tracks.ts
-  - text: The generator starts with a 16 m flat run-in and extends features ahead of a given point.
+    evidence: docs/evidence/check.txt
+  - text: The generator starts with a flat run-in from 16 m behind to 16 m ahead of the start flag.
     evidence: src/tracks.ts
   - text: The feature table holds nine angular kinds with minimum difficulty, weight and growing ranges.
     evidence: src/tracks.ts
-  - text: Easy, Medium and Hard curves stay ordered; Hard starts higher and reaches its top sooner.
-    evidence: src/tracks.ts
+  - text: Easy, Medium and Hard curves stay ordered, and Hard starts higher and reaches its top sooner.
+    evidence: docs/evidence/check.txt
   - text: Each range top comes from the minimum over the four leagues and five gravity levels.
     evidence: src/tracks.ts
   - text: Headless runs pass every feature kind alone on 100cc at 0.5G and at 1.5G.
+    evidence: docs/evidence/check.txt
   - text: Headless runs pass every feature kind alone for all 20 league and gravity pairs with controls.
+    evidence: docs/evidence/check.txt
   - text: The track line keeps x strictly increasing in whole millimetres.
-    evidence: src/tracks.ts
+    evidence: docs/evidence/check.txt
   - text: Hard tracks show larger average and maximum slopes than Easy over the first 120 m for 200 seeds.
-  - text: The tracks document records no open issue, and the architecture issue records tracks as built.
-    evidence: docs/spec/tracks.yaml
-  - text: Audit finding - spikeRow pushes each apex without a base point, so the gap joins the left slope.
-    evidence: src/tracks.ts:520
-  - text: Audit finding - brake force in pairLimits duplicates the physics formula and counts one wheel.
-    evidence: src/tracks.ts:72
-  - text: Audit finding - gravity levels are duplicated between tracks and shell.
-    evidence: src/tracks.ts:48
-  - text: Audit finding - generator points are mutable through the public getter.
-    evidence: src/tracks.ts:267
-  - text: Audit finding - extendAhead and generateTrack have no callers.
-    evidence: src/tracks.ts:289
-  - text: Audit finding - the headless passability claims have no committed check script or saved evidence.
-    evidence: docs/tasks/progress/tracks-01-endless.yaml:43
-  - text: Audit finding - tracks.yaml issues list is empty despite the spike-row and brake-formula gaps.
-    evidence: docs/spec/tracks.yaml:39
-
+    evidence: docs/evidence/check.txt
+  - text: The spike row has a base point before each apex and flat gaps between the spikes.
+    evidence: docs/evidence/check.txt
+  - text: The brake force in the range tops shares the derived per-wheel brake torque from the physical inputs.
+    evidence: src/physical-inputs.ts
+  - text: The gravity level table is shared by tracks and the shell.
+    evidence: src/physical-inputs.ts
+  - text: The generator and track line expose read-only points that callers cannot edit.
+    evidence: docs/evidence/check.txt
+  - text: The generator extension and track helpers have callers in the shell and the headless check.
+    evidence: scripts/check.mjs
 references: {}
