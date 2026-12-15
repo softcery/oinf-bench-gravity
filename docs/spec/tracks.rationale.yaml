@@ -7,6 +7,8 @@ idea: >-
 invariants:
   - The same seed gives the same track on each machine.
   - No person draws or edits the track.
+  - One endless track serves each ride.
+  - The league and the gravity do not change the track points.
   - Difficulty rises with distance.
 
 decisions:
@@ -14,27 +16,27 @@ decisions:
     chosen: One endless track that gets harder with distance.
     rejected:
       - option: A fixed set of levels in groups
-        reason: Levels need a menu, a difficulty curve per level and a proof that each level can be finished. The game does not need them.
+        reason: It breaks the invariant of one endless track, because levels need a menu, a curve per level and a proof that each level can be finished.
   - decision: The source of the track
     chosen: Full generation from a seed and a feature table.
     rejected:
       - option: Hand-made point files
-        reason: Each track needs many points by hand. That breaks the invariant that no person draws the track.
+        reason: It breaks the invariant that no person draws the track, because each track needs many points by hand.
   - decision: The proof that the track can be passed
     chosen: Range tops derived from what the bike can do.
     rejected:
       - option: A headless driver that rides the track before the player
-        reason: An endless track has no end to ride to. The driver adds code that the range tops make mostly unneeded.
+        reason: It breaks the invariant of one endless track, because an endless track has no end to ride to and the driver adds code for no end.
   - decision: The effect of the settings on the track
     chosen: The difficulty setting sets the difficulty curve. The league and the gravity do not change the track.
     rejected:
       - option: Range tops per league and gravity
-        reason: A change of league or gravity then gives a different track, so the best distances of two leagues do not compare.
+        reason: It breaks the invariant that the league and gravity do not change the points, so the best distances of two leagues do not compare.
   - decision: The random number generator
     chosen: Mulberry32 with integer output, and points rounded to whole millimetres.
     rejected:
       - option: The random function of the browser
-        reason: It takes no seed. That breaks the invariant that the same seed gives the same track.
+        reason: It breaks the invariant that the same seed gives the same track, because the function of the browser takes no seed.
 
 risks:
   - risk: Two hard features in a row stop the bike.

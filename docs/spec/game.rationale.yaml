@@ -1,0 +1,49 @@
+domain: game
+
+idea: >-
+  The game is one endless ride. The shell reads the keys and the selector, counts the distance, freezes the score at a crash and starts the next ride.
+  The settings change the track difficulty and the bike, and the best distance belongs to one set of settings.
+
+invariants:
+  - A new ride keeps the settings and the best distances only.
+  - One endless ride serves each set of settings.
+  - The selector shows the live settings.
+  - The score freezes at the first head contact.
+  - Only the shell reads keys and clicks.
+  - A game rule has one reader, the shell.
+
+decisions:
+  - decision: Where the game rules live
+    chosen: The rules sit in the shell with the loop and the key reading.
+    rejected:
+      - option: A separate game layer
+        reason: It breaks the invariant that a game rule has one reader, because the rules are a distance count, a message and a restart in the shell.
+      - option: A menu screen with fixed levels
+        reason: It breaks the invariant that one endless ride serves each set of settings, and it adds a page that the distance display does not need.
+  - decision: What a click changes
+    chosen: A click changes one setting and starts a new ride at once.
+    rejected:
+      - option: A click applies at the next crash
+        reason: It breaks the invariant that the selector shows the live settings, because the selected level and the ride then differ.
+  - decision: The start of a ride
+    chosen: The bike starts at rest on the flat run-in.
+    rejected:
+      - option: A drop from above the line
+        reason: It breaks the invariant that a new ride keeps no state, because the landing depends on the height and the first frames.
+  - decision: The score at a crash
+    chosen: The score freezes at the first head contact and the shell starts a new ride after one second.
+    rejected:
+      - option: A score that follows the bike during the crash hold
+        reason: It breaks the invariant that the score freezes at the first head contact, so the best can rise after the ride ends.
+
+tests:
+  - test: A browser run on one page with a click, a gas hold and a crash.
+    found: The selected level changes, the distance rises, and the distance and best stay fixed during the one-second hold.
+
+prior_art:
+  - product: Gravity Defied, Codebrew Software, 2004
+    confirms: One distance count, one crash message and an automatic restart are enough for an endless trials game.
+
+risks:
+  - risk: A setting pair that the bike cannot ride.
+    effect: The player crashes at once on a legal choice. The physics and track checks sweep each pair.

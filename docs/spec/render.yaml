@@ -1,6 +1,6 @@
 domain: render
 purpose: Draw each frame of a ride as thin line art in the style of the original phone game, with smooth motion at each refresh rate.
-scope: Render reads the ride, the bike before the last step, the step fraction, the track and the canvas size. It writes the pixels of the canvas.
+scope: Render reads the ride, the bike before the last step, the step fraction, the real frame time, the track and the canvas size. It writes the pixels of the canvas.
 
 design:
   - part: Canvas
@@ -28,19 +28,20 @@ design:
       A fork line and a swingarm line join the frame to the wheels.
   - part: Rider
     does: >-
-      The rider has a blue suit and a yellow helmet with a dark visor. The rider pose eases between neutral, lean forward and lean back, following the lean axis.
+      The rider has a blue suit and a yellow helmet with a dark visor. The helmet sits on the frame head point that ends the ride.
+      The rider pose eases between neutral, lean forward and lean back, following the lean axis.
       Lean forward moves the body forward and low, lean back moves it back with straight arms.
   - part: Shadow
     does: A grey line on the track under the bike. It is dark when the wheels touch the ground and lighter with height.
   - part: Heads-up display
     does: >-
-      The distance and the best distance are at the top left, in metres. The message is centred at one fifth of the height.
+      The distance and the best distance are at the top left, in metres. The message is centred at one third of the height, below the selector.
 
 rules:
   - Draw the frame, the bike body and the rider in one transform, the frame pose. Do not move a part of the frame alone.
   - Draw from the interpolated state only. Do not round positions to whole pixels.
   - The rider pose follows the same direction as the lean of the physics.
-  - Do not draw an object that the physics does not have, except the rider figure and the start flag.
+  - Do not draw a world object that the physics lacks, except the rider, flag, shadow and display.
 
 limits:
   - The art is vector lines and arcs drawn in code. The game has no image files.

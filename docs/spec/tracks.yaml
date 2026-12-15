@@ -20,7 +20,9 @@ design:
       The generator derives the top of each range from what the bike can do. Each top comes from the league and gravity pair that limits it most.
       So each feature is passable alone with each league and gravity. The track does not depend on the league or the gravity.
   - part: Sequence
-    does: The generator picks features by weight among the kinds that the difficulty allows. It does not pick one kind twice in a row.
+    does: >-
+      The generator picks features by weight among the kinds that the difficulty allows. It does not pick one kind twice in a row.
+      When the difficulty allows one kind only, the joining piece separates the two features.
   - part: Feature shape
     does: >-
       Each feature is built from straight segments of uneven length with sudden changes of slope. A short rough piece joins two features.

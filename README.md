@@ -40,9 +40,15 @@ From the Softcery agentic coding template. Each harness gets `AGENTS.md` as its 
     - README.md
     - issues/
     - spec/
+        - architecture.yaml
+        - game.yaml
+        - physics.yaml
+        - render.yaml
+        - tracks.yaml
+        - documentation.yaml
+        - <domain>.rationale.yaml
         - _example-api.yaml
         - _example-returns.yaml
-        - documentation.yaml
     - tasks/
         - README.md
         - _example.yaml

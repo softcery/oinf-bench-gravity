@@ -10,7 +10,7 @@ design:
   - part: Corners
     does: The contact handles segment end points and several segments at once, so the bike rolls over corners and spikes.
   - part: Frame points
-    does: The frame points and their contact of physics.yaml, among them the rider head point.
+    does: The frame points and their contact of the physics design, among them the rider head point.
   - part: Penetration
     does: A pass after each substep moves a body out of the overlap that remains, so no body ends a substep inside the line.
   - part: Track ends
@@ -37,46 +37,29 @@ limits:
 results:
   - text: The fixed step divides into four substeps, which keep the travel at the top speed within one thirty-second of the wheel radius.
     evidence: src/inputs.ts
-  - text: The frame holds a rider head point and three engine points, and a frame contact does not end the ride.
+  - text: The frame holds one rider head point and three separate engine points, and a frame contact does not end the ride.
     evidence: src/inputs.ts
   - text: The contact takes the segment end points and several segments at once, so the bike rolls over steps, spikes and drops.
     evidence: src/physics.ts
+  - text: The first and last segments extend past the line ends, and a wheel at either end finds contact.
+    evidence: scripts/verify-physics.mjs
   - text: A head point contact sets the crash cause to head, and the controls no longer act after the crash.
     evidence: src/physics.ts
-  - text: A pass after each substep moves the frame out of the remaining overlap, so no body ends a step inside the line.
+  - text: A pass after each substep moves the frame out of the remaining overlap, and the pass repeats with a guard of 64 iterations.
     evidence: src/physics.ts
-  - text: The bike clears a step, a spike, a drop and rough ground at 175cc and 325cc, and no body enters the line.
+  - text: The terrain checks run at 175cc and 325cc and at 0.5G, 1G and 1.5G, and no body enters the line.
     evidence: scripts/verify-physics.mjs
-  - text: At 220cc, gas with lean back flips the bike into a head crash after 1.86 s.
+  - text: At 220cc, gas with lean back flips the bike into a head crash after 1.30 s.
     evidence: scripts/verify-physics.mjs
   - text: A frame point under the engine touches the line on a spike, and the ride goes on.
     evidence: scripts/verify-physics.mjs
+  - text: A wheel at x = -5 m and x = 20 m finds one contact at each end of a 10 m line.
+    evidence: scripts/verify-physics.mjs
+  - text: The line height past the last point follows the last segment slope.
+    evidence: scripts/verify-physics.mjs
+  - text: The contact duplicate filter uses a tolerance, and a shared vertex gives one contact.
+    evidence: scripts/verify-physics.mjs
   - text: The acceptance of physics-01 and physics-02 still holds, and the lint passes.
     evidence: scripts/verify-physics.mjs
-
-  - text: The contact search drops the first and last segment extensions when a body passes one radius beyond the track ends.
-    evidence: src/physics.ts
-  - text: The penetration pass stops after eight iterations without checking for remaining overlap, so the no-body-inside rule is not guaranteed.
-    evidence: src/physics.ts
-  - text: The drawn rider head and the physical head point differ under lean back. The crash point is not the helmet.
-    evidence: src/render.ts
-  - text: The controls still act for up to three substeps after a head contact in the same fixed step.
-    evidence: src/physics.ts
-  - text: The line height lookup returns the first point height for an x past the last segment. A short track places the bike at the wrong height.
-    evidence: src/physics.ts
-  - text: The frame point list holds a head flag, so the type permits zero or many head points while the physics assumes one.
-    evidence: src/inputs.ts
-  - text: The terrain checks stay inside the first and last points. They do not test the solid-side extension.
-    evidence: scripts/verify-physics.mjs
-  - text: The claim that the physics-02 acceptance still holds fails at 325cc and 0.5G, where gas alone flips the bike.
-    evidence: scripts/verify-physics.mjs
-  - text: The engine torque decays for up to 0.2 s after a head crash because the throttle ramp stays above zero.
-    evidence: src/physics.ts
-  - text: The physics checks use gravity 1 only, including the terrain checks at 175cc and 325cc.
-    evidence: scripts/verify-physics.mjs
-  - text: The contact duplicate filter compares computed points for exact equality. At a shared vertex, the same point can appear twice.
-    evidence: src/physics.ts
-  - text: The task design names the physics document file, against the rule that a task names a layer or a concept.
-    evidence: docs/tasks/progress/physics-03-terrain.yaml
 
 references: {}

@@ -10,7 +10,7 @@ design:
   - part: Random numbers
     does: A mulberry32 generator from the seed gives integer random numbers, and the generator rounds each point to whole millimetres.
   - part: Features
-    does: The generator uses the feature table, the difficulty curves of Easy, Medium and Hard, and the angular shapes of tracks.yaml.
+    does: The generator uses the feature table, the difficulty curves of Easy, Medium and Hard, and the angular shapes of the tracks design.
   - part: Joining piece
     does: A short rough piece joins two features and returns the line toward the run-in height.
   - part: Range tops
@@ -19,7 +19,7 @@ design:
 acceptance:
   - Two tracks from one seed and one difficulty setting give the same points.
   - The track is angular and grows harder with distance. Hard gives larger features earlier than Easy.
-  - Each feature kind is passable alone on 100cc at 0.5G and at 1.5G.
+  - Each feature kind is passable alone with each league and each gravity level.
 
 steps:
   - Build the seeded random numbers, the difficulty curves and the feature table.
@@ -38,28 +38,25 @@ results:
     evidence: src/tracks.ts
   - text: The line starts with 12 m of flat run-in, joins features with rough ground and never repeats a kind in a row.
     evidence: scripts/verify-tracks.mjs
-  - text: The line changes slope at each of 3277 checked segment joins and holds 868 different segment lengths.
+  - text: The line changes slope at 3318 of 3319 checked joins and holds 847 different segment lengths.
     evidence: scripts/verify-tracks.mjs
   - text: The mean feature fraction on Medium rises from 0.53 to 0.81 with distance, and Hard starts at 0.73 against 0.39 for Easy.
     evidence: scripts/verify-tracks.mjs
-  - text: Each of the nine feature kinds passes alone in five shapes on 100cc at 0.5G and 1.5G with gas and a lean input.
+  - text: Each of the nine feature kinds passes alone in five shapes, for four leagues and five gravity levels.
     evidence: scripts/verify-tracks.mjs
-  - text: The line stays between -3.9 m and 1.5 m over 3000 m, so a long ride keeps a common level.
+  - text: The line stays between -3.1 m and 1.5 m over 3000 m, so a long ride keeps a common level.
     evidence: scripts/verify-tracks.mjs
   - text: Each range top is the lowest cap of the four leagues and five gravity levels.
     evidence: src/tracks.ts
+  - text: The ramp and drop tops use one third of the energy height, so the bike clears the launch at 1.5G.
+    evidence: src/tracks.ts
+  - text: One line type and its queries live in one shared module, and the generator validates the line it writes.
+    evidence: src/line.ts
+  - text: The range derivation map is read by the tracks check, and each feature kind has a derivation.
+    evidence: scripts/verify-tracks.mjs
+  - text: When the difficulty allows one kind, the joining piece separates the two features.
+    evidence: src/tracks.ts
   - text: The tracks checks and the physics checks pass, and the lint passes.
     evidence: Makefile
-
-  - text: The tracks layer declares its own track point and line types, identical to the physics types. The two can drift.
-    evidence: src/tracks.ts
-  - text: The range derivation map is not read by code or tests, so it can drift from the range formulas.
-    evidence: src/tracks.ts
-  - text: The feature choice can repeat one kind when only one kind is available, because the no-repeat filter needs two usable kinds.
-    evidence: src/tracks.ts
-  - text: The passability check uses 100cc at 0.5G and 1.5G only. It leaves the other league and gravity pairs untested.
-    evidence: scripts/verify-tracks.mjs
-  - text: The task design names the tracks document file, against the rule that a task names a layer or a concept.
-    evidence: docs/tasks/progress/tracks-01-endless.yaml
 
 references: {}

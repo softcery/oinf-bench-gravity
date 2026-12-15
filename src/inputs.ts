@@ -35,7 +35,7 @@ export const SUSPENSION_TRAVEL = 0.17;
 export const WHEEL_MASS = DRY_MASS / 10;
 export const FRAME_MASS = DRY_MASS - 2 * WHEEL_MASS + RIDER_MASS;
 export const WHEEL_INERTIA = WHEEL_MASS * WHEEL_RADIUS ** 2;
-export const FRAME_INERTIA = FRAME_MASS * (WHEELBASE / 3) ** 2;
+export const FRAME_INERTIA = FRAME_MASS * (WHEELBASE / 2) ** 2;
 export const CENTRE_HEIGHT = WHEELBASE / 6;
 export const REST_SAG = SUSPENSION_TRAVEL / 3;
 
@@ -44,7 +44,7 @@ export const REAR_RAKE = (15 * Math.PI) / 180;
 export const FRONT_AXIS = { x: Math.sin(FRONT_RAKE), y: -Math.cos(FRONT_RAKE) } as const;
 export const REAR_AXIS = { x: -Math.sin(REAR_RAKE), y: -Math.cos(REAR_RAKE) } as const;
 
-const REST_AXLE_DISTANCE = SUSPENSION_TRAVEL - REST_SAG;
+export const REST_AXLE_DISTANCE = SUSPENSION_TRAVEL - REST_SAG;
 
 function anchor(x: number, y: number, axis: { x: number; y: number }): { x: number; y: number } {
   return { x: x - axis.x * REST_AXLE_DISTANCE, y: y - axis.y * REST_AXLE_DISTANCE };
@@ -68,27 +68,23 @@ export const FRONT_DAMPING = damping(FRONT_SPRING_RATE);
 export const REAR_DAMPING = damping(REAR_SPRING_RATE);
 
 export const ROLLING_RESISTANCE = 0.015;
-const WHEEL_LOAD = (FRAME_MASS / 2 + WHEEL_MASS) * GRAVITY;
-export const ROLLING_TORQUE = ROLLING_RESISTANCE * WHEEL_LOAD * WHEEL_RADIUS;
 
 export const FIXED_STEP = 1 / 240;
 
-export type FramePoint = {
-  readonly local: { readonly x: number; readonly y: number };
-  readonly head: boolean;
-};
+export type FramePoint = { readonly x: number; readonly y: number };
 
 export const HEAD_X = WHEELBASE / 10;
 export const HEAD_Y = (3 * WHEELBASE) / 4;
 export const ENGINE_X = WHEELBASE / 5;
 export const ENGINE_Y = -CENTRE_HEIGHT;
 
-export const FRAME_POINTS: readonly FramePoint[] = [
-  { local: { x: HEAD_X, y: HEAD_Y }, head: true },
-  { local: { x: 0, y: ENGINE_Y }, head: false },
-  { local: { x: ENGINE_X, y: ENGINE_Y }, head: false },
-  { local: { x: -ENGINE_X, y: ENGINE_Y }, head: false },
+export const HEAD_POINT: FramePoint = { x: HEAD_X, y: HEAD_Y };
+export const ENGINE_POINTS: readonly FramePoint[] = [
+  { x: 0, y: ENGINE_Y },
+  { x: ENGINE_X, y: ENGINE_Y },
+  { x: -ENGINE_X, y: ENGINE_Y },
 ];
+export const FRAME_POINTS: readonly FramePoint[] = [HEAD_POINT, ...ENGINE_POINTS];
 
 export const MAX_BODY_SPEED = LEAGUES['325cc'].topSpeed;
 export const SUBSTEP_DISTANCE = WHEEL_RADIUS / 32;
@@ -116,17 +112,15 @@ export function physicsSettings(leagueName: LeagueName, gravityLevel: GravityLev
 }
 
 export const DERIVATIONS = {
-  LEAGUE_POWER: 'kilowatts times 1000 to watts',
-  LEAGUE_TOP_SPEED: 'the league top speed converted from km/h to m/s with 1/3.6',
   WHEEL_MASS: 'one tenth of the dry mass per wheel, from the wheel share of a trials bike',
   FRAME_MASS: 'dry mass less two wheels plus the rider',
   WHEEL_INERTIA: 'wheel mass times radius squared, since the tyre and rim sit at the rim',
-  FRAME_INERTIA: 'frame mass times one third of the wheelbase squared, as the radius of gyration',
+  FRAME_INERTIA: 'frame mass times half the wheelbase squared, as the radius of gyration',
   CENTRE_HEIGHT: 'one sixth of the wheelbase above the axle line',
   REST_SAG: 'one third of the suspension travel',
   REST_AXLE_DISTANCE: 'suspension travel less the rest sag',
-  FRONT_RAKE: '25 degrees, the fork rake of a trials bike',
-  REAR_RAKE: '15 degrees, from the swingarm line to the rear axle',
+  FRONT_RAKE: 'a design choice of 25 degrees for the fork rake of a trials bike',
+  REAR_RAKE: 'a design choice of 15 degrees from the swingarm line to the rear axle',
   FRONT_AXIS: 'sine and minus cosine of the fork rake',
   REAR_AXIS: 'minus sine and minus cosine of the rear rake',
   FRONT_ANCHOR: 'wheel centre at half a wheelbase, offset by the front axis and the rest axle distance',
@@ -135,14 +129,15 @@ export const DERIVATIONS = {
   REAR_SPRING_RATE: 'half the frame weight at rest sag, divided by the sag and the rear axis vertical share',
   FRONT_DAMPING: 'twice the root of spring rate times half the frame mass plus one wheel mass',
   REAR_DAMPING: 'twice the root of spring rate times half the frame mass plus one wheel mass',
-  ROLLING_RESISTANCE: '0.015, the rolling resistance of a tyre on a hard line',
-  ROLLING_TORQUE: 'rolling resistance 0.015 times half the wheel load times the radius',
+  ROLLING_RESISTANCE: 'a design choice of 0.015 for the rolling resistance of a tyre on a hard line',
   FIXED_STEP: '1/240 s, short enough for semi-implicit Euler with the stiffest spring',
   HEAD_X: 'the rider head point at one tenth of the wheelbase forward of the frame centre',
   HEAD_Y: 'the rider head point at three quarters of the wheelbase above the frame centre',
   ENGINE_X: 'one fifth of the wheelbase on each side of the frame centre',
   ENGINE_Y: 'minus the centre height, the axle line that holds the engine bottom one wheel radius above the ground',
-  FRAME_POINTS: 'the rider head point and three engine points, fixed to the frame shape',
+  HEAD_POINT: 'the rider head point at the front of the frame, the only point that ends a ride',
+  ENGINE_POINTS: 'three points under the engine, fixed to the frame shape',
+  FRAME_POINTS: 'the rider head point and the three engine points, fixed to the frame shape',
   MAX_BODY_SPEED: 'the top speed of the fastest league, 35 km/h, the fastest body speed of the bike',
   SUBSTEP_DISTANCE: 'one thirty-second of the wheel radius, the thinnest part of the line that a body detects',
   SUBSTEPS: 'the distance a body moves in one fixed step divided by the substep distance, rounded up',
