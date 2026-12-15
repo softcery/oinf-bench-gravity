@@ -26,13 +26,17 @@ design:
   - part: Bike
     does: >-
       The bike is a red dirt bike seen from the side, drawn as one shape in the frame pose. It has a tank, a grey engine, a seat with an upswept tail and a handlebar.
-      A fork line and a swingarm line join the frame to the wheels.
+      A black line under the engine marks the skid plate points of the physics. A fork line and a swingarm line join the frame to the wheels.
   - part: Rider
     does: >-
-      The rider has a blue suit and a yellow helmet with a dark visor. The rider pose eases between neutral, lean forward and lean back, following the lean axis.
+      The rider has a blue suit and a yellow helmet with a dark visor. The feet stay on the pegs and the hands stay on the grips.
+      The rider pose eases between neutral, lean forward and lean back. It follows the lean axis of the last step by an exponential approach over the real frame time.
       Lean forward moves the body forward and low, lean back moves it back with straight arms.
+      Each knee and elbow is the joint of two limb segments of fixed length. The neutral helmet is on the head point of the physics.
   - part: Shadow
-    does: A grey line on the track under the bike. It is dark when the wheels touch the ground and lighter with height.
+    does: >-
+      A grey line on the track under the wheels. It is dark when a wheel touches the ground.
+      It gets lighter as the lower wheel rises above the track.
   - part: Heads-up display
     does: >-
       The distance and the best distance are at the top left, in metres. The message is centred at one fifth of the height.
@@ -46,10 +50,9 @@ rules:
 limits:
   - The art is vector lines and arcs drawn in code. The game has no image files.
   - The game has one fixed zoom. The player cannot zoom.
+  - >-
+    The head point of the physics does not move with the rider pose. The helmet of a full lean is up to 0.28 m from it, so the helmet can touch the ground with no crash.
 
-issues:
-  - text: >-
-      The bike is a red frame line with a fork line, a swingarm line, the head point and the skid plate. It has no tank, engine, seat or handlebar.
-      The rider and the shadow are not built.
+issues: []
 
 references: {}

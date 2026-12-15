@@ -52,6 +52,17 @@ test('the distance is the whole metres of the front wheel past the start point, 
   assert.ok(game.ride.best >= top);
 });
 
+test('the ride holds the lean axis of the last step for the rider pose', () => {
+  let game = createGame(0);
+  assert.equal(game.ride.lean, 0);
+  game = advance(game, { throttle: 0, lean: 1 });
+  assert.equal(game.ride.lean, 1);
+  game = advance(game, { throttle: 1, lean: -1 });
+  assert.equal(game.ride.lean, -1);
+  game = advance(game, IDLE);
+  assert.equal(game.ride.lean, 0);
+});
+
 test('the track grows ahead of the bike before the bike gets near its end', () => {
   let game = createGame(0);
   for (let i = 0; i < Math.round(20 / STEP); i++) {
@@ -73,6 +84,7 @@ test('a head crash shows Crashed, runs on for one second, then starts a new ride
     assert.ok(steps < 3 / STEP, 'no crash in 3 s');
   }
   assert.equal(game.ride.message, 'Crashed');
+  assert.equal(game.ride.lean, 0, 'the rider pose goes neutral after the crash');
   const best = game.ride.best;
   const distance = game.ride.distance;
   assert.ok(best > 0, `best ${best}`);

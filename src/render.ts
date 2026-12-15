@@ -1,9 +1,11 @@
 // Render layer, render.yaml: one frame of the ride from the interpolated bike. Owns the camera, writes nothing back.
-import { FRAME_POINTS, HEAD, type Vec } from './bike.ts';
-import { type Bike, type Frame, groundHeight, type Wheel, type World } from './physics.ts';
+import { CASTER, FRAME_POINTS, HEAD, type Vec } from './bike.ts';
+import { type Axis, type Bike, type Frame, groundHeight, type Wheel, type World } from './physics.ts';
 
 export interface Ride {
   world: World;
+  // lean axis of last step, rider pose follows it
+  lean: Axis;
   // whole m
   distance: number;
   best: number;
@@ -21,6 +23,8 @@ export interface View {
   camera: Camera;
   // s of frames drawn, waves the flag
   time: number;
+  // rider pose, -1 lean back to +1 lean forward, eases toward lean axis
+  pose: number;
   // world camera follows; new world snaps camera
   world: World | null;
 }
@@ -35,6 +39,8 @@ const LOOK_AHEAD = 0.35;
 const LOOK_CAP = 3;
 // 1/s, critically damped camera spring
 const CAMERA_RATE = 5;
+// 1/s, rider pose eases to lean axis: 0.1 s gives 63 percent
+const POSE_RATE = 10;
 // back line: each point moves this share of way toward point far above camera
 const DEPTH = 0.012;
 const FAR = 50;
@@ -49,10 +55,10 @@ const GREY = '#8a8a8a';
 const INK = '#000';
 
 export function createView(): View {
-  return { camera: { x: 0, y: 0, vx: 0, vy: 0 }, time: 0, world: null };
+  return { camera: { x: 0, y: 0, vx: 0, vy: 0 }, time: 0, pose: 0, world: null };
 }
 
-// dt: real s since last frame, moves camera and flag only
+// dt: real s since last frame, moves camera, flag and rider pose only
 export function draw(
   ctx: CanvasRenderingContext2D,
   view: View,
@@ -67,8 +73,10 @@ export function draw(
   if (view.world !== ride.world) {
     view.world = ride.world;
     view.camera = { x: target.x, y: target.y, vx: 0, vy: 0 };
+    view.pose = ride.lean;
   } else {
     follow(view.camera, target, dt);
+    view.pose = ease(view.pose, ride.lean, dt);
   }
   view.time += dt;
 
@@ -85,7 +93,8 @@ export function draw(
   const half = width / 2 / scale + 1;
   drawTerrain(ctx, ride.world.track, camera, camera.x - half, camera.x + half);
   drawFlag(ctx, ride.world.track, view.time);
-  drawBike(ctx, bike);
+  drawShadow(ctx, ride.world.track, bike);
+  drawBike(ctx, bike, riderPose(view.pose));
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   drawDisplay(ctx, ride, width, height);
@@ -135,6 +144,11 @@ export function follow(c: Camera, target: Vec, dt: number): void {
   };
   [c.x, c.vx] = axis(c.x, c.vx, target.x);
   [c.y, c.vy] = axis(c.y, c.vy, target.y);
+}
+
+// exact exponential approach over dt: same path at each frame time
+export function ease(pose: number, lean: number, dt: number): number {
+  return lean + (pose - lean) * Math.exp(-POSE_RATE * dt);
 }
 
 export function backPoint(p: Vec, camera: Vec): Vec {
@@ -224,25 +238,151 @@ function drawFlag(ctx: CanvasRenderingContext2D, track: readonly Vec[], time: nu
   ctx.fill();
 }
 
-// frame coordinates from frame centre of mass, m; plain lines until bike art
+// Bike and rider in frame coordinates, m, from frame centre of mass; x forward, y up.
+// Wheel axles rest near (±0.65, -0.50), the ground near y -0.83.
 const PIVOT: Vec = { x: -0.22, y: -0.36 };
 const STEERING_HEAD: Vec = { x: 0.42, y: -0.06 };
-const FRAME_LINE: readonly Vec[] = [
-  PIVOT,
-  { x: -0.62, y: -0.06 },
-  { x: -0.05, y: -0.12 },
-  STEERING_HEAD,
-  { x: 0.52, y: -0.24 },
-  { x: 0.12, y: -0.42 },
-  PIVOT,
+// fork axis up the steering head, caster from vertical
+const BAR_CLAMP: Vec = { x: STEERING_HEAD.x - 0.25 * Math.sin(CASTER), y: STEERING_HEAD.y + 0.25 * Math.cos(CASTER) };
+const GRIP: Vec = { x: BAR_CLAMP.x - 0.06, y: BAR_CLAMP.y + 0.1 };
+const PEG: Vec = { x: -0.1, y: -0.33 };
+const FRAME_TUBES: readonly (readonly Vec[])[] = [
+  [STEERING_HEAD, { x: 0.24, y: -0.26 }, { x: 0.16, y: -0.46 }],
+  [STEERING_HEAD, { x: -0.12, y: -0.08 }, PIVOT],
+];
+const TANK: readonly Vec[] = [
+  { x: 0.4, y: -0.02 },
+  { x: 0.3, y: 0.09 },
+  { x: 0.08, y: 0.1 },
+  { x: -0.06, y: 0.04 },
+  { x: -0.04, y: -0.07 },
+  { x: 0.3, y: -0.13 },
+];
+const ENGINE: readonly Vec[] = [
+  { x: -0.16, y: -0.18 },
+  { x: 0.14, y: -0.2 },
+  { x: 0.2, y: -0.34 },
+  { x: 0.12, y: -0.5 },
+  { x: -0.14, y: -0.5 },
+  { x: -0.22, y: -0.34 },
+];
+// side panel under seat, sweeps up into tail
+const TAIL: readonly Vec[] = [
+  { x: -0.06, y: -0.06 },
+  { x: -0.28, y: -0.16 },
+  { x: -0.5, y: -0.06 },
+  { x: -0.86, y: 0.2 },
+  { x: -0.8, y: 0.24 },
+  { x: -0.46, y: 0.06 },
+  { x: -0.06, y: 0.04 },
+];
+const SEAT: readonly Vec[] = [
+  { x: -0.04, y: 0.05 },
+  { x: -0.12, y: 0.1 },
+  { x: -0.48, y: 0.1 },
+  { x: -0.72, y: 0.2 },
+  { x: -0.74, y: 0.17 },
+  { x: -0.46, y: 0.04 },
 ];
 // collision points of physics: bottom of skid plate row
 const PLATE: readonly Vec[] = FRAME_POINTS.filter((p) => p !== HEAD).map((p) => ({ x: p.at.x, y: p.at.y - p.radius }));
+// m, line widths of the bike
+const TUBE = 0.045;
+const BAR = 0.035;
 const TYRE = 0.07;
 const HUB = 0.05;
 const SPOKES = 5;
 
-function drawBike(ctx: CanvasRenderingContext2D, bike: Bike): void {
+// rider: hip position and torso tilt from vertical, rad, forward positive
+interface Stance {
+  hip: Vec;
+  torso: number;
+}
+
+export interface Rider {
+  foot: Vec;
+  knee: Vec;
+  hip: Vec;
+  shoulder: Vec;
+  elbow: Vec;
+  hand: Vec;
+  head: Vec;
+  // rad, head tilt from vertical, forward positive
+  tilt: number;
+}
+
+// m
+const THIGH = 0.34;
+const SHIN = 0.32;
+const TORSO = 0.5;
+// shoulder to helmet centre
+const NECK = 0.21;
+// head tilts by this share of torso tilt
+const HEAD_TILT = 0.5;
+const NEUTRAL_TORSO = 0.25;
+const up = (angle: number, length: number): Vec => ({ x: length * Math.sin(angle), y: length * Math.cos(angle) });
+const shoulderOf = (s: Stance): Vec => ({ x: s.hip.x + up(s.torso, TORSO).x, y: s.hip.y + up(s.torso, TORSO).y });
+const headOf = (s: Stance): Vec => {
+  const shoulder = shoulderOf(s);
+  const neck = up(HEAD_TILT * s.torso, NECK);
+  return { x: shoulder.x + neck.x, y: shoulder.y + neck.y };
+};
+// neutral helmet on head point of physics: hip sits hip-to-helmet offset below it
+const NEUTRAL_REACH = headOf({ hip: { x: 0, y: 0 }, torso: NEUTRAL_TORSO });
+const NEUTRAL: Stance = {
+  hip: { x: HEAD.at.x - NEUTRAL_REACH.x, y: HEAD.at.y - NEUTRAL_REACH.y },
+  torso: NEUTRAL_TORSO,
+};
+// forward and low, arms bent
+const FORWARD: Stance = { hip: { x: NEUTRAL.hip.x + 0.07, y: NEUTRAL.hip.y - 0.09 }, torso: 0.55 };
+// back with straight arms
+const BACK: Stance = { hip: { x: NEUTRAL.hip.x - 0.08, y: NEUTRAL.hip.y - 0.05 }, torso: 0.06 };
+// upper arm and forearm: straight arm in BACK just reaches grip
+const ARM = Math.hypot(GRIP.x - shoulderOf(BACK).x, GRIP.y - shoulderOf(BACK).y) / 2;
+
+// pose -1 lean back, 0 neutral, +1 lean forward; feet on pegs, hands on grips
+export function riderPose(pose: number): Rider {
+  const t = Math.min(1, Math.abs(pose));
+  const end = pose >= 0 ? FORWARD : BACK;
+  const stance: Stance = {
+    hip: { x: lerp(NEUTRAL.hip.x, end.hip.x, t), y: lerp(NEUTRAL.hip.y, end.hip.y, t) },
+    torso: lerp(NEUTRAL.torso, end.torso, t),
+  };
+  const shoulder = shoulderOf(stance);
+  return {
+    foot: PEG,
+    knee: limbJoint(stance.hip, PEG, THIGH, SHIN, 1),
+    hip: stance.hip,
+    shoulder,
+    elbow: limbJoint(shoulder, GRIP, ARM, ARM, -1),
+    hand: GRIP,
+    head: headOf(stance),
+    tilt: HEAD_TILT * stance.torso,
+  };
+}
+
+// two-segment limb from a to b; side 1 bends left of a to b, -1 right; out of reach: straight
+export function limbJoint(a: Vec, b: Vec, first: number, second: number, side: 1 | -1): Vec {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const d = Math.hypot(dx, dy);
+  const reach = first + second;
+  if (d >= reach) return { x: a.x + (dx * first) / reach, y: a.y + (dy * first) / reach };
+  const along = (first * first - second * second + d * d) / (2 * d);
+  const out = side * Math.sqrt(Math.max(0, first * first - along * along));
+  return { x: a.x + (dx * along - dy * out) / d, y: a.y + (dy * along + dx * out) / d };
+}
+
+const SUIT_BLUE = '#2450c8';
+const HELMET_YELLOW = '#f2c418';
+const VISOR = '#1c2430';
+const ENGINE_GREY = '#9a9a9a';
+const ENGINE_DARK = '#5a5a5a';
+// m, suit line widths
+const LIMB = 0.08;
+const BODY = 0.15;
+
+function drawBike(ctx: CanvasRenderingContext2D, bike: Bike, rider: Rider): void {
   const f = bike.frame;
   const toWorld = (p: Vec): Vec => {
     const c = Math.cos(f.angle);
@@ -252,7 +392,10 @@ function drawBike(ctx: CanvasRenderingContext2D, bike: Bike): void {
   drawWheel(ctx, bike.rear);
   drawWheel(ctx, bike.front);
 
+  ctx.save();
+  // fork and swingarm follow the wheels on their springs
   ctx.strokeStyle = GREY;
+  ctx.lineWidth = TUBE;
   ctx.beginPath();
   const pivot = toWorld(PIVOT);
   ctx.moveTo(pivot.x, pivot.y);
@@ -262,20 +405,141 @@ function drawBike(ctx: CanvasRenderingContext2D, bike: Bike): void {
   ctx.lineTo(bike.front.x, bike.front.y);
   ctx.stroke();
 
-  ctx.save();
   ctx.translate(f.x, f.y);
   ctx.rotate(f.angle);
-  ctx.strokeStyle = BIKE_RED;
+  drawBody(ctx);
+  drawRider(ctx, rider);
+  ctx.restore();
+}
+
+function fillShape(ctx: CanvasRenderingContext2D, points: readonly Vec[], color: string): void {
+  ctx.fillStyle = color;
   ctx.beginPath();
-  polyline(ctx, FRAME_LINE);
+  polyline(ctx, points);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// in frame transform
+function drawBody(ctx: CanvasRenderingContext2D): void {
+  ctx.strokeStyle = BIKE_RED;
+  ctx.lineWidth = TUBE;
+  ctx.beginPath();
+  for (const tube of FRAME_TUBES) polyline(ctx, tube);
   ctx.stroke();
+
+  // engine over the cradle, with cooling fins
+  fillShape(ctx, ENGINE, ENGINE_GREY);
+  ctx.strokeStyle = ENGINE_DARK;
+  ctx.lineWidth = LINE / 2;
+  ctx.beginPath();
+  polyline(ctx, ENGINE);
+  ctx.closePath();
+  for (let i = 0; i < 3; i++) {
+    const y = -0.25 - 0.05 * i;
+    ctx.moveTo(-0.13, y);
+    ctx.lineTo(0.13, y);
+  }
+  ctx.stroke();
+
+  fillShape(ctx, TAIL, BIKE_RED);
+  fillShape(ctx, TANK, BIKE_RED);
+  fillShape(ctx, SEAT, INK);
+
   ctx.strokeStyle = INK;
+  ctx.lineWidth = BAR;
+  ctx.beginPath();
+  ctx.moveTo(STEERING_HEAD.x, STEERING_HEAD.y);
+  ctx.lineTo(BAR_CLAMP.x, BAR_CLAMP.y);
+  ctx.lineTo(GRIP.x, GRIP.y);
+  ctx.stroke();
+  ctx.lineWidth = LINE;
   ctx.beginPath();
   polyline(ctx, PLATE);
-  ctx.moveTo(HEAD.at.x + HEAD.radius, HEAD.at.y);
-  ctx.arc(HEAD.at.x, HEAD.at.y, HEAD.radius, 0, 2 * Math.PI);
   ctx.stroke();
-  ctx.restore();
+}
+
+// in frame transform
+function drawRider(ctx: CanvasRenderingContext2D, r: Rider): void {
+  ctx.strokeStyle = SUIT_BLUE;
+  ctx.lineWidth = LIMB;
+  ctx.beginPath();
+  polyline(ctx, [r.hip, r.knee, r.foot]);
+  ctx.stroke();
+  ctx.lineWidth = BODY;
+  ctx.beginPath();
+  polyline(ctx, [r.hip, r.shoulder]);
+  ctx.stroke();
+  ctx.lineWidth = LIMB;
+  ctx.beginPath();
+  polyline(ctx, [r.shoulder, r.elbow, r.hand]);
+  ctx.stroke();
+
+  // boot along peg, glove on grip
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = LIMB;
+  ctx.beginPath();
+  ctx.moveTo(r.foot.x - 0.03, r.foot.y);
+  ctx.lineTo(r.foot.x + 0.1, r.foot.y);
+  ctx.stroke();
+  ctx.fillStyle = INK;
+  ctx.beginPath();
+  ctx.arc(r.hand.x, r.hand.y, LIMB * 0.55, 0, 2 * Math.PI);
+  ctx.fill();
+
+  // helmet: yellow shell, dark visor on the front side
+  const { head } = r;
+  const radius = HEAD.radius;
+  // visor faces forward, tilted down with the head
+  const front = -r.tilt;
+  ctx.fillStyle = HELMET_YELLOW;
+  ctx.beginPath();
+  ctx.arc(head.x, head.y, radius, 0, 2 * Math.PI);
+  ctx.fill();
+  ctx.fillStyle = VISOR;
+  ctx.beginPath();
+  ctx.arc(head.x, head.y, radius, front - 0.55, front + 0.75);
+  ctx.arc(head.x, head.y, radius * 0.35, front + 0.75, front - 0.55, true);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = LINE / 2;
+  ctx.beginPath();
+  ctx.arc(head.x, head.y, radius, 0, 2 * Math.PI);
+  ctx.stroke();
+}
+
+// m of height over which shadow fades from dark to light grey
+const SHADOW_FADE = 3;
+const SHADOW_DARK = 90;
+const SHADOW_LIGHT = 225;
+
+// wheel bottom height above line, 0 on ground
+export function clearance(track: readonly Vec[], bike: Bike): number {
+  const gap = (w: Wheel): number => w.y - w.radius - groundHeight(track, w.x);
+  return Math.max(0, Math.min(gap(bike.rear), gap(bike.front)));
+}
+
+// grey line on track under wheels, lighter with height
+function drawShadow(ctx: CanvasRenderingContext2D, track: readonly Vec[], bike: Bike): void {
+  const { rear, front } = bike;
+  const left = Math.min(rear.x - rear.radius, front.x - front.radius);
+  const right = Math.max(rear.x + rear.radius, front.x + front.radius);
+  const fade = Math.min(1, clearance(track, bike) / SHADOW_FADE);
+  const grey = Math.round(lerp(SHADOW_DARK, SHADOW_LIGHT, fade));
+  const points: Vec[] = [{ x: left, y: groundHeight(track, left) }];
+  for (let i = firstVisible(track, left) + 1; i < track.length; i++) {
+    const p = track[i] as Vec;
+    if (p.x >= right) break;
+    points.push(p);
+  }
+  points.push({ x: right, y: groundHeight(track, right) });
+  ctx.strokeStyle = `rgb(${grey}, ${grey}, ${grey})`;
+  ctx.lineWidth = 2 * LINE;
+  ctx.beginPath();
+  polyline(ctx, points);
+  ctx.stroke();
+  ctx.lineWidth = LINE;
 }
 
 function drawWheel(ctx: CanvasRenderingContext2D, w: Wheel): void {
