@@ -36,5 +36,11 @@ results:
     evidence: docs/spec/render.yaml
   - text: The architecture document states that the ride carries the lean axis.
     evidence: docs/spec/architecture.yaml
+  - text: Audit finding - shadow darkness uses vertical clearance instead of wheel contact or normal distance.
+    evidence: src/render.ts:219
+  - text: Audit finding - the physics head point stays fixed while the rendered rider head moves with lean.
+    evidence: src/physics.ts:227
+  - text: Audit finding - render.yaml issues list is empty despite the shadow contact gap.
+    evidence: docs/spec/render.yaml:49
 
 references: {}

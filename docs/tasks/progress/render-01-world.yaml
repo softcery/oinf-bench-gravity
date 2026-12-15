@@ -39,5 +39,17 @@ results:
     evidence: docs/spec/render.yaml
   - text: The architecture document records the render and shell layers as built.
     evidence: docs/spec/architecture.yaml
+  - text: Audit finding - ride world and track points expose mutable state to render.
+    evidence: src/render.ts:3
+  - text: Audit finding - pause and resume rewinds render time and resets camera and lean pose.
+    evidence: src/render.ts:197
+  - text: Audit finding - shell samples controls once per frame, so key timing depends on frame pacing.
+    evidence: src/shell.ts:242
+  - text: Audit finding - the stale result above claims an unbuilt-art issue that render.yaml no longer records.
+    evidence: docs/tasks/progress/render-01-world.yaml:38
+  - text: Audit finding - the headless browser claims have no committed check script or saved evidence.
+    evidence: docs/tasks/progress/render-01-world.yaml:35
+  - text: Audit finding - render animation time includes the interpolation fraction while world time advances only by steps.
+    evidence: src/render.ts:161
 
 references: {}
