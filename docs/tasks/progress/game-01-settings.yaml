@@ -25,6 +25,19 @@ steps: []
 limits:
   - The game stores no settings and no scores.
 
-results: []
+results:
+  - text: The selector shows three rows at the top right with the current levels selected at the start, during a ride and after a crash.
+    evidence: src/shell.ts
+  - text: The selector uses white, black and green line art that stays clear of the distance display and the message.
+    evidence: index.html
+  - text: A click selects a level, starts a new ride at once and keeps the focus off the button so ride keys move the bike.
+    evidence: src/shell.ts
+  - text: The difficulty setting alone changes the track points, while the league and gravity change the physics inputs.
+    evidence: src/shell.ts
+  - text: The shell keeps the best distance for each set of settings and drops it with the session.
+    evidence: src/shell.ts
+  - text: The game document records the selector, settings and per-setting best distance as built.
+    evidence: docs/spec/game.yaml
+  - text: Headless browser checks confirm the selected levels, focus release, per-setting best distance and no page error.
 
 references: {}
