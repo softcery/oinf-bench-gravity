@@ -17,11 +17,11 @@ design:
     does: The lean of physics.yaml, with the lean acceleration and the lean spin limit of the league.
 
 acceptance:
-  - In headless runs with gas only on flat ground, each league reaches its top speed within 5 percent and does not pass it.
-  - In the air at 175cc, held lean back reaches a frame spin of 2.1 rad/s within 5 percent in a headless run, and no more.
-  - In headless runs, gas in the air lifts the nose and brake in the air drops it.
-  - In headless runs, gas with lean back lifts the front wheel, and lean forward keeps it down.
-  - In a headless run, the brake stops the bike from its top speed with grip limiting the stop.
+  - With gas only on flat ground, each league reaches its top speed within 5 percent and does not pass it.
+  - In the air at 175cc, held lean back brings the frame spin to 2.1 rad/s within 5 percent, and no more.
+  - Gas in the air lifts the nose, and brake in the air drops it.
+  - Gas with lean back lifts the front wheel, and lean forward keeps it down.
+  - The brake stops the bike from its top speed, and grip limits the stop.
   - The acceptance of physics-01 still holds.
 
 steps: []

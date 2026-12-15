@@ -51,7 +51,7 @@ rules:
   - Do not write history, closed issues, old values, before-after text or dates.
   - Write the target design. Record an unbuilt part as an issue.
   - Give each reference authors, year, title and venue.
-  - Write each acceptance entry as a checkable statement with a number or a named check.
+  - Write each acceptance entry as a checkable behaviour of the product, with a number where one applies. Do not state how to check it.
   - Do not close a task with an acceptance that does not hold. Record it as an issue of the domain or as a new task.
   - A task cite resolves in the task references or in the domain document.
   - Do not name a file or a code symbol in a task. Name the layer or the concept.

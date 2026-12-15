@@ -2,7 +2,7 @@ id: game-01
 title: settings selector
 after: [render-01]
 purpose: Let the player choose the difficulty, the league and the gravity of game.yaml from the selector.
-scope: The task changes the shell and the screenshot script. It does not change the physics, the tracks, the render layer or the ride keys.
+scope: The task changes the shell. It does not change the physics, the tracks, the render layer or the ride keys.
 
 design:
   - part: Selector
@@ -13,12 +13,10 @@ design:
     does: The change of game.yaml. A click starts a new ride and leaves the focus on the page.
   - part: Best distance
     does: The best distance of game.yaml, one for each set of settings.
-  - part: Screenshots
-    does: The screenshot script also takes a click on a selector button, so a screenshot can show each setting.
 
 acceptance:
-  - Screenshots show the selector at the top right with the current levels selected, at the start, during a ride and after a crash.
-  - Screenshots after a click on each level show the selected level, a new ride and a bike that moves on the ride keys.
+  - The selector shows at the top right with the current levels selected, at the start, during a ride and after a crash.
+  - A click on a level selects it and starts a new ride, and the ride keys then move the bike.
   - The track points change with the difficulty setting only.
   - The page logs no error.
 
