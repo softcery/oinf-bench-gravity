@@ -124,6 +124,20 @@ tests:
     found: >-
       The bike rolls for 18.3 s at 1G, 36.6 s at 0.5G and 12.2 s at 1.5G, and stops with less than 1 mm of roll back.
       At rest at 1G each spring sags one third of the travel within 0.1 percent.
+  - test: Headless gas from rest on a flat line at each league, with no lean, with lean back and with lean forward.
+    found: >-
+      With no lean, 100cc reaches 99.6 percent of its top speed and no wheel passes it. 175cc, 220cc and 325cc turn over backwards within 2 s.
+      With lean forward, each league reaches its top speed within 0.5 percent. The front wheel stays down, except 3 cm for 0.4 s at 220cc.
+      With lean back, the front wheel lifts at 175cc, 220cc and 325cc, and stays down at 100cc.
+  - test: Headless lean, gas and brake in the air at each league.
+    found: >-
+      In 3 s, held lean brings the frame spin to 99.8 percent of the lean spin limit, and 96.9 percent at 325cc. No league passes the limit.
+      The first lean acceleration is up to 1.6 percent under the league value.
+      At 175cc, gas for 0.5 s gives the frame a nose up spin of 0.31 rad/s. The brake on wheels at top spin gives a nose down spin of 0.60 rad/s.
+  - test: Headless brake from the top speed on a flat line, with a brake torque per wheel that locks the wheel under half and under all of the weight.
+    found: >-
+      Under half of the weight, the rear wheel locks and the bike stops at 0.6 g with the frame pitch above -0.11 rad.
+      Under all of the weight, the bike turns over the front wheel.
 
 prior_art:
   - product: Gravity Defied, Codebrew Software, 2004

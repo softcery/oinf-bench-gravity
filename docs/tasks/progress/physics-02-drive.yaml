@@ -1,0 +1,71 @@
+id: physics-02
+title: engine, brake and lean
+after: [physics-01]
+purpose: Let the controls drive the bike of physics.yaml, with the engine, the brake and the lean of each league.
+scope: The task changes the physics layer. It does not change the physical inputs, the contact or the other layers.
+
+design:
+  - part: Engine
+    does: The one gear engine of physics.yaml, with the wheel torque, the power cap and the top spin of the league.
+  - part: Throttle ramp
+    does: The throttle ramp of physics.yaml.
+  - part: Brake
+    does: The brake of physics.yaml.
+  - part: Reaction
+    does: The engine and brake reaction acts on the frame on the ground and in the air.
+  - part: Lean
+    does: The lean of physics.yaml, with the lean acceleration and the lean spin limit of the league.
+
+acceptance:
+  - With gas only on flat ground, each league reaches its top speed within 5 percent and does not pass it.
+  - In the air at 175cc, held lean back brings the frame spin to 2.1 rad/s within 5 percent, and no more.
+  - Gas in the air lifts the nose, and brake in the air drops it.
+  - Gas with lean back lifts the front wheel, and lean forward keeps it down.
+  - The brake stops the bike from its top speed, and grip limits the stop.
+  - The acceptance of physics-01 still holds.
+
+steps:
+  - Add the brake torque and the inertia of the whole bike to the derived inputs.
+  - Build the throttle ramp and the one gear engine on the rear wheel spin, with the reaction on the frame.
+  - Build the brake as a capped impulse between each wheel spin and the frame.
+  - Build the lean torque on the frame.
+  - Run the headless gas, brake and lean checks at each league, on a flat line and in the air.
+
+limits:
+  - A wheel can pass through a thin spike or a sharp corner until physics-03.
+
+results:
+  - text: >-
+      The engine applies the league wheel torque, capped by the peak power divided by the spin rate, to the rear wheel spin.
+      The push in one step stops at the top spin. The engine torque follows the throttle ramp of 0.2 s up and down.
+    evidence: test/physics.test.ts
+  - text: >-
+      The acceptance on gas only holds at 100cc only. The bike reaches 99.6 percent of its top speed, and no wheel passes it.
+      At 175cc, 220cc and 325cc, gas only turns the bike over backwards within 2 s. physics.yaml records this as an issue.
+    evidence: docs/spec/physics.yaml
+  - text: >-
+      With gas and lean forward, each league reaches its top speed within 0.5 percent, and no wheel passes it.
+    evidence: docs/spec/physics.rationale.yaml
+  - text: >-
+      In the air at 175cc, held lean back brings the frame spin to 2.096 rad/s in 3 s, and no more. Held lean forward gives the same spin nose down.
+      The first lean acceleration is up to 1.6 percent under the league value at each league.
+    evidence: test/physics.test.ts
+  - text: >-
+      In the air at 175cc, gas for 0.5 s lifts the nose at 0.31 rad/s. The brake on wheels at top spin drops the nose at 0.60 rad/s.
+      The reaction acts on the frame on the ground and in the air.
+    evidence: test/physics.test.ts
+  - text: >-
+      Gas with lean back lifts the front wheel at 175cc, 220cc and 325cc, and lean forward keeps it down at 100cc, 175cc and 325cc.
+      At 100cc, gas with lean back does not lift the front wheel. At 220cc, lean forward lets it lift by 3 cm for 0.4 s.
+      physics.yaml records both as an issue.
+    evidence: docs/spec/physics.yaml
+  - text: >-
+      The brake torque of one wheel is the friction torque under half the weight of the bike and rider. From the top speed of each league, the rear wheel locks.
+      The bike stops at 0.6 g, under the grip limit of 1 g. A brake torque that locks each wheel under the full weight turns the bike over the front wheel.
+    evidence: src/bike.ts
+  - text: The acceptance of physics-01 still holds. The headless rest, drop and push tests pass with no change.
+    evidence: test/physics.test.ts
+  - text: >-
+      The acceptance cases that do not hold run as todo tests. The task stays open until a decision on the model or on the acceptance closes the physics.yaml issues.
+
+references: {}

@@ -1,5 +1,7 @@
 // Physics layer, physics.yaml: trials bike on track line. Fixed step, semi-implicit Euler, sequential impulses.
 import {
+  BIKE_INERTIA,
+  BRAKE_TORQUE,
   FRAME_HEIGHT,
   FRAME_INERTIA,
   FRAME_MASS,
@@ -23,6 +25,8 @@ export const STEP = 1 / 240;
 const ITERATIONS = 10;
 // speculative contact reach above line, m, plus travel in one step
 const CONTACT_MARGIN = 0.02;
+// s, engine torque zero to full and back, gd2004
+const THROTTLE_RAMP = 0.2;
 
 export type Axis = -1 | 0 | 1;
 
@@ -66,13 +70,15 @@ export interface World {
   league: League;
   // level, 1 is 9.81 m/s²
   gravity: number;
+  // engine torque share, 0 to 1, follows throttle ramp
+  engine: number;
   // last step impulses warm start next step
   impulses: Record<Side, Impulses>;
 }
 
 export type Side = 'rear' | 'front';
 
-// per wheel: across axis, travel stops, contact
+// per wheel: across axis, travel stops, contact, brake
 interface Impulses {
   perp: number;
   low: number;
@@ -80,6 +86,7 @@ interface Impulses {
   normal: number;
   rolling: number;
   friction: number;
+  brake: number;
 }
 
 const WHEELS = [
@@ -96,12 +103,13 @@ export function createWorld(track: Vec[], league: League, gravity: number, x: nu
     const p = toWorld(frame, { x: m.anchor.x + SAG * m.axis.x, y: m.anchor.y + SAG * m.axis.y });
     return { x: p.x, y: p.y, vx: 0, vy: 0, radius: WHEEL_RADIUS, angle: 0, spin: 0, contact: true };
   };
-  const impulses = (): Impulses => ({ perp: 0, low: 0, high: 0, normal: 0, rolling: 0, friction: 0 });
+  const impulses = (): Impulses => ({ perp: 0, low: 0, high: 0, normal: 0, rolling: 0, friction: 0, brake: 0 });
   return {
     track,
     bike: { frame, rear: wheel(REAR_MOUNT), front: wheel(FRONT_MOUNT) },
     league,
     gravity,
+    engine: 0,
     impulses: { rear: impulses(), front: impulses() },
   };
 }
@@ -120,13 +128,16 @@ export function groundHeight(track: readonly Vec[], x: number): number {
   return a.y + t * (b.y - a.y);
 }
 
-// controls act from physics-02
-export function step(world: World, _controls: Controls): void {
-  const { bike, track } = world;
+export function step(world: World, controls: Controls): void {
+  const { bike, track, league } = world;
   const f = bike.frame;
   const dt = STEP;
   const g = GRAVITY * world.gravity;
+  const braking = controls.throttle === -1;
 
+  world.engine = Math.min(1, Math.max(0, world.engine + (controls.throttle === 1 ? dt : -dt) / THROTTLE_RAMP));
+  drive(f, bike.rear, league, world.engine);
+  f.spin += (leanTorque(league, f.spin, controls.lean) * dt) / FRAME_INERTIA;
   f.vy -= g * dt;
   const links = WHEELS.map(([side, m]) => {
     const w = bike[side];
@@ -143,10 +154,14 @@ export function step(world: World, _controls: Controls): void {
     return { w, j, c, acc: world.impulses[side] };
   });
 
-  for (const { w, j, c, acc } of links) warmStart(f, w, j, c, acc);
+  for (const { w, j, c, acc } of links) {
+    if (!braking) acc.brake = 0;
+    warmStart(f, w, j, c, acc);
+  }
   for (let iteration = 0; iteration < ITERATIONS; iteration++) {
     for (const { w, j, c, acc } of links) {
       solveJoint(f, w, j, acc);
+      if (braking) solveBrake(f, w, acc);
       if (c) solveContact(w, c, acc);
     }
   }
@@ -198,6 +213,32 @@ function rotate(f: Frame, v: Vec): Vec {
 
 const cross = (ax: number, ay: number, b: Vec): number => ax * b.y - ay * b.x;
 
+// wheel spin relative to frame, as brake sees it
+const SPIN_MASS = 1 / (1 / WHEEL_INERTIA + 1 / FRAME_INERTIA);
+
+// torque on wheel spin, opposite torque on frame
+function applySpin(f: Frame, w: Wheel, impulse: number): void {
+  w.spin += impulse / WHEEL_INERTIA;
+  f.spin -= impulse / FRAME_INERTIA;
+}
+
+// one gear: wheel torque capped by peak power, cut at top spin; forward spin is negative
+function drive(f: Frame, w: Wheel, league: League, engine: number): void {
+  if (engine === 0) return;
+  const forward = -w.spin;
+  const topSpin = league.topSpeed / w.radius;
+  const torque = engine * Math.min(league.torque, league.power / Math.max(forward, 1e-9));
+  // push stops at top spin, never past it
+  applySpin(f, w, -Math.min(torque * STEP, Math.max(0, topSpin - forward) * WHEEL_INERTIA));
+}
+
+// gd2004 arcade lean: whole bike gets league acceleration, push falls to zero at spin limit
+function leanTorque(league: League, spin: number, lean: Axis): number {
+  if (lean === 0) return 0;
+  const share = Math.min(1, Math.max(0, 1 - (-lean * spin) / league.leanSpinLimit));
+  return -lean * league.leanAcceleration * BIKE_INERTIA * share;
+}
+
 // point on line joint with travel range: catto2005 prismatic joint, no angle lock
 function joint(f: Frame, w: Wheel, m: Mount): Joint {
   const axis = rotate(f, m.axis);
@@ -244,12 +285,20 @@ function applyContact(w: Wheel, d: Vec, linear: number, spin: number): void {
 function warmStart(f: Frame, w: Wheel, j: Joint, c: Contact | null, acc: Impulses): void {
   applyJoint(f, w, j.perp, j.crossPerp, acc.perp);
   applyJoint(f, w, j.axis, j.crossAxis, acc.low - acc.high);
+  applySpin(f, w, acc.brake);
   if (!c) {
     acc.normal = acc.rolling = acc.friction = 0;
     return;
   }
   applyContact(w, c.normal, acc.normal, 0);
   applyContact(w, c.tangent, acc.friction, acc.rolling + acc.friction * w.radius);
+}
+
+// brake torque toward zero spin against frame; can lock wheel, grip then limits stop
+function solveBrake(f: Frame, w: Wheel, acc: Impulses): void {
+  const brake = clamp(acc.brake - (w.spin - f.spin) * SPIN_MASS, BRAKE_TORQUE * STEP);
+  applySpin(f, w, brake - acc.brake);
+  acc.brake = brake;
 }
 
 function solveJoint(f: Frame, w: Wheel, j: Joint, acc: Impulses): void {

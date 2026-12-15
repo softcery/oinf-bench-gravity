@@ -60,6 +60,15 @@ export const FRAME_INERTIA =
   BODY_MASS * (FRAME_HEIGHT - BODY_CENTRE) ** 2 +
   (RIDER_MASS * RIDER_LENGTH ** 2) / 12 +
   RIDER_MASS * (RIDER_CENTRE - FRAME_HEIGHT) ** 2;
+// whole bike at rest, about its centre of mass
+const BIKE_MASS = FRAME_MASS + 2 * WHEEL_MASS;
+const BIKE_HEIGHT = (FRAME_MASS * FRAME_HEIGHT + 2 * WHEEL_MASS * WHEEL_RADIUS) / BIKE_MASS;
+export const BIKE_INERTIA =
+  FRAME_INERTIA +
+  FRAME_MASS * (FRAME_HEIGHT - BIKE_HEIGHT) ** 2 +
+  2 * WHEEL_MASS * ((WHEELBASE / 2) ** 2 + (BIKE_HEIGHT - WHEEL_RADIUS) ** 2);
+// per wheel: locks wheel under half of total weight
+export const BRAKE_TORQUE = (FRICTION * BIKE_MASS * GRAVITY * WHEEL_RADIUS) / 2;
 const SPRING_LOAD = (FRAME_MASS * GRAVITY) / 2; // rider mid wheelbase
 const DAMPING_RATIO = 0.5; // estimate
 export const ROLLING_RESISTANCE = 0.03; // estimate: knobby tyre, firm ground

@@ -14,7 +14,7 @@ design:
       One table holds the physical inputs of a trials bike and its rider. The bike has a dry mass of 68.5 kg and a wheelbase of 1.305 m.
       The front tyre is 2.75-21 and the rear tyre is 4.00-18, so each wheel has a radius of 0.33 m.
       The rider has a mass of 75 kg. The tyre friction coefficient is 1.0. The fork has a caster angle of 23 degrees.
-      The agent derives each input that no source gives from the sizes and masses. Such inputs are the wheel mass, the inertias, the centre of mass and the damping.
+      The agent derives each input that no source gives from the sizes and masses. Such inputs are the wheel mass, the inertias, the centre of mass, the damping and the brake torque.
       The input table states the derivation of each derived input.
     cite: [beta2015, eu168, pacejka2012, montesa2026]
   - part: Gravity
@@ -38,12 +38,16 @@ design:
   - part: Engine
     does: >-
       The engine has one gear. Throttle plus one applies to the rear wheel spin the wheel torque of the league, capped by the peak power divided by the spin rate.
-      Above the top spin, the top speed divided by the wheel radius, the engine applies no torque. An equal and opposite torque acts on the frame.
+      Above the top spin, the top speed divided by the wheel radius, the engine applies no torque. The push in one step stops at the top spin.
+      An equal and opposite torque acts on the frame.
   - part: Throttle ramp
     does: With gas held, the engine torque rises from zero to full in 0.2 s. With gas released, it falls to zero in 0.2 s.
     cite: [gd2004]
   - part: Brake
-    does: Throttle minus one applies a brake torque on each wheel toward zero spin. The torque can lock a wheel, so grip limits the stop. An equal and opposite torque acts on the frame.
+    does: >-
+      Throttle minus one applies a brake torque on each wheel toward zero spin relative to the frame. An equal and opposite torque acts on the frame.
+      The brake torque of one wheel is the friction coefficient times half the weight of the bike and rider times the wheel radius.
+      The torque can lock a wheel, so grip limits the stop.
   - part: Rolling resistance
     does: >-
       A small torque on each wheel spin opposes the spin. Its size is the rolling resistance coefficient times the normal force times the wheel radius.
@@ -51,7 +55,8 @@ design:
   - part: Lean
     does: >-
       Lean is an arcade torque on the frame, on the ground and in the air. Lean plus one turns the nose down, and lean minus one lifts it.
-      The torque gives the whole bike the lean acceleration of the league. It falls linearly to zero as the frame spin in its direction reaches the lean spin limit.
+      The torque is the lean acceleration of the league times the inertia of the whole bike at rest about its centre of mass.
+      It falls linearly to zero as the frame spin in its direction reaches the lean spin limit.
     cite: [gd2004]
   - part: Integration
     does: >-
@@ -91,7 +96,13 @@ limits:
   - The league power and torque scale one measured engine by displacement. Real engines of one size differ.
 
 issues:
-  - text: The code does not build the engine, the throttle ramp, the brake, the reaction torque on the frame and the lean. The controls do not act.
+  - text: >-
+      With gas only on flat ground, the 175cc, 220cc and 325cc bikes lift the front wheel and turn over backwards within 2 s.
+      The centre of mass of the bike and rider is 0.79 m high and 0.65 m in front of the rear contact.
+      With a friction coefficient of 1.0, the rear grip can then lift the front wheel.
+  - text: >-
+      At 100cc, gas with lean back does not lift the front wheel on flat ground.
+      At 220cc, gas with lean forward lifts the front wheel by 3 cm for 0.4 s.
   - text: >-
       The code does not build the frame points, the frame contact and the head crash. A wheel touches only the nearest segment, with no substeps.
       So a wheel can pass through a thin spike or a sharp corner.
