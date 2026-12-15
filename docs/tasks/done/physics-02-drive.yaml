@@ -1,0 +1,61 @@
+id: physics-02
+title: engine, brake and lean
+after: [physics-01]
+purpose: Let the controls drive the bike of physics.yaml, with the engine, the brake and the lean of each league.
+scope: The task changes the physics layer and the contact tolerance. It does not change the physical inputs or the other layers.
+
+design:
+  - part: Engine
+    does: The one gear engine of physics.yaml, with the wheel torque, the power cap and the top spin of the league.
+  - part: Throttle ramp
+    does: The throttle ramp of physics.yaml.
+  - part: Brake
+    does: The brake of physics.yaml.
+  - part: Reaction
+    does: The engine and brake reaction acts on the frame on the ground and in the air.
+  - part: Lean
+    does: The lean of physics.yaml, with the lean acceleration and the lean spin limit of the league.
+
+acceptance:
+  - With gas only on flat ground, each league reaches its top speed within 5 percent and does not pass it.
+  - In the air at 175cc, held lean back brings the frame spin to 2.1 rad/s within 5 percent, and no more.
+  - Gas in the air lifts the nose, and brake in the air drops it.
+  - Gas with lean back lifts the front wheel, and lean forward keeps it down.
+  - The brake stops the bike from its top speed, and grip limits the stop.
+  - The acceptance of physics-01 still holds.
+
+steps:
+  - Add a contact tolerance so grip acts on a resting wheel.
+  - Add the engine wheel torque with the power cap and the top spin.
+  - Add the 0.2 s throttle ramp.
+  - Add the brake torque on each wheel and its reaction on the frame.
+  - Add the engine reaction on the frame on the ground and in the air.
+  - Add the lean torque with the league acceleration and spin limit.
+  - Check each acceptance in headless runs.
+
+limits:
+  - A wheel can pass through a thin spike or a sharp corner until physics-03.
+
+results:
+  - text: The contact tolerance lets grip act on a wheel that rests on the line.
+    evidence: src/physics.ts
+  - text: The rear wheel receives the league wheel torque, capped by the peak power divided by the spin and cut at the top spin.
+    evidence: src/physics.ts
+  - text: The throttle ramp rises from zero to full in 0.2 s and falls in 0.2 s.
+    evidence: src/physics.ts
+  - text: Each wheel receives a brake torque toward zero spin, and the engine and brake reactions act on the frame.
+    evidence: src/physics.ts
+  - text: The lean torque gives the league lean acceleration and falls to zero at the league lean spin limit.
+    evidence: src/physics.ts
+  - text: Each league holds its top speed within 5 percent, and the 175cc air lean reaches 2.086 rad/s against the 2.1 rad/s limit.
+    evidence: scripts/verify-physics.mjs
+  - text: Gas lifts the nose in air, and brake drops it.
+    evidence: scripts/verify-physics.mjs
+  - text: At 220cc, lean back lifts the front wheel, and lean forward keeps it down.
+    evidence: scripts/verify-physics.mjs
+  - text: The brake stops each league from top speed, and the average deceleration stays below the friction limit.
+    evidence: scripts/verify-physics.mjs
+  - text: The rest, drop and roll checks of physics-01 pass, and the lint passes.
+    evidence: scripts/verify-physics.mjs
+
+references: {}
