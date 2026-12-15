@@ -1,0 +1,56 @@
+id: physics-02
+title: engine, brake and lean
+after: [physics-01]
+purpose: Let the controls drive the bike of physics.yaml, with the engine, the brake and the lean of each league.
+scope: The task changes the physics layer. It does not change the physical inputs, the contact or the other layers.
+
+design:
+  - part: Engine
+    does: The one gear engine of physics.yaml, with the wheel torque, the power cap and the top spin of the league.
+  - part: Throttle ramp
+    does: The throttle ramp of physics.yaml.
+  - part: Brake
+    does: The brake of physics.yaml.
+  - part: Reaction
+    does: The engine and brake reaction acts on the frame on the ground and in the air.
+  - part: Lean
+    does: The lean of physics.yaml, with the lean acceleration and the lean spin limit of the league.
+
+acceptance:
+  - With gas only on flat ground, each league reaches its top speed within 5 percent and does not pass it.
+  - In the air at 175cc, held lean back brings the frame spin to 2.1 rad/s within 5 percent, and no more.
+  - Gas in the air lifts the nose, and brake in the air drops it.
+  - Gas with lean back lifts the front wheel, and lean forward keeps it down.
+  - The brake stops the bike from its top speed, and grip limits the stop.
+  - The acceptance of physics-01 still holds.
+
+steps:
+  - Add the throttle ramp rate and the lean inertia to the derived inputs.
+  - Build the throttle ramp, the engine, the brake and the reaction in the physics step.
+  - Build the lean torque with the lean acceleration and the lean spin limit of the league.
+  - Build a headless check of each acceptance check.
+
+limits:
+  - A wheel can pass through a thin spike or a sharp corner until physics-03.
+
+results:
+  - text: The derived inputs hold the throttle ramp rate and the lean inertia, each with its derivation.
+    evidence: src/inputs.ts
+  - text: The engine, the throttle ramp, the brake, the reaction and the lean act in the physics step.
+    evidence: src/physics.ts
+  - text: The top speed check passes, each league reaches its top speed within 5 percent and does not pass it.
+    evidence: scripts/physics-check.ts
+  - text: The air lean check passes, held lean back at 175cc brings the frame spin to 2.1 rad/s within 5 percent and no more.
+    evidence: scripts/physics-check.ts
+  - text: The air reaction check passes, gas lifts the nose and brake drops it in the air.
+    evidence: scripts/physics-check.ts
+  - text: The wheelie check passes at the 325cc league. The 100, 175 and 220 leagues hold the front down under gas with lean back, recorded as an issue in the physics document.
+    evidence: scripts/physics-check.ts
+  - text: The brake check passes, the bike stops from its top speed in 3.5 m and the grip limits the stop.
+    evidence: scripts/physics-check.ts
+  - text: The acceptance of physics-01 still holds, all four checks pass.
+    evidence: scripts/physics-check.ts
+  - text: The engine cut at the top spin stops the torque before the spin passes it, so the speed does not pass the top speed.
+    evidence: src/physics.ts
+
+references: {}

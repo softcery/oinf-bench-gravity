@@ -1,5 +1,5 @@
 // Physics layer: one trials bike and one rider on one track line.
-// Semi-implicit Euler at a fixed step, with contact and grip impulses.
+// Semi-implicit Euler at a fixed step, with contact, grip, engine, brake and lean impulses.
 
 import { derived, type League, sourced } from './inputs.ts';
 
@@ -148,6 +148,8 @@ export class World {
   private readonly invFrameInertia: number;
   private readonly invWheelMass: number;
   private readonly invWheelInertia: number;
+  private readonly topSpin: number;
+  private throttleRamp = 0; // 0..1 state of the throttle ramp
 
   constructor(points: readonly TrackPoint[], league: League, gravityLevel: number) {
     if (points.length < 2) throw new RangeError('the track line needs two points');
@@ -169,6 +171,7 @@ export class World {
     this.invFrameInertia = 1 / derived.frameInertiaKgM2;
     this.invWheelMass = 1 / derived.wheelMassKg;
     this.invWheelInertia = 1 / derived.wheelInertiaKgM2;
+    this.topSpin = league.topSpeedKmh / 3.6 / sourced.wheelRadiusM;
     this.stepS = derived.stepS;
     this.bike = restBike(lineHeightAt(this.points, 0));
   }
@@ -182,14 +185,14 @@ export class World {
     }
   }
 
-  step(_controls: Controls): void {
-    // controls act from physics-02; a step sums forces, moves bodies, then solves contacts
+  step(controls: Controls): void {
+    // a step sums forces and torques, moves bodies, then solves contacts
     const h = this.stepS;
-    this.integrate(h);
+    this.integrate(controls, h);
     this.solve(h);
   }
 
-  private integrate(h: number): void {
+  private integrate(controls: Controls, h: number): void {
     const frame = this.bike.frame;
     const wheels = [this.bike.front, this.bike.rear];
     frame.vel.y -= this.gravity * h;
@@ -209,6 +212,7 @@ export class World {
       torque += cross(s.rAnchor.x, s.rAnchor.y, -wx, -wy);
       this.rollingDrag(wheel, s, force, h);
     }
+    torque += this.drive(controls, h);
     frame.vel.x += fx * this.invFrameMass * h;
     frame.vel.y += fy * this.invFrameMass * h;
     frame.angVel += torque * this.invFrameInertia * h;
@@ -248,6 +252,45 @@ export class World {
   private suspensionForce(s: Suspension): number {
     const compression = clamp(derived.gapMaxM - s.gap, 0, sourced.suspensionTravelM);
     return derived.springRateNPerM * compression - derived.damperRateNsPerM * s.gapRate;
+  }
+
+  // Engine, brake and lean act on wheel spins and the frame; the method returns the frame torque.
+  private drive(controls: Controls, h: number): number {
+    const frame = this.bike.frame;
+    const rear = this.bike.rear;
+    let torque = 0;
+    // Throttle ramp rises to full with gas held, and falls to zero on release.
+    const target = controls.throttle > 0 ? 1 : 0;
+    const rampStep = derived.throttleRampRatePerS * h;
+    this.throttleRamp = clamp(this.throttleRamp + clamp(target - this.throttleRamp, -rampStep, rampStep), 0, 1);
+    if (this.throttleRamp > 0 && rear.spinRate < this.topSpin) {
+      const spin = rear.spinRate;
+      const cap = spin > 0 ? this.league.peakPowerW / spin : Infinity;
+      // Cut at the top spin stops the torque before spin passes it.
+      const stopTau = (this.topSpin - spin) / (this.invWheelInertia * h);
+      const tau = Math.min(this.league.wheelTorqueNm * this.throttleRamp, cap, stopTau);
+      rear.spinRate += tau * this.invWheelInertia * h;
+      torque += tau; // the reaction lifts the nose
+    }
+    if (controls.throttle < 0) {
+      for (const wheel of [this.bike.front, rear]) {
+        const spin = wheel.spinRate;
+        if (spin === 0) continue;
+        const dir = Math.sign(spin);
+        // The brake torque stops at zero spin, so it never reverses a wheel.
+        const tau = Math.min(this.league.wheelTorqueNm, Math.abs(spin) / (this.invWheelInertia * h));
+        wheel.spinRate -= dir * tau * this.invWheelInertia * h;
+        torque -= dir * tau; // forward spin takes a nose-down reaction
+      }
+    }
+    if (controls.lean !== 0) {
+      const dir = controls.lean < 0 ? 1 : -1; // lean minus one lifts the nose
+      const spin = frame.angVel * dir;
+      // Torque falls linearly to zero as frame spin reaches the lean spin limit.
+      const scale = clamp(1 - Math.max(0, spin) / this.league.leanSpinLimitRadS, 0, 1);
+      torque += dir * this.league.leanAccRadS2 * derived.leanInertiaKgM2 * scale;
+    }
+    return torque;
   }
 
   private rollingDrag(wheel: WheelBody, s: Suspension, force: number, h: number): void {

@@ -43,6 +43,8 @@ const stepS = 1 / 120;
 const gapMinM = 0.35;
 const gapMaxM = gapMinM + sourced.suspensionTravelM;
 const gapRestM = gapMaxM - sourced.suspensionTravelM / 3;
+const throttleRampRatePerS = 1 / 0.2;
+const leanInertiaKgM2 = frameInertiaKgM2 + 2 * wheelMassKg * ((sourced.wheelbaseM / 2) ** 2 + gapRestM ** 2);
 
 export const derived = {
   wheelMassKg,
@@ -59,6 +61,8 @@ export const derived = {
   gapMinM,
   gapMaxM,
   gapRestM,
+  throttleRampRatePerS,
+  leanInertiaKgM2,
 } as const;
 
 // Derivation of each derived input, stated as data.
@@ -77,4 +81,6 @@ export const derivations: Record<keyof typeof derived, string> = {
   gapMinM: 'bottom-out gap keeps wheel 0.35 m under anchor',
   gapMaxM: 'full droop, spring at free length',
   gapRestM: 'rest sag, one third of travel from full droop',
+  throttleRampRatePerS: 'throttle ramp of 0.2 s in the throttle part, rate is one over the ramp time',
+  leanInertiaKgM2: 'frame rod plus two wheels at the rest orbit radius, the lean torque turns the whole bike',
 };
