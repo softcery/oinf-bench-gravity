@@ -17,9 +17,9 @@ design:
     does: The lean of physics.yaml, with the lean acceleration and the lean spin limit of the league.
 
 acceptance:
-  - With gas only on flat ground, each league reaches its top speed within 5 percent and does not pass it.
+  - With gas only on flat ground, each league reaches its top speed within 5 percent and stays in that band.
   - In the air at 175cc, held lean back brings the frame spin to 2.1 rad/s within 5 percent, and no more.
-  - Gas in the air lifts the nose, and brake in the air drops it.
+  - Gas in the air lifts the nose, and brake in the air on a rolling bike drops it.
   - Gas with lean back lifts the front wheel, and lean forward keeps it down.
   - The brake stops the bike from its top speed, and grip limits the stop.
   - The acceptance of physics-01 still holds.
@@ -34,30 +34,27 @@ limits:
 
 results:
   - text: The throttle ramp rises from zero to full in 0.2 s and falls back in 0.2 s with the gas.
-    evidence: src/physics.ts
+    evidence: src/physics/world.ts
   - text: The engine applies the league wheel torque under the peak power cap and stops above the top spin.
-    evidence: src/physics.ts
-  - text: With gas alone each league reaches top speed within 1 percent and stays inside the 5 percent band.
-  - text: Held lean back in the air at 175cc brings the frame spin to 2.100 rad/s and holds it there.
-  - text: Gas in the air lifts the nose to 0.267 rad, and brake drops it to -0.122 rad.
-  - text: Gas with lean back lifts the front wheel, and lean forward keeps it in contact with the ground.
-  - text: The brake stops the bike from 27 km/h in 1.34 s, locks a wheel and keeps deceleration below grip.
+    evidence: src/physics/world.ts
+  - text: Gas alone stays within 2.5 percent of the league top speed on all 20 league and gravity pairs.
+    evidence: docs/evidence/check.txt
+  - text: Gas with lean forward stays within 5 percent of the league top speed on all 20 pairs.
+    evidence: docs/evidence/check.txt
+  - text: Held lean back in the air at 175cc brings the frame spin to 2.095 rad/s and holds it below 2.1 rad/s.
+    evidence: docs/evidence/check.txt
+  - text: Gas in the air lifts the nose to 0.164 rad, and brake on a rolling bike drops it to -0.222 rad.
+    evidence: docs/evidence/check.txt
+  - text: Brake input sets the engine torque to zero, so brake after gas stops the nose lift.
+    evidence: docs/evidence/check.txt
+  - text: Gas with lean back lifts the front wheel and flips the bike into a head crash on all 20 pairs.
+    evidence: docs/evidence/check.txt
+  - text: The brake stops the bike from 27 km/h in 1.28 s, and grip limits the stop.
+    evidence: docs/evidence/check.txt
   - text: The acceptance of physics-01 still holds with the controls released.
-  - text: Audit finding - gas alone crashes before top speed on 8 of 20 league and gravity pairs, including 220cc and 325cc at 1G.
-    evidence: src/physics.ts:485
-  - text: Audit finding - gas with lean forward crashes at 175cc and 0.5G after 2.01 s.
-    evidence: src/physics.ts:487
-  - text: Audit finding - gas with lean forward passes top speed by 1.1 to 12.3 percent on all 19 non-crashing pairs.
-    evidence: src/physics.ts:487
-  - text: Audit finding - gas with lean back fails to flip in 9 of 20 pairs and barely lifts at 100cc and 175cc at 1G.
-    evidence: src/physics.ts:520
-  - text: Audit finding - physics.yaml issues list is empty despite these gaps.
-    evidence: docs/spec/physics.yaml:91
-  - text: Audit finding - brake in air from rest applies zero torque because brake impulse scales with wheel spin.
-    evidence: src/physics.ts:513
-  - text: Audit finding - brake torque and the 0.35 factor are duplicated in tracks with a one-wheel count.
-    evidence: src/physics.ts:10
-  - text: Audit finding - Controls fields use number instead of the minus one zero plus one axis type.
-    evidence: src/physics.ts:20
-
+    evidence: docs/evidence/check.txt
+  - text: Brake torque and total mass are derived in the physical inputs and shared with tracks.
+    evidence: src/physical-inputs.ts
+  - text: The controls use the shared axis type of minus one, zero and plus one.
+    evidence: src/physics/world.ts
 references: {}

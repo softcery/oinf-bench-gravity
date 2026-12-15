@@ -8,7 +8,10 @@ design:
   - part: Scale
     does: A fixed number of metres fits in the canvas height, so each screen shows the same part of the world. The bike takes about one eighth of the height.
   - part: Interpolated pose
-    does: Render blends the positions and angles of the two states by the step fraction. It blends angles along the short way.
+    does: >-
+      Render blends the positions and angles of the two states by the step fraction. It blends angles along the short way.
+      Render forms a visual time from the world time plus the step fraction for the flag, camera and rider pose.
+      The physics clock advances only by fixed steps.
   - part: Camera
     does: >-
       The camera follows the frame centre with a look-ahead in the direction of motion. A critically damped spring moves it, in world units, with no rounding to pixels.
@@ -30,8 +33,9 @@ design:
     does: >-
       The rider has a blue suit and a yellow helmet with a dark visor. The rider pose eases between neutral, lean forward and lean back, following the lean axis.
       Lean forward moves the body forward and low, lean back moves it back with straight arms.
+      The drawn helmet moves with the pose, while the crash point stays fixed in the frame shape.
   - part: Shadow
-    does: A grey line on the track under the bike. It is dark when the wheels touch the ground and lighter with height.
+    does: A grey line on the track under the bike. It is dark when either wheel touches the ground and lighter with normal distance.
   - part: Heads-up display
     does: >-
       The distance and the best distance are at the top left, in metres. The message is centred at one fifth of the height.

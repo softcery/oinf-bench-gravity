@@ -37,24 +37,23 @@ limits:
 results:
   - text: The physical inputs table holds the sourced values and each derived value states its derivation.
     evidence: src/physical-inputs.ts
-  - text: The physics world builds the track line, bike, suspension, contact, grip and fixed-step integration at 480 steps per second.
-    evidence: src/physics.ts
-  - text: At rest each spring sags 0.0566 m, within 1 percent of one third of travel.
-  - text: Dropped from 0.5 m, the bike settles to rest with at most one bounce.
-  - text: Pushed to 5 m/s, the bike rolls for 10.7 s and stops.
-  - text: The controls do not act, and a wheel can still pass a thin spike or sharp corner.
-  - text: Audit finding - the constructor uses the first track point height instead of the local height at a supplied start position.
-    evidence: src/physics.ts:377
-  - text: Audit finding - the start offset places the front wheel 1.63 m past the start point.
-    evidence: src/physics.ts:378
-  - text: Audit finding - the physics module is one 978-line file and mixes solver, contact and world code.
-    evidence: src/physics.ts:1
-  - text: Audit finding - invert and solveSmall duplicate Gaussian elimination.
-    evidence: src/physics.ts:284
-  - text: Audit finding - appendPoints has no callers.
-    evidence: src/physics.ts:90
-  - text: The stale result above describes the earlier task phase only; later tasks changed both behaviours.
-  - text: Audit finding - architecture.yaml issues list is empty despite the large physics file and unused layer surface.
-    evidence: docs/spec/architecture.yaml:50
-
+  - text: The physics world runs fixed steps of 480 per second with contact, grip and suspension.
+    evidence: src/physics/world.ts
+  - text: At rest each spring sags 0.0567 m, within 1 percent of one third of travel.
+    evidence: docs/evidence/check.txt
+  - text: Dropped from 0.5 m, the bike settles with one contact and comes to rest.
+    evidence: docs/evidence/check.txt
+  - text: Pushed to 5 m/s, the bike rolls for 10.6 s and slows to a stop.
+    evidence: docs/evidence/check.txt
+  - text: The constructor places both wheels on the local line at the start position.
+    evidence: docs/evidence/check.txt
+  - text: The front wheel starts at the start point, so the distance starts at zero.
+    evidence: docs/evidence/check.txt
+  - text: The physics layer is a folder with linear algebra, contact and world modules.
+    evidence: src/physics
+  - text: One shared linear solver serves the mass inverse and the contact correction.
+    evidence: src/physics/linalg.ts
+  - text: The unused track append method is removed and the generator points are read-only.
+    evidence: src/physics/contact.ts
+  - text: The controls and thin spike limits above belong to this task phase only.
 references: {}

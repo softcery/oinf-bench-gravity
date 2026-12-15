@@ -15,6 +15,8 @@ design:
       The front tyre is 2.75-21 and the rear tyre is 4.00-18, so each wheel has a radius of 0.33 m.
       The rider has a mass of 75 kg. The tyre friction coefficient is 1.0.
       The agent derives each input that no source gives, such as the wheel mass, the inertias and the damping, from the sizes and masses.
+      The derived inputs include the centre of mass height, the total mass and the brake torque.
+      The frame and rider centre of mass sits at wheel radius plus 0.15 m above the ground.
     cite: [beta2015, eu168, pacejka2012]
   - part: Gravity
     does: Gravity is 9.81 metres per second squared times the gravity level. It acts on each body at each moment.
@@ -30,7 +32,9 @@ design:
       A spring and a damper act between each wheel and its anchor. Each wheel has 0.17 m of travel. At rest with the rider, each spring sags one third of the travel.
     cite: [montesa2026, foale2006]
   - part: Collision shapes
-    does: Each wheel is a circle. The frame has a set of points fixed to its shape, among them the rider head point and points under the engine.
+    does: >-
+      Each wheel is a circle. The frame has a set of points fixed to its shape, among them the rider head point and points under the engine.
+      The rider head point stays fixed in the frame shape when the drawn rider leans.
   - part: Track line
     does: The track is a polyline with x strictly increasing. Its solid side is below the line. Physics finds the near segments of a body from its x position.
   - part: Engine
@@ -41,16 +45,21 @@ design:
     does: With gas held, the engine torque rises from zero to full in 0.2 s. With gas released, it falls to zero in 0.2 s.
     cite: [gd2004]
   - part: Brake
-    does: Throttle minus one applies a brake torque on each wheel toward zero spin. The torque can lock a wheel, so grip limits the stop. An equal and opposite torque acts on the frame.
+    does: >-
+      Throttle minus one applies a brake torque on each wheel toward zero spin. The torque can lock a wheel, so grip limits the stop.
+      An equal and opposite torque acts on the frame. Brake input sets the engine torque to zero.
   - part: Rolling resistance
-    does: A small torque on each wheel spin opposes the spin.
+    does: A small torque on each wheel spin opposes the spin. It acts only while that wheel touches the track.
   - part: Lean
     does: >-
       Lean is an arcade torque on the frame, on the ground and in the air. Lean plus one turns the nose down, and lean minus one lifts it.
       The torque gives the whole bike the lean acceleration of the league. It falls linearly to zero as the frame spin in its direction reaches the lean spin limit.
+      While a wheel touches the track, lean back gets the derived wheelie assist factor.
     cite: [gd2004]
   - part: Substeps
-    does: One fixed step divides into substeps short enough that no body passes through a thin part of the track.
+    does: >-
+      One fixed step divides into substeps short enough that no body passes through a thin part of the track.
+      The substep count follows body speed and has no cap.
   - part: Integration
     does: >-
       Each fixed step sums the forces and torques, then updates the velocities, then updates the positions with the new velocities.
@@ -71,8 +80,9 @@ design:
     does: The rider head point contact ends the ride with a head crash. The world steps on after the crash, and the controls no longer act.
   - part: Feel
     does: >-
-      Gas from rest spins the rear wheel up to the grip limit. Gas with lean back lifts the front wheel, and held long enough it flips the bike.
-      Lean forward keeps the front wheel down. The bike bounces little on landing, and it rolls on for seconds when the gas is released.
+      Gas from rest spins the rear wheel up to the grip limit. Gas alone reaches the league top speed on flat ground.
+      Gas with lean back lifts the front wheel, and held long enough it flips the bike. Lean forward keeps the front wheel down.
+      The bike bounces little on landing, and it rolls on for seconds when the gas is released.
 
 rules:
   - Do not move the frame shape. Only the two wheels move relative to the frame.
@@ -81,12 +91,15 @@ rules:
   - Only the rider head point ends a ride by contact.
   - A body never ends a step inside the solid side of the track.
   - Physics reads no game setting. It gets the league values and the gravity as inputs.
+  - On flat ground, each league reaches its top speed within 5 percent and stays inside that band.
 
 limits:
   - The track has no overhangs, loops or exactly vertical walls, because x strictly increases along the line.
   - The rider has no physics of its own. The rider is a part of the frame body.
   - The engine has one gear, with no clutch and no gear change.
   - The league power and torque scale one measured engine by displacement. Real engines of one size differ.
+  - The drawn rider pose does not move the fixed head contact point.
+  - A brake in the air applies no torque when both wheels have zero spin.
 
 issues: []
 

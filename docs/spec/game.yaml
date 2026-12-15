@@ -7,7 +7,9 @@ design:
     does: >-
       Arrow Up or W is gas, and Arrow Down or S is brake. Arrow Left or A is lean back, and Arrow Right or D is lean forward.
   - part: Controls
-    does: The shell sums the held keys on each axis and keeps the sign. Opposite keys cancel. When the window loses focus, the shell releases each key.
+    does: >-
+      The shell sums the held keys on each axis and keeps the sign. Opposite keys cancel. When the window loses focus, the shell releases each key.
+      The shell timestamps each key change and samples the controls at each fixed step.
   - part: Settings
     does: >-
       Three settings. Difficulty has the levels Easy, Medium and Hard. League has the levels 100cc, 175cc, 220cc and 325cc.
@@ -21,7 +23,9 @@ design:
     does: >-
       A click on a level starts a new ride at once with the new settings. The click does not keep the focus, so the ride keys go on to the ride.
   - part: Ride
-    does: The page opens on a ride. The bike drops onto the flat run-in of the track and the ride starts.
+    does: >-
+      The page opens on a ride. The bike drops onto the flat run-in of the track and the ride starts.
+      The front wheel starts at the start point, so the distance starts at zero.
   - part: Distance
     does: >-
       The distance is the x of the front wheel past the start point, in whole metres.
@@ -29,6 +33,7 @@ design:
   - part: Crash and restart
     does: >-
       A head crash shows the message Crashed. The physics runs on for one second, then a new ride starts on the same track. R starts a new ride at each moment.
+      A new ride clears each held key and each input event.
   - part: Pause
     does: When the page is hidden, the shell stops the loop. When the page shows again, the loop starts with an empty accumulator.
 

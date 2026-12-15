@@ -24,7 +24,7 @@ limits:
   - The bike is plain lines until render-02. The selector comes in game-01.
 
 results:
-  - text: Render draws the white background, terrain band, waving start flag, plain bike lines, wheels and heads-up display.
+  - text: Render draws the white background, terrain band, waving start flag, bike lines, wheels and display.
     evidence: src/render.ts
   - text: Render interpolates positions and angles and follows the bike with a critically damped camera.
     evidence: src/render.ts
@@ -32,24 +32,22 @@ results:
     evidence: src/shell.ts
   - text: Shell restarts a ride after one second of crash, on R and after a head crash message.
     evidence: src/shell.ts
-  - text: Headless browser checks show the ride at rest, on gas, in the air and after a crash.
+  - text: Headless browser checks cover the selector, focus, best distances, crash timing and restart.
+    evidence: docs/evidence/browser-check.txt
+  - text: Saved screenshots show the bike at rest, lean forward, lean back and in the air.
+    evidence: docs/evidence
   - text: After a crash the page shows Crashed, restarts on the same track and keeps the best distance.
+    evidence: docs/evidence/browser-check.txt
   - text: The browser page logs no error during the ride, crash and restart.
-  - text: The render document records the unbuilt bike art, rider figure and shadow as an issue.
+    evidence: docs/evidence/browser-check.txt
+  - text: Render receives a read-only ride view and cannot write ride state.
+    evidence: src/render.ts
+  - text: Camera and rider pose reset only for a new world, and render time stays monotonic across pause.
+    evidence: src/render.ts
+  - text: The shell timestamps key changes and samples controls at each fixed step time.
+    evidence: src/shell.ts
+  - text: Render visual time adds the step fraction to world time for the flag, camera and pose.
     evidence: docs/spec/render.yaml
-  - text: The architecture document records the render and shell layers as built.
-    evidence: docs/spec/architecture.yaml
-  - text: Audit finding - ride world and track points expose mutable state to render.
-    evidence: src/render.ts:3
-  - text: Audit finding - pause and resume rewinds render time and resets camera and lean pose.
-    evidence: src/render.ts:197
-  - text: Audit finding - shell samples controls once per frame, so key timing depends on frame pacing.
-    evidence: src/shell.ts:242
-  - text: Audit finding - the stale result above claims an unbuilt-art issue that render.yaml no longer records.
-    evidence: docs/tasks/progress/render-01-world.yaml:38
-  - text: Audit finding - the headless browser claims have no committed check script or saved evidence.
-    evidence: docs/tasks/progress/render-01-world.yaml:35
-  - text: Audit finding - render animation time includes the interpolation fraction while world time advances only by steps.
-    evidence: src/render.ts:161
-
+  - text: The render document records no open issue for the plain bike, the rider or the shadow.
+    evidence: docs/spec/render.yaml
 references: {}

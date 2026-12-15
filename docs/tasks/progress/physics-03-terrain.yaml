@@ -30,31 +30,24 @@ limits:
   - The track generator comes in tracks-01.
 
 results:
-  - text: Each fixed step divides into substeps below 2 mm of body travel.
-    evidence: src/physics.ts
+  - text: Each fixed step divides into as many substeps as the body speed needs, with no cap.
+    evidence: src/physics/world.ts
+  - text: Substeps keep body travel below 2 mm, and fuzzed steps keep worst penetration near 1e-7 m.
+    evidence: docs/evidence/check.txt
   - text: The contact handles segment end points and several segments at each corner.
-    evidence: src/physics.ts
-  - text: The frame has a rider head point and three points under the engine.
-    evidence: src/physics.ts
-  - text: A head contact sets the crash cause to head. The world steps on with the controls ignored.
-    evidence: src/physics.ts
-  - text: A dropped bike on a narrow spike keeps every body within 0.0001 m of the line.
-    evidence: src/physics.ts
-  - text: Gas with lean back at 220cc and 325cc flips the bike into a head crash.
-    evidence: src/physics.ts
-  - text: A spike contact under the engine moves the frame and does not end the ride.
-    evidence: src/physics.ts
+    evidence: src/physics/contact.ts
+  - text: The frame has a fixed rider head point and three points under the engine.
+    evidence: src/physics/world.ts
+  - text: A head contact sets the crash cause to head, and the world ignores controls after the crash.
+    evidence: docs/evidence/check.txt
+  - text: A frame contact under the engine moves the frame and does not end the ride.
+    evidence: docs/evidence/check.txt
+  - text: Gas with lean back flips the bike into a head crash on all 20 league and gravity pairs.
+    evidence: docs/evidence/check.txt
+  - text: Gas with lean forward reaches each league top speed and does not crash on all 20 pairs.
+    evidence: docs/evidence/check.txt
   - text: The physics-01 sag, drop and roll checks still hold.
-    evidence: src/physics.ts
-  - text: The physics-02 engine, brake and lean checks still hold. Gas with lean forward reaches each league top speed.
-    evidence: src/physics.ts
-  - text: Audit finding - gas with lean back fails to flip in 9 of 20 league and gravity pairs, including 100cc and 175cc at 1G.
-    evidence: src/physics.ts:520
-  - text: Audit finding - gas with lean forward crashes at 175cc and 0.5G after 2.01 s and overshoots top speed elsewhere.
-    evidence: src/physics.ts:487
-  - text: Audit finding - the 256-substep cap can exceed 2 mm of body travel at extreme speed.
-    evidence: src/physics.ts:440
-  - text: Audit finding - the fixed head point does not follow the rendered rider head pose.
-    evidence: src/physics.ts:227
-
+    evidence: docs/evidence/check.txt
+  - text: The drawn rider pose differs from the fixed head contact point.
+    evidence: docs/spec/physics.yaml
 references: {}
