@@ -1,0 +1,49 @@
+id: game-01
+title: settings selector
+after: [render-01]
+purpose: Let the player choose the difficulty, the league and the gravity of game.yaml from the selector.
+scope: The task changes the shell. It does not change the physics, the tracks, the render layer or the ride keys.
+
+design:
+  - part: Selector
+    does: The selector of game.yaml, with one row each for the difficulty, the league and the gravity.
+  - part: Settings
+    does: Each level passes its difficulty setting to tracks, and its league values and gravity to physics.
+  - part: Change
+    does: The change of game.yaml. A click starts a new ride and leaves the focus on the page.
+  - part: Best distance
+    does: The best distance of game.yaml, one for each set of settings.
+
+acceptance:
+  - The selector shows at the top right with the current levels selected, at the start, during a ride and after a crash.
+  - A click on a level selects it and starts a new ride, and the ride keys then move the bike.
+  - The track points change with the difficulty setting only.
+  - The page logs no error.
+
+steps:
+  - Add the selector of three setting rows to the shell, over the canvas.
+  - Pass the difficulty setting to tracks and the league values and gravity to physics on each ride.
+  - Start a new ride on each click and leave the focus on the page.
+  - Keep one best distance for each set of settings.
+  - Confirm each acceptance state in headless runs and screenshots.
+
+limits:
+  - The game stores no settings and no scores.
+
+results:
+  - text: The shell shows one button row per setting at the top right, over the canvas.
+    evidence: src/shell.ts
+  - text: The current level shows as selected at the start, during a ride and after a crash.
+    evidence: src/shell.ts
+  - text: A click selects the level, starts a new ride and leaves the focus on the page.
+    evidence: src/shell.ts
+  - text: Each level passes its difficulty to tracks and its league values and gravity to physics.
+    evidence: src/shell.ts
+  - text: The track points change with the difficulty setting only.
+    evidence: scripts/game-check.mjs
+  - text: The best distance keeps one value for each set of settings.
+    evidence: src/shell.ts
+  - text: The browser run clicks each row, rides on and crashes, with no page error.
+    evidence: scripts/game-check.mjs
+
+references: {}

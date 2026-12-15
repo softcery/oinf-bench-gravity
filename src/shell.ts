@@ -1,9 +1,9 @@
 // Shell layer: the loop, the keys and the game rules. Only this layer touches the DOM.
 
-import { leagues } from './inputs.ts';
+import { type LeagueName, leagues } from './inputs.ts';
 import { type Axis, type BikeState, type Controls, type WheelBody, World } from './physics.ts';
 import { Renderer, type Ride, type ViewSize } from './render.ts';
-import { type DifficultyName, TrackGenerator } from './tracks.ts';
+import { type DifficultyName, difficultySettings, TrackGenerator } from './tracks.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game');
 if (!canvas) throw new Error('canvas #game is missing');
@@ -12,17 +12,25 @@ if (!context) throw new Error('canvas 2d context is unavailable');
 const gameCanvas: HTMLCanvasElement = canvas;
 const ctx: CanvasRenderingContext2D = context;
 
-// The settings stay fixed until the selector task: Medium, 175cc and 1G.
 const SEED = 4;
-const DIFFICULTY: DifficultyName = 'medium';
-const GRAVITY_LEVEL = 1;
-function leagueByName(name: string) {
+
+// Selector settings. The page opens on Medium, 175cc and 1G.
+let difficulty: DifficultyName = 'medium';
+let leagueName: LeagueName = '175cc';
+let gravityLevel = 1;
+
+// One best distance per set of settings, held for the session.
+const bestDistances = new Map<string, number>();
+
+function settingsKey(): string {
+  return `${difficulty}/${leagueName}/${gravityLevel}`;
+}
+
+function leagueByName(name: LeagueName) {
   const league = leagues.find((candidate) => candidate.name === name);
   if (!league) throw new Error(`the league table must hold ${name}`);
   return league;
 }
-
-const league175 = leagueByName('175cc');
 
 const MAX_STEPS_PER_FRAME = 8; // a capped frame drops the rest of the accumulator
 const CRASH_RESTART_S = 1; // the physics runs on one second after a head crash
@@ -37,7 +45,6 @@ interface RideState {
   crashTimeS: number | null;
 }
 
-let sessionBestM = 0;
 let ride: RideState;
 let prevBike: BikeState;
 let accumulatorS = 0;
@@ -73,10 +80,10 @@ function cloneBike(bike: BikeState): BikeState {
 
 // A new ride keeps no state of the ride before, except the settings and the best distances.
 function makeRide(): RideState {
-  const generator = new TrackGenerator(SEED, DIFFICULTY);
+  const generator = new TrackGenerator(SEED, difficulty);
   generator.aheadOf(0);
   return {
-    world: new World(generator.points, league175, GRAVITY_LEVEL),
+    world: new World(generator.points, leagueByName(leagueName), gravityLevel),
     generator,
     givenPoints: generator.points.length,
     timeS: 0,
@@ -120,7 +127,8 @@ function extendTrack(): void {
 function updateRide(): void {
   const world = ride.world;
   ride.distanceM = Math.max(0, Math.floor(world.bike.front.pos.x));
-  if (ride.distanceM > sessionBestM) sessionBestM = ride.distanceM;
+  const key = settingsKey();
+  if (ride.distanceM > (bestDistances.get(key) ?? 0)) bestDistances.set(key, ride.distanceM);
   if (world.crashCause === null) return;
   if (ride.crashTimeS === null) {
     ride.crashTimeS = ride.timeS;
@@ -161,7 +169,7 @@ function frame(nowMs: number): void {
   const view: Ride = {
     world: ride.world,
     distanceM: ride.distanceM,
-    bestDistanceM: sessionBestM,
+    bestDistanceM: bestDistances.get(settingsKey()) ?? 0,
     message: ride.message,
     // After crash physics runs neutral controls, so pose follows no lean.
     lean: ride.world.crashCause !== null ? 0 : controlsNow.lean,
@@ -215,7 +223,90 @@ function resize(): void {
   gameCanvas.height = Math.round(window.innerHeight * ratio);
 }
 
+// Selector: one button row per setting at the top right, over the canvas.
+const selectorElement = document.querySelector<HTMLDivElement>('#selector');
+if (!selectorElement) throw new Error('the #selector element is missing');
+const selector: HTMLDivElement = selectorElement;
+
+const difficultyLabels: Record<DifficultyName, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+const gravityLevels: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5];
+
+interface SelectorButton {
+  button: HTMLButtonElement;
+  isSelected: () => boolean;
+}
+const selectorButtons: SelectorButton[] = [];
+
+function addRow(title: string): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'row';
+  const label = document.createElement('span');
+  label.className = 'row-title';
+  label.textContent = title;
+  row.appendChild(label);
+  selector.appendChild(row);
+  return row;
+}
+
+function addLevel(row: HTMLElement, label: string, isSelected: () => boolean, choose: () => void): void {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = label;
+  button.addEventListener('click', () => {
+    choose();
+    startRide(); // the click starts a new ride at once
+    refreshSelector();
+    button.blur(); // the click does not keep the focus
+  });
+  row.appendChild(button);
+  selectorButtons.push({ button, isSelected });
+}
+
+function refreshSelector(): void {
+  for (const { button, isSelected } of selectorButtons) {
+    button.classList.toggle('selected', isSelected());
+  }
+}
+
+function buildSelector(): void {
+  const difficultyRow = addRow('Difficulty');
+  for (const setting of difficultySettings) {
+    addLevel(
+      difficultyRow,
+      difficultyLabels[setting.name],
+      () => difficulty === setting.name,
+      () => {
+        difficulty = setting.name;
+      },
+    );
+  }
+  const leagueRow = addRow('League');
+  for (const league of leagues) {
+    addLevel(
+      leagueRow,
+      league.name,
+      () => leagueName === league.name,
+      () => {
+        leagueName = league.name;
+      },
+    );
+  }
+  const gravityRow = addRow('Gravity');
+  for (const level of gravityLevels) {
+    addLevel(
+      gravityRow,
+      `${level}G`,
+      () => gravityLevel === level,
+      () => {
+        gravityLevel = level;
+      },
+    );
+  }
+  refreshSelector();
+}
+
 window.addEventListener('resize', resize);
 resize();
+buildSelector();
 startRide();
 startLoop();
