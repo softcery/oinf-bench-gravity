@@ -5,6 +5,7 @@ export interface Ride {
   distance: number;
   bestDistance: number;
   message: string;
+  lean: number;
 }
 
 const VIEW_HEIGHT_M = 8;
@@ -26,8 +27,49 @@ const COLORS = {
   brightGreen: '#20c040',
   darkGreen: '#0c7a2c',
   red: '#c62828',
+  blue: '#1f5fbf',
+  yellow: '#f2c21a',
+  visor: '#222222',
   flag: '#2ecc40',
 } as const;
+
+interface RiderPose {
+  hip: Point;
+  shoulder: Point;
+  head: Point;
+  elbow: Point;
+  knee: Point;
+  foot: Point;
+}
+
+const HAND: Point = { x: 0.36, y: 0.45 };
+
+const RIDER_NEUTRAL: RiderPose = {
+  hip: { x: -0.2, y: 0.16 },
+  shoulder: { x: -0.02, y: 0.42 },
+  head: { x: 0.08, y: 0.55 },
+  elbow: { x: 0.16, y: 0.34 },
+  knee: { x: -0.04, y: 0.0 },
+  foot: { x: -0.08, y: -0.14 },
+};
+
+const RIDER_FORWARD: RiderPose = {
+  hip: { x: -0.1, y: 0.15 },
+  shoulder: { x: 0.15, y: 0.34 },
+  head: { x: 0.25, y: 0.47 },
+  elbow: { x: 0.21, y: 0.28 },
+  knee: { x: 0.01, y: 0.0 },
+  foot: { x: -0.06, y: -0.14 },
+};
+
+const RIDER_BACK: RiderPose = {
+  hip: { x: -0.33, y: 0.18 },
+  shoulder: { x: -0.2, y: 0.41 },
+  head: { x: -0.1, y: 0.54 },
+  elbow: { x: 0.07, y: 0.43 },
+  knee: { x: -0.1, y: 0.0 },
+  foot: { x: -0.1, y: -0.14 },
+};
 
 function clamp(value: number, low: number, high: number): number {
   return Math.max(low, Math.min(high, value));
@@ -40,6 +82,21 @@ function lerp(a: number, b: number, t: number): number {
 function lerpAngle(a: number, b: number, t: number): number {
   const delta = Math.atan2(Math.sin(b - a), Math.cos(b - a));
   return a + delta * t;
+}
+
+function lerpPoint(a: Point, b: Point, t: number): Point {
+  return { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) };
+}
+
+function blendPose(a: RiderPose, b: RiderPose, t: number): RiderPose {
+  return {
+    hip: lerpPoint(a.hip, b.hip, t),
+    shoulder: lerpPoint(a.shoulder, b.shoulder, t),
+    head: lerpPoint(a.head, b.head, t),
+    elbow: lerpPoint(a.elbow, b.elbow, t),
+    knee: lerpPoint(a.knee, b.knee, t),
+    foot: lerpPoint(a.foot, b.foot, t),
+  };
 }
 
 function interpolateWheel(previous: WheelBody, current: WheelBody, t: number): WheelBody {
@@ -84,6 +141,9 @@ export class Renderer {
   #hasCamera = false;
   #world: PhysicsWorld | null = null;
   #lastGameTime = 0;
+  #leanPose = 0;
+  #poseWorld: PhysicsWorld | null = null;
+  #lastPoseTime = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.#canvas = canvas;
@@ -113,6 +173,7 @@ export class Renderer {
     if (width <= 0 || height <= 0) return;
 
     this.updateCamera(bike, gameTime, ride.world);
+    this.updateLeanPose(ride, gameTime);
     const scale = height / VIEW_HEIGHT_M;
     const toX = (x: number): number => (x - this.#cameraX) * scale + width / 2;
     const toY = (y: number): number => height / 2 - (y - this.#cameraY) * scale;
@@ -126,9 +187,53 @@ export class Renderer {
     }
 
     this.drawTerrain(vertices, toX, toY);
+    this.drawShadow(bike, track, toX, toY);
     this.drawFlag(track.points[0], gameTime, toX, toY, scale);
     this.drawBike(bike, toX, toY, scale);
     this.drawHud(ride, width, height);
+  }
+
+  private updateLeanPose(ride: Ride, gameTime: number): void {
+    if (this.#poseWorld !== ride.world || gameTime < this.#lastPoseTime - 1e-6) {
+      this.#poseWorld = ride.world;
+      this.#lastPoseTime = gameTime;
+      this.#leanPose = 0;
+      return;
+    }
+    const dt = Math.max(0, gameTime - this.#lastPoseTime);
+    this.#lastPoseTime = gameTime;
+    if (dt === 0) return;
+    const target = clamp(ride.lean, -1, 1);
+    this.#leanPose += (target - this.#leanPose) * (1 - Math.exp(-10 * dt));
+  }
+
+  private drawShadow(
+    bike: Bike,
+    track: PhysicsWorld['track'],
+    toX: (x: number) => number,
+    toY: (y: number) => number,
+  ): void {
+    const ctx = this.#ctx;
+    const low = Math.min(bike.rearWheel.x, bike.frontWheel.x);
+    const high = Math.max(bike.rearWheel.x, bike.frontWheel.x);
+    const clearance = Math.min(
+      bike.frontWheel.y - bike.frontWheel.radius - track.heightAt(bike.frontWheel.x),
+      bike.rearWheel.y - bike.rearWheel.radius - track.heightAt(bike.rearWheel.x),
+    );
+    const shade = Math.round(lerp(85, 216, clamp(Math.max(0, clearance), 0, 1)));
+    ctx.strokeStyle = `rgb(${shade}, ${shade}, ${shade})`;
+    ctx.lineWidth = Math.max(1.5, 2 * this.#dpr);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    const samples = 12;
+    for (let i = 0; i <= samples; i += 1) {
+      const x = lerp(low, high, i / samples);
+      const px = toX(x);
+      const py = toY(track.heightAt(x));
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
   }
 
   private updateCamera(bike: Bike, gameTime: number, world: PhysicsWorld): void {
@@ -247,8 +352,10 @@ export class Renderer {
     };
     const rearLocal = localPoint(bike.rearWheel);
     const frontLocal = localPoint(bike.frontWheel);
-    this.drawWheel(bike.frontWheel, toX, toY, scale);
     this.drawWheel(bike.rearWheel, toX, toY, scale);
+    this.drawWheel(bike.frontWheel, toX, toY, scale);
+    const thin = Math.max(1.2, 1.5 * this.#dpr) / scale;
+    const medium = Math.max(1.8, 2.2 * this.#dpr) / scale;
     ctx.save();
     ctx.translate(toX(frame.x), toY(frame.y));
     ctx.rotate(-frame.angle);
@@ -256,22 +363,138 @@ export class Renderer {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = COLORS.line;
-    ctx.lineWidth = Math.max(1.5, 1.8 * this.#dpr) / scale;
+    ctx.lineWidth = medium;
     ctx.beginPath();
-    ctx.moveTo(-0.18, -0.12);
+    ctx.moveTo(-0.16, -0.1);
     ctx.lineTo(rearLocal.x, rearLocal.y);
-    ctx.moveTo(0.28, 0.18);
+    ctx.moveTo(0.34, 0.3);
     ctx.lineTo(frontLocal.x, frontLocal.y);
     ctx.stroke();
-    ctx.strokeStyle = COLORS.red;
-    ctx.lineWidth = Math.max(2, 2.5 * this.#dpr) / scale;
+    ctx.fillStyle = COLORS.grey;
+    ctx.strokeStyle = COLORS.line;
+    ctx.lineWidth = thin;
     ctx.beginPath();
-    ctx.moveTo(-0.42, 0.12);
+    ctx.moveTo(-0.16, -0.17);
+    ctx.lineTo(-0.01, -0.19);
+    ctx.lineTo(0.13, -0.14);
+    ctx.lineTo(0.14, -0.02);
+    ctx.lineTo(0.02, 0.04);
     ctx.lineTo(-0.12, 0.02);
-    ctx.lineTo(0.16, 0.1);
-    ctx.lineTo(0.32, 0.24);
+    ctx.lineTo(-0.18, -0.06);
+    ctx.closePath();
+    ctx.fill();
     ctx.stroke();
+    ctx.fillStyle = COLORS.line;
+    ctx.beginPath();
+    ctx.moveTo(-0.5, 0.2);
+    ctx.lineTo(-0.34, 0.12);
+    ctx.lineTo(-0.08, 0.07);
+    ctx.lineTo(0.04, 0.08);
+    ctx.lineTo(0.05, 0.13);
+    ctx.lineTo(-0.08, 0.12);
+    ctx.lineTo(-0.33, 0.18);
+    ctx.lineTo(-0.49, 0.25);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = COLORS.red;
+    ctx.strokeStyle = COLORS.line;
+    ctx.lineWidth = thin;
+    ctx.beginPath();
+    ctx.moveTo(0.02, 0.11);
+    ctx.lineTo(0.1, 0.27);
+    ctx.lineTo(0.24, 0.3);
+    ctx.lineTo(0.32, 0.24);
+    ctx.lineTo(0.3, 0.15);
+    ctx.lineTo(0.18, 0.1);
+    ctx.lineTo(0.1, 0.09);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = COLORS.line;
+    ctx.lineWidth = medium;
+    ctx.beginPath();
+    ctx.moveTo(0.34, 0.3);
+    ctx.lineTo(0.33, 0.43);
+    ctx.lineTo(0.26, 0.44);
+    ctx.moveTo(0.33, 0.43);
+    ctx.lineTo(0.4, 0.45);
+    ctx.stroke();
+    const pose = this.riderPose();
+    this.drawRider(pose, scale);
     ctx.restore();
+  }
+
+  private riderPose(): RiderPose {
+    const lean = clamp(this.#leanPose, -1, 1);
+    if (lean >= 0) return blendPose(RIDER_NEUTRAL, RIDER_FORWARD, lean);
+    return blendPose(RIDER_NEUTRAL, RIDER_BACK, -lean);
+  }
+
+  private drawRider(pose: RiderPose, scale: number): void {
+    const ctx = this.#ctx;
+    const limb = Math.max(3, 3.5 * this.#dpr) / scale;
+    const torso = Math.max(7, 8 * this.#dpr) / scale;
+    const outline = Math.max(1.1, 1.3 * this.#dpr) / scale;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = COLORS.blue;
+    ctx.lineWidth = limb * 0.85;
+    ctx.beginPath();
+    ctx.moveTo(pose.shoulder.x - 0.025, pose.shoulder.y + 0.01);
+    ctx.lineTo(pose.elbow.x - 0.015, pose.elbow.y);
+    ctx.lineTo(HAND.x - 0.025, HAND.y);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(pose.hip.x - 0.02, pose.hip.y);
+    ctx.lineTo(pose.knee.x - 0.02, pose.knee.y);
+    ctx.lineTo(pose.foot.x - 0.02, pose.foot.y);
+    ctx.stroke();
+    ctx.lineWidth = torso;
+    ctx.beginPath();
+    ctx.moveTo(pose.hip.x, pose.hip.y);
+    ctx.lineTo(pose.shoulder.x, pose.shoulder.y);
+    ctx.stroke();
+    ctx.lineWidth = limb;
+    ctx.beginPath();
+    ctx.moveTo(pose.hip.x, pose.hip.y);
+    ctx.lineTo(pose.knee.x, pose.knee.y);
+    ctx.lineTo(pose.foot.x, pose.foot.y);
+    ctx.stroke();
+    ctx.strokeStyle = COLORS.line;
+    ctx.lineWidth = limb * 0.7;
+    ctx.beginPath();
+    ctx.moveTo(pose.foot.x, pose.foot.y);
+    ctx.lineTo(pose.foot.x + 0.08, pose.foot.y - 0.01);
+    ctx.stroke();
+    ctx.strokeStyle = COLORS.blue;
+    ctx.lineWidth = limb;
+    ctx.beginPath();
+    ctx.moveTo(pose.shoulder.x, pose.shoulder.y);
+    ctx.lineTo(pose.elbow.x, pose.elbow.y);
+    ctx.lineTo(HAND.x, HAND.y);
+    ctx.stroke();
+    ctx.fillStyle = COLORS.line;
+    ctx.beginPath();
+    ctx.arc(HAND.x, HAND.y, 0.045, 0, Math.PI * 2);
+    ctx.fill();
+    const head = pose.head;
+    const radius = 0.115;
+    ctx.fillStyle = COLORS.yellow;
+    ctx.strokeStyle = COLORS.line;
+    ctx.lineWidth = outline;
+    ctx.beginPath();
+    ctx.arc(head.x, head.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = COLORS.visor;
+    ctx.beginPath();
+    ctx.moveTo(head.x + 0.015, head.y + 0.055);
+    ctx.lineTo(head.x + 0.095, head.y + 0.035);
+    ctx.lineTo(head.x + 0.115, head.y - 0.015);
+    ctx.lineTo(head.x + 0.07, head.y - 0.05);
+    ctx.lineTo(head.x + 0.015, head.y - 0.03);
+    ctx.closePath();
+    ctx.fill();
   }
 
   private drawWheel(wheel: WheelBody, toX: (x: number) => number, toY: (y: number) => number, scale: number): void {

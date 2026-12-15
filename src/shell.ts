@@ -239,10 +239,11 @@ function frame(timestamp: number): void {
   const dt = lastTimestamp === null ? 0 : Math.max(0, (timestamp - lastTimestamp) / 1000);
   lastTimestamp = timestamp;
   accumulator += dt;
+  const controls = readControls();
   let steps = 0;
   while (accumulator >= FIXED_STEP && steps < MAX_STEPS_PER_FRAME) {
     session.previousBike = cloneBike(session.world.bike);
-    session.world.step(readControls());
+    session.world.step(controls);
     accumulator -= FIXED_STEP;
     steps += 1;
     if (session.world.crashCause !== null) {
@@ -265,6 +266,7 @@ function frame(timestamp: number): void {
     distance: session.distance,
     bestDistance,
     message: session.world.crashCause === 'head' ? 'Crashed' : '',
+    lean: session.world.crashCause === null ? controls.lean : 0,
   };
   renderer.draw(ride, session.previousBike, accumulator / FIXED_STEP);
   frameId = requestAnimationFrame(frame);
