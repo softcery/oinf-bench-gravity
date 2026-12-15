@@ -1,0 +1,71 @@
+id: render-01
+title: playable game with plain drawing
+after: [physics-03, tracks-01]
+purpose: Make the game playable in the browser, with the terrain, a plain bike, the distance and the crash restart.
+scope: The task builds the render layer and the shell. It does not build the bike art, the rider or the selector.
+
+design:
+  - part: Render
+    does: >-
+      Render draws one frame from the interpolated bike and owns the camera state.
+      It draws the background, the terrain band, the start flag, a plain bike of lines and the display of render.yaml.
+  - part: Shell
+    does: >-
+      The shell runs the loop of architecture.yaml, maps the keys to controls and extends the track ahead of the bike.
+      It holds the rules of game.yaml for distance, best distance, crash restart, R and pause, on Medium, 175cc and 1G.
+
+acceptance:
+  - The game shows the scene of render.yaml with a plain bike, at rest, on gas, in the air and after a crash.
+  - A crash gives Crashed and a new ride with the best distance kept, and the page logs no error.
+
+steps:
+  - Build the render layer with the interpolated bike, the camera spring and the terrain band.
+  - Draw the start flag, the wheels, a plain bike of lines and the display.
+  - Build the shell with the key map, the fixed step loop, the frame drop and the pause.
+  - Grow the track line ahead of the bike.
+  - Build the ride rules for distance, best distance, crash restart and R on Medium, 175cc and 1G.
+  - Run the headless checks of the ride rules and of render.
+  - Take screenshots at rest, on gas, in the air and after a crash.
+
+limits:
+  - The bike is plain lines until render-02. The selector comes in game-01.
+
+results:
+  - text: >-
+      Screenshots show the white background, the green terrain band with its back line and joins, the waving start flag and the display.
+      They show the plain bike at rest, on gas and in the air during the drop onto the run-in.
+      A crash screenshot shows the fallen bike and the message Crashed.
+  - text: >-
+      A head crash shows Crashed and stops the distance. The physics runs on for 240 steps, 1 s, and then a new ride starts.
+      The new ride keeps the best distance, has no message and gets the same track points.
+    evidence: test/shell.test.ts
+  - text: >-
+      A screenshot after a crash and 1.2 s of wait shows a new ride at 0 m with the best distance of 3 m kept.
+      A browser ride of 12 s with mixed keys and R presses logs no page error.
+  - text: >-
+      While the page is hidden the loop runs no frame. When the page shows again the loop starts with an empty accumulator.
+  - text: >-
+      The held keys sum per axis and opposite keys cancel. Over 20 s of ride the track line reaches at least 100 m past the front wheel.
+    evidence: test/shell.test.ts
+  - text: >-
+      The camera spring settles on its target with no overshoot from 4 to 144 frames per second. It gives the same path at 30 and 240 frames per second.
+      The angles blend along the short way, and the look-ahead stops at 3 m.
+    evidence: test/render.test.ts
+  - text: >-
+      The canvas height shows 9 m, so the bike with no rider takes about one eighth of it. The back line moves each point 1.2 percent of the way toward a point 50 m above the camera.
+    evidence: docs/spec/render.yaml
+  - text: >-
+      With gas alone the 175cc bike flips into a head crash in about 1.5 s on the run-in, as the physics.yaml issue states. Gas with lean forward rides on.
+    evidence: docs/spec/physics.yaml
+  - text: >-
+      The render document records the plain bike, the rider and the shadow as an issue for render-02. The game document states that a crash stops the distance.
+      The architecture issue now names the plain bike and the selector as unbuilt.
+    evidence: docs/spec/render.yaml
+  - text: The screenshot tool now holds keys together and waits with no key, so the agent can take gas with lean and restart screenshots.
+    evidence: scripts/shot.mjs
+  - text: >-
+      A browser frame that comes 5 s late during gas runs 0.1 s of physics and the bike stays at 0 m.
+      With no step cap the same frame takes the bike to 34 m.
+  - text: Open checks. A device pixel ratio above 1 has no browser run, and the headless browser runs at 60 frames per second only.
+
+references: {}

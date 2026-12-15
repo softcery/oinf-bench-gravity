@@ -24,7 +24,7 @@ design:
     does: The page opens on a ride. The bike drops onto the flat run-in of the track and the ride starts.
   - part: Distance
     does: >-
-      The distance is the x of the front wheel past the start point, in whole metres.
+      The distance is the x of the front wheel past the start point, in whole metres. A crash stops the distance.
       The best distance is the highest distance of the session for the current set of settings.
   - part: Crash and restart
     does: >-

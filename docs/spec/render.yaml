@@ -1,6 +1,6 @@
 domain: render
 purpose: Draw each frame of a ride as thin line art in the style of the original phone game, with smooth motion at each refresh rate.
-scope: Render reads the ride, the bike before the last step, the step fraction, the track and the canvas size. It writes the pixels of the canvas.
+scope: Render reads the ride, the bike before the last step, the step fraction, the real frame time, the track and the canvas size. It writes the pixels of the canvas and its camera state.
 
 design:
   - part: Canvas
@@ -12,6 +12,7 @@ design:
   - part: Camera
     does: >-
       The camera follows the frame centre with a look-ahead in the direction of motion. A critically damped spring moves it, in world units, with no rounding to pixels.
+      Render solves the spring exactly over the real time of each frame, so its path is the same at each refresh rate. A new ride puts the camera on the bike at once.
   - part: Background
     does: The background is plain white with no sky, texture or fill.
   - part: Terrain band
@@ -46,6 +47,9 @@ limits:
   - The art is vector lines and arcs drawn in code. The game has no image files.
   - The game has one fixed zoom. The player cannot zoom.
 
-issues: []
+issues:
+  - text: >-
+      The bike is a red frame line with a fork line, a swingarm line, the head point and the skid plate. It has no tank, engine, seat or handlebar.
+      The rider and the shadow are not built.
 
 references: {}
