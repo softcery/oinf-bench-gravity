@@ -63,7 +63,7 @@ function newRide(): void {
   distance = 0;
   crashSeconds = 0;
   message = null;
-  renderer.resetCamera();
+  renderer.reset();
 }
 
 function extendTrack(): void {
@@ -96,6 +96,7 @@ function draw(alpha: number, elapsed: number): void {
     track: generator.track,
     time: gameTime,
     elapsed,
+    lean: world.crash === 'none' ? readControls().lean : 0,
     distance,
     bestDistance,
     message,
