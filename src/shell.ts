@@ -1,13 +1,31 @@
-// Shell layer, game.yaml: keys, fixed step loop, track growth and ride rules. Only layer on the DOM.
+// Shell layer, game.yaml: keys, selector, fixed step loop, track growth and ride rules. Only layer on the DOM.
 import { LEAGUES, WHEELBASE } from './bike.ts';
 import { type Axis, type Bike, type Controls, createWorld, STEP, step } from './physics.ts';
 import { createView, draw, type Ride, START_X } from './render.ts';
-import { createTrack, type Difficulty, extendTrack, SEED, type Track } from './tracks.ts';
+import { createTrack, type Difficulty, extendTrack, GRAVITY_LEVELS, SEED, type Track } from './tracks.ts';
 
-// fixed until the selector
-const DIFFICULTY: Difficulty = 'Medium';
-const LEAGUE = LEAGUES['175cc'];
-const GRAVITY_LEVEL = 1;
+export interface Settings {
+  difficulty: Difficulty;
+  league: keyof typeof LEAGUES;
+  gravity: (typeof GRAVITY_LEVELS)[number];
+}
+
+export type Setting = keyof Settings;
+
+// selector rows top to bottom, levels left to right
+export const LEVELS: { readonly [S in Setting]: readonly Settings[S][] } = {
+  difficulty: ['Easy', 'Medium', 'Hard'],
+  league: ['100cc', '175cc', '220cc', '325cc'],
+  gravity: GRAVITY_LEVELS,
+};
+
+export const OPENING: Readonly<Settings> = { difficulty: 'Medium', league: '175cc', gravity: 1 };
+
+export const levelName = (setting: Setting, level: Settings[Setting]): string =>
+  setting === 'gravity' ? `${level}G` : `${level}`;
+
+// one best distance per set of settings
+const settingsKey = (s: Settings): string => `${s.difficulty} ${s.league} ${s.gravity}`;
 
 // m of line kept past front wheel, more than wide screen shows
 const AHEAD = 100;
@@ -21,6 +39,7 @@ const CRASH_STEPS = Math.round(1 / STEP);
 const MAX_STEPS = Math.round(0.1 / STEP);
 
 export interface Game {
+  settings: Readonly<Settings>;
   track: Track;
   ride: Ride;
   // bike before last step, render blends from it
@@ -29,15 +48,17 @@ export interface Game {
   afterCrash: number;
 }
 
-// new ride on same track; keeps best distance only
-export function createGame(best: number): Game {
-  const track = createTrack(SEED, DIFFICULTY);
+// new ride on track of difficulty; keeps settings and best distance only
+export function createGame(settings: Readonly<Settings>, best: number): Game {
+  const track = createTrack(SEED, settings.difficulty);
   extendTrack(track, START_X + AHEAD);
-  const world = createWorld(track.points, LEAGUE, GRAVITY_LEVEL, START_X - START_GAP - WHEELBASE / 2);
+  const x = START_X - START_GAP - WHEELBASE / 2;
+  const world = createWorld(track.points, LEAGUES[settings.league], settings.gravity, x);
   const { frame, rear, front } = world.bike;
   for (const body of [frame, rear, front]) body.y += DROP;
   rear.contact = front.contact = false;
   return {
+    settings,
     track,
     ride: { world, lean: 0, distance: 0, best, message: null },
     before: structuredClone(world.bike),
@@ -57,11 +78,17 @@ export function advance(game: Game, controls: Controls): Game {
   if (world.crash) {
     ride.message = 'Crashed';
     game.afterCrash++;
-    return game.afterCrash >= CRASH_STEPS ? createGame(ride.best) : game;
+    return game.afterCrash >= CRASH_STEPS ? createGame(game.settings, ride.best) : game;
   }
   ride.distance = Math.max(0, Math.floor(world.bike.front.x - START_X));
   ride.best = Math.max(ride.best, ride.distance);
   return game;
+}
+
+// new ride with settings; bests holds the best distance of each set of settings
+export function changeSettings(game: Game, settings: Readonly<Settings>, bests: Map<string, number>): Game {
+  bests.set(settingsKey(game.settings), game.ride.best);
+  return createGame(settings, bests.get(settingsKey(settings)) ?? 0);
 }
 
 // game.yaml keys, by physical key
@@ -100,16 +127,22 @@ export function start(): void {
   resize();
   window.addEventListener('resize', resize);
 
-  let game = createGame(0);
+  let game = createGame(OPENING, 0);
   const view = createView();
   const held = new Set<string>();
+  const bests = new Map<string, number>();
+  const select = createSelector((setting, level) => {
+    game = changeSettings(game, { ...game.settings, [setting]: level }, bests);
+    select(game.settings);
+  });
+  select(game.settings);
 
   window.addEventListener('keydown', (event) => {
     if (Object.hasOwn(KEYS, event.code)) {
       held.add(event.code);
       event.preventDefault();
     } else if (event.code === 'KeyR' && !event.repeat) {
-      game = createGame(game.ride.best);
+      game = createGame(game.settings, game.ride.best);
     }
   });
   window.addEventListener('keyup', (event) => held.delete(event.code));
@@ -141,4 +174,31 @@ export function start(): void {
     request = requestAnimationFrame(frame);
   });
   request = requestAnimationFrame(frame);
+}
+
+// one row of buttons per setting; returns function that marks current levels
+function createSelector(pick: (setting: Setting, level: Settings[Setting]) => void): (settings: Settings) => void {
+  const root = document.querySelector<HTMLElement>('#selector');
+  if (!root) throw new Error('selector #selector is missing');
+  const buttons: { button: HTMLButtonElement; setting: Setting; level: Settings[Setting] }[] = [];
+  for (const setting of Object.keys(LEVELS) as Setting[]) {
+    const row = document.createElement('div');
+    for (const level of LEVELS[setting]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = levelName(setting, level);
+      // focus stays off button, else Space or Enter clicks it again and starts another ride
+      button.addEventListener('mousedown', (event) => event.preventDefault());
+      button.addEventListener('click', () => {
+        button.blur();
+        pick(setting, level);
+      });
+      row.append(button);
+      buttons.push({ button, setting, level });
+    }
+    root.append(row);
+  }
+  return (settings) => {
+    for (const { button, setting, level } of buttons) button.ariaPressed = `${settings[setting] === level}`;
+  };
 }

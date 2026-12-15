@@ -1,0 +1,66 @@
+id: game-01
+title: settings selector
+after: [render-01]
+purpose: Let the player choose the difficulty, the league and the gravity of game.yaml from the selector.
+scope: The task changes the shell. It does not change the physics, the tracks, the render layer or the ride keys.
+
+design:
+  - part: Selector
+    does: The selector of game.yaml, with one row each for the difficulty, the league and the gravity.
+  - part: Settings
+    does: Each level passes its difficulty setting to tracks, and its league values and gravity to physics.
+  - part: Change
+    does: The change of game.yaml. A click starts a new ride and leaves the focus on the page.
+  - part: Best distance
+    does: The best distance of game.yaml, one for each set of settings.
+
+acceptance:
+  - The selector shows at the top right with the current levels selected, at the start, during a ride and after a crash.
+  - A click on a level selects it and starts a new ride, and the ride keys then move the bike.
+  - The track points change with the difficulty setting only.
+  - The page logs no error.
+
+steps:
+  - Hold the settings in the shell and pass them to tracks and physics at the start of each ride.
+  - Keep one best distance for each set of settings.
+  - Build the selector rows over the canvas in the line art style, with the current levels selected.
+  - Start a new ride on a click and keep the focus off the buttons.
+  - Let the screenshot tool click the selector buttons.
+  - Run the headless checks of the settings and the browser checks of the clicks.
+
+limits:
+  - The game stores no settings and no scores.
+
+results:
+  - text: >-
+      The selector shows three rows at the top right, Easy to Hard, 100cc to 325cc and 0.5G to 1.5G. The page opens with Medium, 175cc and 1G selected.
+      Screenshots at the start, during a ride and after a crash show the current levels selected.
+  - text: >-
+      A browser run clicks Hard, and the new ride starts at 0 m with Hard selected. After the click the focus is on the page body.
+      Gas with lean forward then takes the bike to 12 m.
+      A click back on Medium gives the Medium best distance of 14 m again. Each run logs no page error.
+  - text: >-
+      Each of the 60 sets of settings passes its difficulty to tracks and its league values and gravity to physics.
+      Over 2000 m the track points of one difficulty are the same for each league and gravity. The three difficulties give three different lines.
+    evidence: test/shell.test.ts
+  - text: >-
+      A change of settings starts a new ride. Each set of settings keeps its own best distance. A new ride after a crash keeps the settings.
+      With each league and gravity the bike drops onto the run-in and comes to rest with no crash.
+    evidence: test/shell.test.ts
+  - text: >-
+      The selector text is 2.4 percent of the window height, so the selector ends at about 14 percent of the height, above the message.
+      Screenshots at five window sizes from 400 by 300 to 1920 by 1080 show no overlap. One of them has a pixel ratio of 2.
+      The game document records the portrait window case as a limit.
+    evidence: docs/spec/game.yaml
+  - text: >-
+      The game document has no open issue now. The architecture issue no longer names the selector.
+    evidence: docs/spec/architecture.yaml
+  - text: A browser run presses R on Hard, and the new ride keeps Hard selected.
+  - text: The screenshot tool clicks a selector button by its text, so the agent can take screenshots after a change of settings.
+    evidence: scripts/shot.mjs
+  - text: >-
+      Open finding for physics. With gas and lean forward on the run-in, the bike turns over backwards in 4 s for some leagues at low gravity.
+      This occurs for 175cc at 0.5G and 0.75G, for 220cc at 0.75G and for 325cc at 0.5G and 0.75G. The physics document does not record it, and this task does not change physics.
+  - text: Open checks. The selector has no run with a real mouse, and the headless browser runs at 60 frames per second only.
+
+references: {}

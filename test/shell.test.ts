@@ -1,8 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { LEAGUES } from '../src/bike.ts';
 import { type Controls, STEP } from '../src/physics.ts';
 import { START_X } from '../src/render.ts';
-import { advance, controlsOf, createGame, type Game } from '../src/shell.ts';
+import {
+  advance,
+  changeSettings,
+  controlsOf,
+  createGame,
+  type Game,
+  LEVELS,
+  levelName,
+  OPENING,
+  type Setting,
+  type Settings,
+} from '../src/shell.ts';
+import { extendTrack } from '../src/tracks.ts';
 
 const IDLE: Controls = { throttle: 0, lean: 0 };
 
@@ -23,7 +36,7 @@ test('held keys sum per axis and opposite keys cancel', () => {
 });
 
 test('the bike drops onto the run-in behind the start point and comes to rest', () => {
-  const start = createGame(0);
+  const start = createGame(OPENING, 0);
   const { bike } = start.ride.world;
   assert.equal(bike.rear.contact || bike.front.contact, false);
   assert.ok(bike.front.x + bike.front.radius < START_X, `front wheel at ${bike.front.x}`);
@@ -37,7 +50,7 @@ test('the bike drops onto the run-in behind the start point and comes to rest', 
 });
 
 test('the distance is the whole metres of the front wheel past the start point, and the best keeps the top', () => {
-  let game = createGame(0);
+  let game = createGame(OPENING, 0);
   let top = 0;
   for (let i = 0; i < Math.round(4 / STEP); i++) {
     game = advance(game, { throttle: 1, lean: 1 });
@@ -53,7 +66,7 @@ test('the distance is the whole metres of the front wheel past the start point, 
 });
 
 test('the ride holds the lean axis of the last step for the rider pose', () => {
-  let game = createGame(0);
+  let game = createGame(OPENING, 0);
   assert.equal(game.ride.lean, 0);
   game = advance(game, { throttle: 0, lean: 1 });
   assert.equal(game.ride.lean, 1);
@@ -64,7 +77,7 @@ test('the ride holds the lean axis of the last step for the rider pose', () => {
 });
 
 test('the track grows ahead of the bike before the bike gets near its end', () => {
-  let game = createGame(0);
+  let game = createGame(OPENING, 0);
   for (let i = 0; i < Math.round(20 / STEP); i++) {
     game = advance(game, { throttle: 1, lean: 1 });
     const { track } = game.ride.world;
@@ -75,7 +88,7 @@ test('the track grows ahead of the bike before the bike gets near its end', () =
 });
 
 test('a head crash shows Crashed, runs on for one second, then starts a new ride with the best distance kept', () => {
-  let game = createGame(0);
+  let game = createGame(OPENING, 0);
   const first = game;
   let steps = 0;
   while (!game.ride.world.crash) {
@@ -100,4 +113,91 @@ test('a head crash shows Crashed, runs on for one second, then starts a new ride
   assert.equal(game.ride.message, null);
   assert.equal(game.ride.world.crash, null);
   assert.deepEqual(game.track.points.slice(0, 50), first.track.points.slice(0, 50));
+});
+
+// each set of settings, difficulty first
+const ALL: Settings[] = LEVELS.difficulty.flatMap((difficulty) =>
+  LEVELS.league.flatMap((league) => LEVELS.gravity.map((gravity) => ({ difficulty, league, gravity }))),
+);
+
+test('the selector has the levels of game.yaml in order and the page opens on Medium, 175cc and 1G', () => {
+  const names = (setting: Setting): string[] => LEVELS[setting].map((level) => levelName(setting, level));
+  assert.deepEqual(Object.keys(LEVELS), ['difficulty', 'league', 'gravity']);
+  assert.deepEqual(names('difficulty'), ['Easy', 'Medium', 'Hard']);
+  assert.deepEqual(names('league'), ['100cc', '175cc', '220cc', '325cc']);
+  assert.deepEqual(names('gravity'), ['0.5G', '0.75G', '1G', '1.25G', '1.5G']);
+  assert.deepEqual(OPENING, { difficulty: 'Medium', league: '175cc', gravity: 1 });
+  assert.equal(ALL.length, 60);
+});
+
+test('each ride passes its difficulty to tracks and its league values and gravity to physics', () => {
+  for (const settings of ALL) {
+    const game = createGame(settings, 0);
+    assert.equal(game.settings, settings);
+    assert.equal(game.track.difficulty, settings.difficulty);
+    assert.equal(game.ride.world.league, LEAGUES[settings.league]);
+    assert.equal(game.ride.world.gravity, settings.gravity);
+  }
+});
+
+test('the track points change with the difficulty setting only', () => {
+  const points = new Map<string, string>();
+  for (const settings of ALL) {
+    const { track } = createGame(settings, 0);
+    extendTrack(track, 2000);
+    const line = JSON.stringify(track.points);
+    const same = points.get(settings.difficulty);
+    if (same === undefined) points.set(settings.difficulty, line);
+    else assert.equal(line, same, `${settings.league} ${settings.gravity}G on ${settings.difficulty}`);
+  }
+  assert.equal(new Set(points.values()).size, 3);
+});
+
+test('with each league and gravity the bike drops onto the run-in and comes to rest with no crash', () => {
+  for (const league of LEVELS.league) {
+    for (const gravity of LEVELS.gravity) {
+      const game = run(createGame({ ...OPENING, league, gravity }, 0), 2, IDLE);
+      const { bike, crash } = game.ride.world;
+      const at = `${league} ${gravity}G`;
+      assert.equal(crash, null, at);
+      assert.ok(bike.rear.contact && bike.front.contact, at);
+      assert.ok(Math.abs(bike.frame.vx) < 0.05, `${at}: ${bike.frame.vx} m/s`);
+      assert.equal(game.ride.distance, 0, at);
+    }
+  }
+});
+
+test('a change of settings starts a new ride, and each set of settings keeps its own best distance', () => {
+  const bests = new Map<string, number>();
+  let game = run(createGame(OPENING, 0), 3, { throttle: 1, lean: 1 });
+  const best = game.ride.best;
+  assert.ok(best > 5, `best ${best}`);
+  const hard: Settings = { ...OPENING, difficulty: 'Hard' };
+  game = changeSettings(game, hard, bests);
+  assert.equal(game.settings, hard);
+  assert.equal(game.ride.best, 0);
+  assert.equal(game.ride.distance, 0);
+  assert.equal(game.ride.message, null);
+  game = run(game, 1, { throttle: 1, lean: 1 });
+  const hardBest = game.ride.best;
+  game = changeSettings(game, { ...hard, gravity: 0.5 }, bests);
+  assert.equal(game.ride.best, 0, 'another gravity has its own best');
+  game = changeSettings(game, { ...OPENING }, bests);
+  assert.equal(game.ride.best, best);
+  assert.equal(game.ride.distance, 0);
+  game = changeSettings(game, hard, bests);
+  assert.equal(game.ride.best, hardBest);
+});
+
+test('a new ride after a crash keeps the settings', () => {
+  const settings: Settings = { difficulty: 'Easy', league: '325cc', gravity: 0.75 };
+  let game = createGame(settings, 0);
+  const first = game;
+  for (let i = 0; game === first; i++) {
+    game = advance(game, { throttle: 1, lean: -1 });
+    assert.ok(i < 10 / STEP, 'no new ride in 10 s');
+  }
+  assert.equal(game.settings, settings);
+  assert.equal(game.ride.world.league, LEAGUES['325cc']);
+  assert.equal(game.ride.world.gravity, 0.75);
 });
