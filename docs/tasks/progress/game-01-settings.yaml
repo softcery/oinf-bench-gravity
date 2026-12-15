@@ -18,6 +18,7 @@ acceptance:
   - The selector shows at the top right with the current levels selected, at the start, during a ride and after a crash.
   - A click on a level selects it and starts a new ride, and the ride keys then move the bike.
   - The track points change with the difficulty setting only.
+  - With gas only at the opening settings, the bike rides the run-in with no crash.
   - The page logs no error.
 
 steps:
@@ -33,7 +34,7 @@ limits:
 
 results:
   - text: >-
-      The selector shows three rows at the top right, Easy to Hard, 100cc to 325cc and 0.5G to 1.5G. The page opens with Medium, 175cc and 1G selected.
+      The selector shows three rows at the top right, Easy to Hard, 100cc to 325cc and 0.5G to 1.5G. The page opens with Medium, 100cc and 1G selected.
       Screenshots at the start, during a ride and after a crash show the current levels selected.
   - text: >-
       A browser run clicks Hard, and the new ride starts at 0 m with Hard selected. After the click the focus is on the page body.
@@ -59,24 +60,22 @@ results:
   - text: The screenshot tool clicks a selector button by its text, so the agent can take screenshots after a change of settings.
     evidence: scripts/shot.mjs
   - text: >-
-      Open finding for physics. With gas and lean forward on the run-in, the bike turns over backwards in 4 s for some leagues at low gravity.
-      This occurs for 175cc at 0.5G and 0.75G, for 220cc at 0.75G and for 325cc at 0.5G and 0.75G. The physics document does not record it, and this task does not change physics.
+      Open finding for physics, from the first build. With gas and lean forward on the run-in, the bike turns over in 4 s at 175cc at 0.5G and 0.75G.
+      The same holds for 220cc at 0.75G and for 325cc at 0.5G and 0.75G. The physics-02 audit fix closes it, and a shell test rides the run-in at each pair.
   - text: Open checks. The selector has no run with a real mouse, and the headless browser runs at 60 frames per second only.
   - text: >-
-      Audit B2. At the opening settings, gas alone flips the bike into a head crash after 1.66 s and 4 m. Add an acceptance that gas only rides the run-in.
-    evidence: docs/issues/game.audit.md
+      Audit B2. The page opens on 100cc, the first league of the original game. With gas only at the opening settings, the bike rides the run-in with no crash.
+    evidence: test/shell.test.ts
   - text: >-
-      Audit A4. The open finding of this task on gas with lean forward at low gravity is still not in physics.yaml. The audit confirms it.
-    evidence: docs/issues/game.audit.md
+      Audit A4. With gas and lean forward, the bike rides the run-in with no crash at each league and gravity level. physics.yaml records the cases that stay open.
+    evidence: test/shell.test.ts
+  - text: Audit A3. The gravity levels are in the physical inputs beside the leagues, and the selector reads them there.
+    evidence: src/bike.ts
+  - text: Audit N5. The key lookup reads own keys of the key map only, so a key code such as constructor gives no control.
+    evidence: test/shell.test.ts
   - text: >-
-      Audit A3. The gravity levels of the selector come from the tracks layer. Move them into the physical inputs beside the leagues.
-    evidence: docs/issues/game.audit.md
-  - text: >-
-      Audit N5. The key map is a plain object, so a key name such as constructor resolves to an object member. Only the filter of the key handler prevents it.
-    evidence: docs/issues/game.audit.md
-  - text: >-
-      Audit N10. The selector buttons still take the keyboard focus. Tab focuses Easy, and Space then selects it and starts a new ride. Remove the buttons from the tab order.
-    evidence: docs/issues/game.audit.md
+      Audit N10. The selector buttons are out of the tab order. A browser run presses Tab, Space, Tab and Enter during a ride, and the ride goes on with Medium selected.
+    evidence: src/shell.ts
   - text: >-
       Audit check. A click on the selected level starts a new ride and keeps the best distance. No browser run logs a page error.
     evidence: docs/issues/game.audit.md

@@ -6,7 +6,9 @@ design:
   - part: Seed
     does: One fixed 32-bit seed names the track. A seeded mulberry32 generator gives each random number, so each ride gets the same track.
   - part: Growth
-    does: The track starts with a flat run-in. The generator adds features ahead of the bike before it comes into view.
+    does: >-
+      The track starts with a flat run-in from 20 m behind to 15 m past the start point. The flag stands at the start point, and the distance counts from it.
+      The generator adds features ahead of the bike before it comes into view.
   - part: Difficulty
     does: >-
       The difficulty rises with distance from a start level to a top level that it then keeps. The difficulty setting sets the start level, the top level and the distance to the top.
@@ -18,10 +20,11 @@ design:
   - part: Range tops
     does: >-
       The generator derives the top of each range from what the bike can do. Each top comes from the league and gravity pair that limits it most.
-      The climb top is the slope on which the wheel torque holds the bike, capped by the grip of the rear wheel. The descent top keeps the centre of mass behind the front wheel.
+      The climb top is the slope on which the wheel torque holds the bike, capped by the grip of the rear wheel. The descent top keeps the centre of mass of the whole bike behind the front wheel.
       The step top is the height that the bike rises from its top speed, less the speed that it loses into the corner. A spike is a step for one wheel.
       The step down top tilts the bike no more than the descent top. The drop top is the fall that lands the bike no faster than its top speed.
       The spike spacing keeps a wheel between two tips no deeper than the step that the wheel climbs from rest.
+      That step comes from the contact angle at which the drive or the grip lifts half the weight from rest.
       Each range top is a fixed share of its limit, so each feature is passable alone with each league and gravity. The track does not depend on the league or the gravity.
   - part: Sequence
     does: The generator picks features by weight among the kinds that the difficulty allows. It does not pick one kind twice in a row.
@@ -29,6 +32,7 @@ design:
     does: >-
       Each feature is built from straight segments of uneven length with sudden changes of slope. Rough ground goes above and below its base in turn.
       A drop and a ramp end in a flat landing. A short rough piece joins two features.
+      In a spike row, each distance from tip to tip stays within the spacing top.
   - part: Rounding
     does: >-
       The generator uses integer random numbers and rounds each point to whole millimetres. It gives each slope as a whole grade in thousandths.

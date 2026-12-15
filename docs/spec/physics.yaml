@@ -12,17 +12,18 @@ design:
   - part: Physical inputs
     does: >-
       One table holds the physical inputs of a trials bike and its rider. The bike has a dry mass of 68.5 kg and a wheelbase of 1.305 m.
-      The front tyre is 2.75-21 and the rear tyre is 4.00-18, so each wheel has a radius of 0.33 m.
+      The rear tyre is 4.00-18 and gives a radius of 0.33 m. The front tyre is 2.75-21 and gives 0.337 m, and physics rounds it down, so each wheel has a radius of 0.33 m.
       The rider has a mass of 75 kg. The tyre friction coefficient is 1.0. The fork has a caster angle of 23 degrees.
       The bike has a ground clearance of 0.335 m with no rider.
       The agent derives each input that no source gives from the sizes and masses. Such inputs are the wheel mass, the inertias, the centre of mass, the damping and the brake torque.
+      The agent estimates the inputs that no size or mass gives. The issues list them.
       The input table states the derivation of each derived input.
     cite: [beta2015, eu168, pacejka2012, montesa2026]
   - part: Gravity
     does: Gravity is 9.81 metres per second squared times the gravity level. It acts on each body at each moment.
   - part: Leagues
     does: >-
-      The league sets the peak power, the wheel torque, the top speed, the lean acceleration and the lean spin limit.
+      The league sets the peak power, the wheel torque, the top speed, the lean acceleration at 1G and the lean spin limit.
       100cc has 4.1 kW, 236 N m, 27 km/h, 6.2 rad/s2 and 2.1 rad/s. 175cc has 7.1 kW, 413 N m, 27 km/h, 5.0 rad/s2 and 2.1 rad/s.
       220cc has 9.0 kW, 519 N m, 32 km/h, 7.5 rad/s2 and 2.1 rad/s. 325cc has 13.3 kW, 766 N m, 35 km/h, 12.5 rad/s2 and 8.4 rad/s.
     cite: [dirtrider2020, beta2015, gd2004]
@@ -37,6 +38,7 @@ design:
       Each wheel is a circle. The frame has a set of points fixed to its shape, each a small circle. The rider head point sits at the top of the standing rider.
       A row of points under the engine is the skid plate. The points are one diameter apart, so no spike tip passes between them.
       The skid plate is at the ground clearance, lowered by the sag that the rider adds.
+      The tail point sits at the end of the seat, 0.2 m behind and 0.7 m above the rear axle.
   - part: Track line
     does: The track is a polyline with x strictly increasing. Its solid side is below the line. Physics finds the near segments of a body from its x position.
   - part: Engine
@@ -50,7 +52,7 @@ design:
   - part: Brake
     does: >-
       Throttle minus one applies a brake torque on each wheel toward zero spin relative to the frame. An equal and opposite torque acts on the frame.
-      The brake torque of one wheel is the friction coefficient times half the weight of the bike and rider times the wheel radius.
+      The brake torque of one wheel is the friction coefficient times half the weight of the bike and rider at 1G times the wheel radius.
       The torque can lock a wheel, so grip limits the stop.
   - part: Rolling resistance
     does: >-
@@ -59,9 +61,14 @@ design:
   - part: Lean
     does: >-
       Lean is an arcade torque on the frame, on the ground and in the air. Lean plus one turns the nose down, and lean minus one lifts it.
-      The torque is the lean acceleration of the league times the inertia of the whole bike at rest about its centre of mass.
+      The torque is the lean acceleration of the league times the gravity level. It acts on the inertia of the whole bike at rest about its centre of mass.
       It falls linearly to zero as the frame spin in its direction reaches the lean spin limit.
     cite: [gd2004]
+  - part: Rider shift
+    does: >-
+      Lean also moves the rider mass 0.2 m along the frame, forward on lean plus one and back on lean minus one. The shift follows the lean at once.
+      Physics keeps the frame centre of mass in place. It turns the frame by the moment that the ground force of the substep has about the centre of mass that the rider moves.
+      So the shift acts only through the ground, and its effect grows with the weight of the bike.
   - part: Substeps
     does: >-
       Each fixed step divides into equal substeps. The count comes from the fastest body point, so that no body moves more than half of the smallest body radius in one substep.
@@ -79,7 +86,7 @@ design:
       A convex corner counts when the centre lies between the normals of its two segments. One body can touch several segments and corners at once.
       A contact starts at a short reach above the line plus the travel of one substep. So a body stops at the line before it crosses it.
       The contact removes the speed into the ground, so the springs and dampers take the landing.
-      After the position update, physics pushes each body out along the shortest way to the line.
+      After the position update, physics pushes each body out along the shortest way to the line, to 1 nm outside it.
   - part: Grip
     does: >-
       Friction at the contact acts on the slip, the difference between the wheel surface speed and the ground speed. It changes the wheel spin and the bike speed in opposite directions.
@@ -91,7 +98,8 @@ design:
       Friction acts on the sliding speed of the point. A frame contact turns and slows the bike but does not end the ride.
   - part: Crash
     does: >-
-      The ride ends with a head crash when the rider head point touches the track. Physics then sets the crash cause to head.
+      The ride ends with a crash when the rider head point or the tail point touches the track. Physics then sets the crash cause to head or to tail.
+      A tail contact means that the bike has looped out. On the ground the tail touches before the head.
       The world steps on after the crash with zero controls, so the engine ramps down and the bike falls.
   - part: Feel
     does: >-
@@ -102,30 +110,32 @@ rules:
   - Do not move the frame shape. Only the two wheels move relative to the frame.
   - Do not change a sourced input to fix the feel. Fix the model or a derived input.
   - Do not add a hidden force toward an upright frame, a target speed or a target angle. The top spin and the lean spin limit only stop the push.
-  - Only the rider head point ends a ride by contact.
+  - Only the rider head point and the tail point end a ride by contact.
   - A body never ends a step inside the solid side of the track.
   - Physics reads no game setting. It gets the league values and the gravity as inputs.
 
 limits:
   - The track has no overhangs, loops or exactly vertical walls, because x strictly increases along the line.
   - The rider has no physics of its own. The rider is a part of the frame body.
-  - Only the head point and the skid plate points of the frame collide. A spike can pass through the rider body or the frame between them and the wheels.
+  - Only the head point, the tail point and the skid plate points of the frame collide. A spike can pass through the rider body or the frame between them and the wheels.
+  - The rider shift moves no mass. The frame shape and the frame inertia stay the same, so a shift does not push the bike on level ground.
   - A step runs 32 substeps at most. Above 190 m/s, a substep is longer than the design allows.
   - The engine has one gear, with no clutch and no gear change.
   - The league power and torque scale one measured engine by displacement. Real engines of one size differ.
 
 issues:
   - text: >-
-      With gas only on flat ground, the 175cc, 220cc and 325cc bikes lift the front wheel and turn over backwards within 2 s.
+      With gas only on flat ground at 1G, the 175cc, 220cc and 325cc bikes lift the front wheel and loop out within 1.5 s. At 0.5G the 100cc bike loops out too.
       The centre of mass of the bike and rider is 0.79 m high and 0.65 m in front of the rear contact.
-      With a friction coefficient of 1.0, the rear grip can then lift the front wheel.
-  - text: >-
-      At 100cc, gas with lean back does not lift the front wheel on flat ground.
-      At 220cc, gas with lean forward lifts the front wheel by 3 cm for 0.4 s.
+      With a friction coefficient of 1.0, the rear grip can then lift the front wheel. Lean forward keeps it down.
+  - text: At 0.5G, gas with lean forward lifts the 175cc front wheel by 8 mm for 0.3 s.
   - text: >-
       The rolling resistance coefficient, 0.03 for a knobby tyre on firm ground, has no source.
       The sizes and centres of the bike body and the rider body are estimates. The centre of mass and the inertia of the frame derive from them.
-      The radius of the head point, the radius and the length of the skid plate are estimates too.
+      The radius of the head point and the radius and the length of the skid plate are estimates too. So are the place and the radius of the tail point.
+  - text: >-
+      The wheel mass is an estimate of one tenth of the dry mass. The rim and tyre radius is an estimate of nine tenths of the wheel radius.
+      The damping ratio of 0.5 and the rider shift of 0.2 m are estimates too.
 
 references:
   hairer2006: Hairer, Lubich, Wanner 2006. Geometric Numerical Integration. Springer. doi 10.1007/3-540-30666-8

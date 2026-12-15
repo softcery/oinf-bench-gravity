@@ -1,8 +1,8 @@
 // Shell layer, game.yaml: keys, selector, fixed step loop, track growth and ride rules. Only layer on the DOM.
-import { LEAGUES, WHEELBASE } from './bike.ts';
+import { GRAVITY_LEVELS, LEAGUES, WHEELBASE } from './bike.ts';
 import { type Axis, type Bike, type Controls, createWorld, STEP, step } from './physics.ts';
-import { createView, draw, type Ride, START_X } from './render.ts';
-import { createTrack, type Difficulty, extendTrack, GRAVITY_LEVELS, SEED, type Track } from './tracks.ts';
+import { createView, draw, type Ride } from './render.ts';
+import { createTrack, type Difficulty, extendTrack, SEED, START_X, type Track } from './tracks.ts';
 
 export interface Settings {
   difficulty: Difficulty;
@@ -19,13 +19,15 @@ export const LEVELS: { readonly [S in Setting]: readonly Settings[S][] } = {
   gravity: GRAVITY_LEVELS,
 };
 
-export const OPENING: Readonly<Settings> = { difficulty: 'Medium', league: '175cc', gravity: 1 };
+// first league of gd2004
+export const OPENING: Readonly<Settings> = { difficulty: 'Medium', league: '100cc', gravity: 1 };
 
 export const levelName = (setting: Setting, level: Settings[Setting]): string =>
   setting === 'gravity' ? `${level}G` : `${level}`;
 
-// one best distance per set of settings
-const settingsKey = (s: Settings): string => `${s.difficulty} ${s.league} ${s.gravity}`;
+// best distance of each set of settings, by key
+export type Bests = Map<string, number>;
+export const settingsKey = (s: Settings): string => `${s.difficulty} ${s.league} ${s.gravity}`;
 
 // m of line kept past front wheel, more than wide screen shows
 const AHEAD = 100;
@@ -40,37 +42,41 @@ const MAX_STEPS = Math.round(0.1 / STEP);
 
 export interface Game {
   settings: Readonly<Settings>;
+  // owner of best distances; ride shows the one of its settings
+  bests: Bests;
   track: Track;
   ride: Ride;
-  // bike before last step, render blends from it
+  // pose before last step, render blends from it
   before: Bike;
   // steps since crash
   afterCrash: number;
 }
 
-// new ride on track of difficulty; keeps settings and best distance only
-export function createGame(settings: Readonly<Settings>, best: number): Game {
+// new ride on track of difficulty; keeps settings and best distances only
+export function createGame(settings: Readonly<Settings>, bests: Bests = new Map()): Game {
   const track = createTrack(SEED, settings.difficulty);
   extendTrack(track, START_X + AHEAD);
   const x = START_X - START_GAP - WHEELBASE / 2;
   const world = createWorld(track.points, LEAGUES[settings.league], settings.gravity, x);
   const { frame, rear, front } = world.bike;
   for (const body of [frame, rear, front]) body.y += DROP;
-  rear.contact = front.contact = false;
   return {
     settings,
+    bests,
     track,
-    ride: { world, lean: 0, distance: 0, best, message: null },
-    before: structuredClone(world.bike),
+    ride: { world, lean: 0, distance: 0, best: bests.get(settingsKey(settings)) ?? 0, message: null },
+    before: { frame: { ...frame }, rear: { ...rear }, front: { ...front } },
     afterCrash: 0,
   };
 }
 
 // one fixed step and the ride rules; returns new game after crash wait
 export function advance(game: Game, controls: Controls): Game {
-  const { ride } = game;
+  const { ride, before } = game;
   const { world } = ride;
-  game.before = structuredClone(world.bike);
+  Object.assign(before.frame, world.bike.frame);
+  Object.assign(before.rear, world.bike.rear);
+  Object.assign(before.front, world.bike.front);
   step(world, controls);
   // physics leans with idle controls after crash
   ride.lean = world.crash ? 0 : controls.lean;
@@ -78,17 +84,18 @@ export function advance(game: Game, controls: Controls): Game {
   if (world.crash) {
     ride.message = 'Crashed';
     game.afterCrash++;
-    return game.afterCrash >= CRASH_STEPS ? createGame(game.settings, ride.best) : game;
+    return game.afterCrash >= CRASH_STEPS ? createGame(game.settings, game.bests) : game;
   }
   ride.distance = Math.max(0, Math.floor(world.bike.front.x - START_X));
-  ride.best = Math.max(ride.best, ride.distance);
+  if (ride.distance > ride.best) {
+    ride.best = ride.distance;
+    game.bests.set(settingsKey(game.settings), ride.best);
+  }
   return game;
 }
 
-// new ride with settings; bests holds the best distance of each set of settings
-export function changeSettings(game: Game, settings: Readonly<Settings>, bests: Map<string, number>): Game {
-  bests.set(settingsKey(game.settings), game.ride.best);
-  return createGame(settings, bests.get(settingsKey(settings)) ?? 0);
+export function changeSettings(game: Game, settings: Readonly<Settings>): Game {
+  return createGame(settings, game.bests);
 }
 
 // game.yaml keys, by physical key
@@ -107,7 +114,7 @@ const KEYS: Readonly<Record<string, readonly [keyof Controls, 1 | -1]>> = {
 export function controlsOf(held: Iterable<string>): Controls {
   const sum = { throttle: 0, lean: 0 };
   for (const code of held) {
-    const key = KEYS[code];
+    const key = Object.hasOwn(KEYS, code) ? KEYS[code] : undefined;
     if (key) sum[key[0]] += key[1];
   }
   return { throttle: Math.sign(sum.throttle) as Axis, lean: Math.sign(sum.lean) as Axis };
@@ -124,15 +131,26 @@ export function start(): void {
     canvas.width = Math.round(window.innerWidth * ratio);
     canvas.height = Math.round(window.innerHeight * ratio);
   };
+  // pixel ratio can change with no resize, as on a move to another monitor
+  const watchRatio = (): void => {
+    matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener(
+      'change',
+      () => {
+        resize();
+        watchRatio();
+      },
+      { once: true },
+    );
+  };
   resize();
+  watchRatio();
   window.addEventListener('resize', resize);
 
-  let game = createGame(OPENING, 0);
+  let game = createGame(OPENING);
   const view = createView();
   const held = new Set<string>();
-  const bests = new Map<string, number>();
   const select = createSelector((setting, level) => {
-    game = changeSettings(game, { ...game.settings, [setting]: level }, bests);
+    game = changeSettings(game, { ...game.settings, [setting]: level });
     select(game.settings);
   });
   select(game.settings);
@@ -142,7 +160,7 @@ export function start(): void {
       held.add(event.code);
       event.preventDefault();
     } else if (event.code === 'KeyR' && !event.repeat) {
-      game = createGame(game.settings, game.ride.best);
+      game = createGame(game.settings, game.bests);
     }
   });
   window.addEventListener('keyup', (event) => held.delete(event.code));
@@ -187,7 +205,8 @@ function createSelector(pick: (setting: Setting, level: Settings[Setting]) => vo
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = levelName(setting, level);
-      // focus stays off button, else Space or Enter clicks it again and starts another ride
+      // focus stays off button, by click or Tab, else Space or Enter clicks it again and starts another ride
+      button.tabIndex = -1;
       button.addEventListener('mousedown', (event) => event.preventDefault());
       button.addEventListener('click', () => {
         button.blur();

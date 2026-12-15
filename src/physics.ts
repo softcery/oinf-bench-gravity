@@ -1,6 +1,7 @@
-// Physics layer, physics.yaml: trials bike on track line. Fixed step, semi-implicit Euler, sequential impulses.
+// Physics layer, physics.yaml. Fixed step, semi-implicit Euler, sequential impulses.
 import {
   BIKE_INERTIA,
+  BIKE_MASS,
   BRAKE_TORQUE,
   FRAME_HEIGHT,
   FRAME_INERTIA,
@@ -14,8 +15,11 @@ import {
   type League,
   type Mount,
   REAR_MOUNT,
+  RIDER_MASS,
+  RIDER_SHIFT,
   ROLLING_RESISTANCE,
   SAG,
+  TAIL,
   TRAVEL,
   type Vec,
   WHEEL_INERTIA,
@@ -35,8 +39,11 @@ const MAX_MOVE = Math.min(WHEEL_RADIUS, ...FRAME_POINTS.map((p) => p.radius)) / 
 const MAX_SUBSTEPS = 32;
 // m, frame centre to farthest frame point edge
 const FRAME_REACH = Math.max(...FRAME_POINTS.map((p) => Math.hypot(p.at.x, p.at.y) + p.radius));
-// position push passes after step
+// push passes after step; push ends this far past line, m, against rounding
 const PUSH_PASSES = 8;
+const PUSH_SLOP = 1e-9;
+// m, whole bike centre of mass shift on full lean
+const SHIFT = (RIDER_SHIFT * RIDER_MASS) / BIKE_MASS;
 
 export type Axis = -1 | 0 | 1;
 
@@ -64,7 +71,6 @@ export interface Wheel {
   y: number;
   vx: number;
   vy: number;
-  radius: number;
   // counterclockwise: rolling to +x gives negative spin
   angle: number;
   spin: number;
@@ -77,7 +83,8 @@ export interface Bike {
   front: Wheel;
 }
 
-export type Crash = 'head';
+// head touches line, or bike loops out onto tail
+export type Crash = 'head' | 'tail';
 
 export interface World {
   // m, x strictly increasing; tracks appends during ride
@@ -127,7 +134,10 @@ interface Contact {
   rolling: number;
 }
 
-const HEAD_BODY = 2 + FRAME_POINTS.indexOf(HEAD);
+const CRASHES = new Map<FramePoint, Crash>([
+  [HEAD, 'head'],
+  [TAIL, 'tail'],
+]);
 
 const WHEELS = [
   ['rear', REAR_MOUNT],
@@ -141,7 +151,7 @@ export function createWorld(track: Vec[], league: League, gravity: number, x: nu
   const frame: Frame = { x, y: ground + FRAME_HEIGHT, angle: 0, vx: 0, vy: 0, spin: 0, contact: false };
   const wheel = (m: Mount): Wheel => {
     const p = toWorld(frame, { x: m.anchor.x + SAG * m.axis.x, y: m.anchor.y + SAG * m.axis.y });
-    return { x: p.x, y: p.y, vx: 0, vy: 0, radius: WHEEL_RADIUS, angle: 0, spin: 0, contact: true };
+    return { x: p.x, y: p.y, vx: 0, vy: 0, angle: 0, spin: 0, contact: false };
   };
   const impulses = (): Impulses => ({ perp: 0, low: 0, high: 0, brake: 0 });
   return {
@@ -165,6 +175,13 @@ export function wheelTravel(bike: Bike, side: Side): number {
 // world centre of frame point
 export function framePoint(frame: Frame, point: FramePoint): Vec {
   return toWorld(frame, point.at);
+}
+
+// frame coordinates, from frame centre of mass, to world
+export function toWorld(f: Frame, p: Vec): Vec {
+  const c = Math.cos(f.angle);
+  const s = Math.sin(f.angle);
+  return { x: f.x + c * p.x - s * p.y, y: f.y + s * p.x + c * p.y };
 }
 
 export function groundHeight(track: readonly Vec[], x: number): number {
@@ -207,7 +224,7 @@ function substep(world: World, controls: Controls, push: number, dt: number): vo
   world.substep = dt;
 
   applySpin(f, bike.rear, push);
-  f.spin += (leanTorque(league, f.spin, controls.lean) * dt) / FRAME_INERTIA;
+  f.spin += (leanTorque(league, world.gravity, f.spin, controls.lean) * dt) / FRAME_INERTIA;
   f.vy -= g * dt;
   const links = WHEELS.map(([side, m]) => {
     const w = bike[side];
@@ -228,6 +245,7 @@ function substep(world: World, controls: Controls, push: number, dt: number): vo
     return { w, j, acc };
   });
   const contacts = findContacts(world, dt, scale);
+  shiftRider(f, contacts, controls.lean);
 
   for (const { w, j, acc } of links) {
     applyJoint(f, w, j.perp, j.crossPerp, acc.perp);
@@ -259,7 +277,8 @@ function substep(world: World, controls: Controls, push: number, dt: number): vo
     if (c.normalImpulse <= 0) continue;
     if (c.wheel) c.wheel.contact = true;
     else f.contact = true;
-    if (c.body === HEAD_BODY) world.crash = 'head';
+    const point = FRAME_POINTS[c.body - 2];
+    if (point) world.crash ??= CRASHES.get(point) ?? null;
   }
   world.contacts = contacts;
 
@@ -280,12 +299,6 @@ interface Joint {
   massPerp: number;
 }
 
-function toWorld(f: Frame, p: Vec): Vec {
-  const c = Math.cos(f.angle);
-  const s = Math.sin(f.angle);
-  return { x: f.x + c * p.x - s * p.y, y: f.y + s * p.x + c * p.y };
-}
-
 function rotate(f: Frame, v: Vec): Vec {
   const c = Math.cos(f.angle);
   const s = Math.sin(f.angle);
@@ -303,20 +316,32 @@ function applySpin(f: Frame, w: Wheel, impulse: number): void {
   f.spin -= impulse / FRAME_INERTIA;
 }
 
-// one gear: wheel torque capped by peak power, cut at top spin; forward spin is negative.
-// returns spin impulse of one step, push stops at top spin
+// one gear: spin impulse of one step, wheel torque capped by peak power, stops at top spin; forward spin negative
 function drive(w: Wheel, league: League, engine: number): number {
   if (engine === 0) return 0;
   const forward = -w.spin;
   const torque = engine * Math.min(league.torque, league.power / Math.max(forward, 1e-9));
-  return -Math.min(torque * STEP, Math.max(0, league.topSpeed / w.radius - forward) * WHEEL_INERTIA);
+  return -Math.min(torque * STEP, Math.max(0, league.topSpeed / WHEEL_RADIUS - forward) * WHEEL_INERTIA);
 }
 
-// gd2004 arcade lean: whole bike gets league acceleration, push falls to zero at spin limit
-function leanTorque(league: League, spin: number, lean: Axis): number {
+// gd2004 arcade lean: league acceleration times gravity level; push falls to zero at spin limit
+function leanTorque(league: League, gravity: number, spin: number, lean: Axis): number {
   if (lean === 0) return 0;
   const share = Math.min(1, Math.max(0, 1 - (-lean * spin) / league.leanSpinLimit));
-  return -lean * league.leanAcceleration * BIKE_INERTIA * share;
+  return -lean * league.leanAcceleration * gravity * BIKE_INERTIA * share;
+}
+
+// rider moves centre of mass; warm started ground impulse turns frame about it
+function shiftRider(f: Frame, contacts: readonly Contact[], lean: Axis): void {
+  if (lean === 0) return;
+  let jx = 0;
+  let jy = 0;
+  for (const c of contacts) {
+    jx += c.normal.x * c.normalImpulse + c.tangent.x * c.friction;
+    jy += c.normal.y * c.normalImpulse + c.tangent.y * c.friction;
+  }
+  const d = rotate(f, { x: lean * SHIFT, y: 0 });
+  f.spin -= cross(d.x, d.y, { x: jx, y: jy }) / FRAME_INERTIA;
 }
 
 // point on line joint with travel range: catto2005 prismatic joint, no angle lock
@@ -404,7 +429,7 @@ function findContacts(world: World, dt: number, scale: number): Contact[] {
     });
   };
   for (const [i, w] of [bike.rear, bike.front].entries()) {
-    add(i, w, w, w.radius, CONTACT_MARGIN + Math.hypot(w.vx, w.vy) * dt);
+    add(i, w, w, WHEEL_RADIUS, CONTACT_MARGIN + Math.hypot(w.vx, w.vy) * dt);
   }
   const frameSpeed = Math.hypot(f.vx, f.vy);
   for (const [i, p] of FRAME_POINTS.entries()) {
@@ -447,14 +472,14 @@ function solveContact(f: Frame, c: Contact, dt: number): void {
 
   const w = c.wheel;
   if (w) {
-    const rolling = clamp(c.rolling - w.spin * WHEEL_INERTIA, ROLLING_RESISTANCE * w.radius * normal);
+    const rolling = clamp(c.rolling - w.spin * WHEEL_INERTIA, ROLLING_RESISTANCE * WHEEL_RADIUS * normal);
     applyContact(f, c, n, 0, rolling - c.rolling);
     c.rolling = rolling;
   }
   const t = c.tangent;
-  const slip = contactSpeed(f, c, t) + (w ? w.spin * w.radius : 0);
+  const slip = contactSpeed(f, c, t) + (w ? w.spin * WHEEL_RADIUS : 0);
   const friction = clamp(c.friction - slip * c.massTangent, FRICTION * normal);
-  applyContact(f, c, t, friction - c.friction, w ? (friction - c.friction) * w.radius : 0);
+  applyContact(f, c, t, friction - c.friction, w ? (friction - c.friction) * WHEEL_RADIUS : 0);
   c.friction = friction;
 }
 
@@ -474,26 +499,26 @@ function projectJoint(f: Frame, w: Wheel, m: Mount): void {
   if (over !== 0) shift(j.axis, j.crossAxis, over, j.massAxis);
 }
 
-// push each wheel, then whole frame, out along deepest overlap; repeat while one moves. Head overlap is crash
+// push each wheel, then whole frame, out along deepest overlap; repeat while one moves
 function projectGround(world: World): void {
   const { bike, track } = world;
   const f = bike.frame;
   for (let pass = 0; pass < PUSH_PASSES; pass++) {
     let moved = false;
     for (const w of [bike.rear, bike.front]) {
-      const deep = deepest(track, w, w.radius);
+      const deep = deepest(track, w, WHEEL_RADIUS);
       if (!deep) continue;
-      w.x -= deep.gap * deep.normal.x;
-      w.y -= deep.gap * deep.normal.y;
+      w.x -= (deep.gap - PUSH_SLOP) * deep.normal.x;
+      w.y -= (deep.gap - PUSH_SLOP) * deep.normal.y;
       moved = true;
     }
     for (const p of FRAME_POINTS) {
       const deep = deepest(track, toWorld(f, p.at), p.radius);
       if (!deep) continue;
-      f.x -= deep.gap * deep.normal.x;
-      f.y -= deep.gap * deep.normal.y;
+      f.x -= (deep.gap - PUSH_SLOP) * deep.normal.x;
+      f.y -= (deep.gap - PUSH_SLOP) * deep.normal.y;
       f.contact = moved = true;
-      if (p === HEAD) world.crash = 'head';
+      world.crash ??= CRASHES.get(p) ?? null;
     }
     if (!moved) return;
   }
@@ -532,7 +557,7 @@ function deepest(track: readonly Vec[], p: Vec, radius: number): { gap: number; 
 }
 
 // segment faces and convex corners within reach of circle; normal out of line, gap negative on overlap.
-// centre outside solid: face counts when centre projects onto it from outer side; line ends extend.
+// face counts when centre projects onto it from outer side; line ends extend.
 function nearFeatures(
   track: readonly Vec[],
   p: Vec,
@@ -558,7 +583,9 @@ function nearFeatures(
       const dx = p.x - b.x;
       const dy = p.y - b.y;
       const length = Math.hypot(dx, dy);
-      if (length - radius <= reach) visit(2 * (i + 1) + 1, { x: dx / length, y: dy / length }, length - radius);
+      if (length > 0 && length - radius <= reach) {
+        visit(2 * (i + 1) + 1, { x: dx / length, y: dy / length }, length - radius);
+      }
     }
   }
 }
@@ -585,7 +612,8 @@ function lineNormal(ex: number, ey: number): Vec {
   return { x: -ey / length, y: ex / length };
 }
 
-function segmentAt(track: readonly Vec[], x: number): number {
+// last point at or left of x
+export function segmentAt(track: readonly Vec[], x: number): number {
   let lo = 0;
   let hi = track.length - 1;
   while (hi - lo > 1) {

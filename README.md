@@ -1,4 +1,4 @@
-# Gravity Defied, web
+# Trials Line
 
 A browser motorbike trials game in the spirit of Gravity Defied (Codebrew, 2004). TypeScript, Vite, Canvas 2D.
 

@@ -55,17 +55,15 @@ results:
     evidence: scripts/shot.mjs
   - text: A browser ride of 11 s with mixed keys and an R press logs no page error.
   - text: Open checks. A device pixel ratio above 1 has a headless run at the zoom of the screenshot tool only. No person has judged the art.
+  - text: Audit N2. The render rule names the shadow with the rider figure and the start flag as objects that physics does not have.
+    evidence: docs/spec/render.yaml
   - text: >-
-      Audit N2. The render rule permits only the rider and the flag as objects that physics does not have. The shadow part breaks the rule, so add the shadow to it.
-    evidence: docs/issues/game.audit.md
+      Audit N7. The shadow is dark while a wheel touches, also on a crest. Only in the air does it get lighter with the height of the lower wheel.
+    evidence: test/render.test.ts
   - text: >-
-      Audit N7. The shadow height uses the line under the wheel centre, not the contact. On a crest a wheel can touch while the shadow shows height.
-    evidence: docs/issues/game.audit.md
-  - text: >-
-      Audit F8. On a backflip the drawn tail goes through the ground line, because physics has no tail point.
-    evidence: docs/issues/game.audit.md
-  - text: >-
-      Audit N8. The message of the ride takes one value only, Crashed. A literal type can hold it.
-    evidence: docs/issues/game.audit.md
+      Audit F8. Render draws the tail end at the tail point of the physics. A loop out ends the ride when the tail touches, and a screenshot shows the tail on the line.
+    evidence: src/render.ts
+  - text: Audit N8. The ride message has a literal type that holds its one value, Crashed.
+    evidence: src/render.ts
 
 references: {}

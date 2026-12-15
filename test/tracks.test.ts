@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LEAGUES, type Vec } from '../src/bike.ts';
-import { type Controls, createWorld, STEP, step, type World } from '../src/physics.ts';
+import { GRAVITY_LEVELS, LEAGUES, type Vec } from '../src/bike.ts';
+import { createWorld, STEP, step } from '../src/physics.ts';
 import {
-  builder,
   buildFeature,
   CURVES,
   createTrack,
@@ -12,14 +11,13 @@ import {
   difficultyAt,
   extendTrack,
   FEATURES,
-  GRAVITY_LEVELS,
   type Kind,
   nextRandom,
   SEED,
   TOPS,
-  type Tops,
   type Track,
 } from '../src/tracks.ts';
+import { assertAboveLine, course, LEAGUE_NAMES, passes, rider, seededDraw, TOP_DRAW } from './ride.ts';
 
 interface Segment {
   // mm
@@ -28,7 +26,6 @@ interface Segment {
 }
 
 const SETTINGS: Difficulty[] = ['Easy', 'Medium', 'Hard'];
-const LEAGUE_NAMES = Object.keys(LEAGUES) as (keyof typeof LEAGUES)[];
 
 function track(difficulty: Difficulty, length: number, seed = SEED): Track {
   const t = createTrack(seed, difficulty);
@@ -167,69 +164,51 @@ test('the generator picks only the kinds that the difficulty allows, never one k
   }
 });
 
-// skilled rider: holds speed, levels frame to ground under wheels in contact, brakes out of a wheelie
-function segmentAngle(points: readonly Vec[], x: number): number {
-  let i = 0;
-  while (i < points.length - 2 && (points[i + 1] as Vec).x <= x) i++;
-  const [a, b] = [points[i], points[i + 1]] as [Vec, Vec];
-  return Math.max(-0.7, Math.min(0.7, Math.atan2(b.y - a.y, b.x - a.x)));
-}
-
-const rider =
-  (speed: number) =>
-  (w: World): Controls => {
-    const { rear, front, frame } = w.bike;
-    const ground = rear.contact ? rear : front.contact ? front : frame;
-    const tilt = rear.contact && front.contact ? 0 : frame.angle - segmentAngle(w.track, ground.x);
-    return {
-      throttle: tilt > 0.5 ? -1 : rear.vx < speed && tilt < 0.2 ? 1 : 0,
-      lean: tilt > 0.1 ? 1 : tilt < -0.1 ? -1 : 0,
-    };
-  };
-
-// run-in, one feature at difficulty 1, flat run-out
-function course(kind: Kind, draw: Draw, tops: Readonly<Tops> = TOPS): { points: Vec[]; end: number } {
-  const t = createTrack(SEED, 'Hard');
-  const b = builder(t, draw);
-  b.to(5000, 0);
-  buildFeature(t, kind, 1, draw, tops);
-  const end = t.x / 1000;
-  b.to(40000, 0);
-  return { points: t.points, end };
-}
-
-function passes(points: Vec[], end: number, league: keyof typeof LEAGUES, gravity: number, speed: number): boolean {
-  const w = createWorld(points, LEAGUES[league], gravity, 0);
-  const drive = rider(speed);
-  for (let i = 0; i < 40 / STEP && !w.crash; i++) {
-    step(w, drive(w));
-    if (w.bike.frame.x > end + 8) return true;
-  }
-  return false;
-}
-
 // top of each range, then seeded draws
-const DRAWS: Draw[] = [
-  (_lo, hi) => hi,
-  ...[1, 2].map((seed): Draw => {
-    const state = { state: seed };
-    return (lo, hi) => lo + Math.floor((nextRandom(state) * (hi - lo + 1)) / 2 ** 32);
-  }),
-];
+const DRAWS: Draw[] = [TOP_DRAW, seededDraw(1), seededDraw(2)];
 
 for (const { kind } of FEATURES) {
-  test(`${kind} at its range tops is passable alone with each league and gravity`, () => {
+  test(`${kind} at its range tops is passable alone at 5 m/s with each league and gravity`, () => {
     for (const [k, draw] of DRAWS.entries()) {
       const { points, end } = course(kind, draw);
       for (const league of LEAGUE_NAMES) {
         for (const gravity of GRAVITY_LEVELS) {
-          const ok = [5, 7, 3].some((speed) => passes(points, end, league, gravity, speed));
-          assert.ok(ok, `${kind} draw ${k} stops ${league} at ${gravity}G`);
+          assert.ok(passes(points, end, league, gravity, 5), `${kind} draw ${k} stops ${league} at ${gravity}G`);
         }
       }
     }
   });
 }
+
+test('the tips of a spike row are no farther apart than the spacing top', () => {
+  let widest = 0;
+  for (let seed = 1; seed <= 2000; seed++) {
+    const t = createTrack(SEED, 'Hard');
+    buildFeature(t, 'spikes', 1, seededDraw(seed));
+    const tips = t.points.filter((p, i) => i > 0 && p.y > (t.points[i - 1] as Vec).y && p.y > 0);
+    for (let i = 1; i < tips.length; i++) widest = Math.max(widest, (tips[i] as Vec).x - (tips[i - 1] as Vec).x);
+  }
+  assert.ok(widest <= TOPS.spacing / 1000 + 1e-9, `tips ${widest} m apart, top ${TOPS.spacing / 1000} m`);
+  assert.ok(widest > 0.9 * (TOPS.spacing / 1000), `widest ${widest} m`);
+});
+
+test('on generated tracks no body ends a step inside the line', () => {
+  for (const difficulty of SETTINGS) {
+    for (const [league, gravity] of [
+      ['100cc', 1.5],
+      ['325cc', 0.5],
+    ] as const) {
+      const t = track(difficulty, 400);
+      const w = createWorld(t.points, LEAGUES[league], gravity, 0);
+      const drive = rider(7);
+      for (let i = 0; i < 40 / STEP && !w.crash; i++) {
+        step(w, drive(w));
+        extendTrack(t, w.bike.front.x + 50);
+        assertAboveLine(w);
+      }
+    }
+  }
+});
 
 test('the range tops are whole millimetres and whole per mille grades', () => {
   for (const [name, value] of Object.entries(TOPS)) assert.ok(Number.isInteger(value) && value > 0, `${name} ${value}`);

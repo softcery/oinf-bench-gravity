@@ -1,6 +1,18 @@
 // Render layer, render.yaml: one frame of the ride from the interpolated bike. Owns the camera, writes nothing back.
-import { CASTER, FRAME_POINTS, HEAD, type Vec } from './bike.ts';
-import { type Axis, type Bike, type Frame, groundHeight, type Wheel, type World } from './physics.ts';
+import { CASTER, FRAME_POINTS, HEAD, TAIL, type Vec, WHEEL_RADIUS } from './bike.ts';
+import {
+  type Axis,
+  type Bike,
+  type Frame,
+  groundHeight,
+  segmentAt,
+  toWorld,
+  type Wheel,
+  type World,
+} from './physics.ts';
+import { START_X } from './tracks.ts';
+
+export type Message = 'Crashed';
 
 export interface Ride {
   world: World;
@@ -9,7 +21,7 @@ export interface Ride {
   // whole m
   distance: number;
   best: number;
-  message: string | null;
+  message: Message | null;
 }
 
 export interface Camera {
@@ -28,9 +40,6 @@ export interface View {
   // world camera follows; new world snaps camera
   world: World | null;
 }
-
-// m: start point at track origin
-export const START_X = 0;
 
 // m of world in canvas height: bike alone, about 1.1 m, takes one eighth of it
 const VIEW_HEIGHT = 9;
@@ -70,12 +79,13 @@ export function draw(
   const { width, height } = ctx.canvas;
   const bike = blendBike(before, ride.world.bike, fraction);
   const target = cameraTarget(bike.frame);
+  const speed = { x: bike.frame.vx, y: bike.frame.vy };
   if (view.world !== ride.world) {
     view.world = ride.world;
-    view.camera = { x: target.x, y: target.y, vx: 0, vy: 0 };
+    view.camera = { x: target.x, y: target.y, vx: speed.x, vy: speed.y };
     view.pose = ride.lean;
   } else {
-    follow(view.camera, target, dt);
+    follow(view.camera, target, speed, dt);
     view.pose = ease(view.pose, ride.lean, dt);
   }
   view.time += dt;
@@ -134,16 +144,18 @@ export function cameraTarget(f: Frame): Vec {
   return { x: f.x + f.vx * ahead, y: f.y + f.vy * ahead };
 }
 
-// exact critically damped spring per axis, target held over dt: stable at each frame time
-export function follow(c: Camera, target: Vec, dt: number): void {
+// exact critically damped spring per axis on offset and speed relative to target, which moves at speed over dt.
+// target is at end of dt; steady speed gives no lag
+export function follow(c: Camera, target: Vec, speed: Vec, dt: number): void {
   const decay = Math.exp(-CAMERA_RATE * dt);
-  const axis = (p: number, v: number, goal: number): [number, number] => {
-    const e = p - goal;
-    const k = v + CAMERA_RATE * e;
-    return [goal + (e + k * dt) * decay, (v - CAMERA_RATE * k * dt) * decay];
+  const axis = (p: number, v: number, goal: number, u: number): [number, number] => {
+    const e = p - (goal - u * dt);
+    const de = v - u;
+    const k = de + CAMERA_RATE * e;
+    return [goal + (e + k * dt) * decay, u + (de - CAMERA_RATE * k * dt) * decay];
   };
-  [c.x, c.vx] = axis(c.x, c.vx, target.x);
-  [c.y, c.vy] = axis(c.y, c.vy, target.y);
+  [c.x, c.vx] = axis(c.x, c.vx, target.x, speed.x);
+  [c.y, c.vy] = axis(c.y, c.vy, target.y, speed.y);
 }
 
 // exact exponential approach over dt: same path at each frame time
@@ -155,18 +167,6 @@ export function backPoint(p: Vec, camera: Vec): Vec {
   return { x: lerp(p.x, camera.x, DEPTH), y: lerp(p.y, camera.y + FAR, DEPTH) };
 }
 
-// last point at or left of x, as physics finds segments
-function firstVisible(track: readonly Vec[], x: number): number {
-  let lo = 0;
-  let hi = track.length - 1;
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1;
-    if ((track[mid] as Vec).x <= x) lo = mid;
-    else hi = mid;
-  }
-  return lo;
-}
-
 function drawTerrain(
   ctx: CanvasRenderingContext2D,
   track: readonly Vec[],
@@ -175,7 +175,7 @@ function drawTerrain(
   right: number,
 ): void {
   const front: Vec[] = [];
-  for (let i = firstVisible(track, left); i < track.length; i++) {
+  for (let i = segmentAt(track, left); i < track.length; i++) {
     const p = track[i] as Vec;
     front.push(p);
     if (p.x > right) break;
@@ -266,13 +266,13 @@ const ENGINE: readonly Vec[] = [
   { x: -0.14, y: -0.5 },
   { x: -0.22, y: -0.34 },
 ];
-// side panel under seat, sweeps up into tail
-const TAIL: readonly Vec[] = [
+// side panel under seat, sweeps up into tail end at tail point of physics
+const TAIL_END: readonly Vec[] = [
   { x: -0.06, y: -0.06 },
   { x: -0.28, y: -0.16 },
   { x: -0.5, y: -0.06 },
-  { x: -0.86, y: 0.2 },
-  { x: -0.8, y: 0.24 },
+  { x: TAIL.at.x - 0.01, y: TAIL.at.y - 0.02 },
+  { x: TAIL.at.x + 0.05, y: TAIL.at.y + 0.02 },
   { x: -0.46, y: 0.06 },
   { x: -0.06, y: 0.04 },
 ];
@@ -285,7 +285,10 @@ const SEAT: readonly Vec[] = [
   { x: -0.46, y: 0.04 },
 ];
 // collision points of physics: bottom of skid plate row
-const PLATE: readonly Vec[] = FRAME_POINTS.filter((p) => p !== HEAD).map((p) => ({ x: p.at.x, y: p.at.y - p.radius }));
+const PLATE: readonly Vec[] = FRAME_POINTS.filter((p) => p !== HEAD && p !== TAIL).map((p) => ({
+  x: p.at.x,
+  y: p.at.y - p.radius,
+}));
 // m, line widths of the bike
 const TUBE = 0.045;
 const BAR = 0.035;
@@ -384,11 +387,6 @@ const BODY = 0.15;
 
 function drawBike(ctx: CanvasRenderingContext2D, bike: Bike, rider: Rider): void {
   const f = bike.frame;
-  const toWorld = (p: Vec): Vec => {
-    const c = Math.cos(f.angle);
-    const s = Math.sin(f.angle);
-    return { x: f.x + c * p.x - s * p.y, y: f.y + s * p.x + c * p.y };
-  };
   drawWheel(ctx, bike.rear);
   drawWheel(ctx, bike.front);
 
@@ -397,10 +395,10 @@ function drawBike(ctx: CanvasRenderingContext2D, bike: Bike, rider: Rider): void
   ctx.strokeStyle = GREY;
   ctx.lineWidth = TUBE;
   ctx.beginPath();
-  const pivot = toWorld(PIVOT);
+  const pivot = toWorld(f, PIVOT);
   ctx.moveTo(pivot.x, pivot.y);
   ctx.lineTo(bike.rear.x, bike.rear.y);
-  const head = toWorld(STEERING_HEAD);
+  const head = toWorld(f, STEERING_HEAD);
   ctx.moveTo(head.x, head.y);
   ctx.lineTo(bike.front.x, bike.front.y);
   ctx.stroke();
@@ -442,7 +440,7 @@ function drawBody(ctx: CanvasRenderingContext2D): void {
   }
   ctx.stroke();
 
-  fillShape(ctx, TAIL, BIKE_RED);
+  fillShape(ctx, TAIL_END, BIKE_RED);
   fillShape(ctx, TANK, BIKE_RED);
   fillShape(ctx, SEAT, INK);
 
@@ -514,21 +512,22 @@ const SHADOW_FADE = 3;
 const SHADOW_DARK = 90;
 const SHADOW_LIGHT = 225;
 
-// wheel bottom height above line, 0 on ground
+// wheel bottom height above line; 0 while a wheel touches
 export function clearance(track: readonly Vec[], bike: Bike): number {
-  const gap = (w: Wheel): number => w.y - w.radius - groundHeight(track, w.x);
+  if (bike.rear.contact || bike.front.contact) return 0;
+  const gap = (w: Wheel): number => w.y - WHEEL_RADIUS - groundHeight(track, w.x);
   return Math.max(0, Math.min(gap(bike.rear), gap(bike.front)));
 }
 
 // grey line on track under wheels, lighter with height
 function drawShadow(ctx: CanvasRenderingContext2D, track: readonly Vec[], bike: Bike): void {
   const { rear, front } = bike;
-  const left = Math.min(rear.x - rear.radius, front.x - front.radius);
-  const right = Math.max(rear.x + rear.radius, front.x + front.radius);
+  const left = Math.min(rear.x, front.x) - WHEEL_RADIUS;
+  const right = Math.max(rear.x, front.x) + WHEEL_RADIUS;
   const fade = Math.min(1, clearance(track, bike) / SHADOW_FADE);
   const grey = Math.round(lerp(SHADOW_DARK, SHADOW_LIGHT, fade));
   const points: Vec[] = [{ x: left, y: groundHeight(track, left) }];
-  for (let i = firstVisible(track, left) + 1; i < track.length; i++) {
+  for (let i = segmentAt(track, left) + 1; i < track.length; i++) {
     const p = track[i] as Vec;
     if (p.x >= right) break;
     points.push(p);
@@ -545,11 +544,11 @@ function drawShadow(ctx: CanvasRenderingContext2D, track: readonly Vec[], bike: 
 function drawWheel(ctx: CanvasRenderingContext2D, w: Wheel): void {
   ctx.fillStyle = INK;
   ctx.beginPath();
-  ctx.arc(w.x, w.y, w.radius, 0, 2 * Math.PI);
+  ctx.arc(w.x, w.y, WHEEL_RADIUS, 0, 2 * Math.PI);
   ctx.fill();
   ctx.fillStyle = '#fff';
   ctx.beginPath();
-  ctx.arc(w.x, w.y, w.radius - TYRE, 0, 2 * Math.PI);
+  ctx.arc(w.x, w.y, WHEEL_RADIUS - TYRE, 0, 2 * Math.PI);
   ctx.fill();
 
   ctx.strokeStyle = INK;
@@ -558,7 +557,7 @@ function drawWheel(ctx: CanvasRenderingContext2D, w: Wheel): void {
   for (let i = 0; i < SPOKES; i++) {
     const a = w.angle + (2 * Math.PI * i) / SPOKES;
     ctx.moveTo(w.x + HUB * Math.cos(a), w.y + HUB * Math.sin(a));
-    ctx.lineTo(w.x + (w.radius - TYRE) * Math.cos(a), w.y + (w.radius - TYRE) * Math.sin(a));
+    ctx.lineTo(w.x + (WHEEL_RADIUS - TYRE) * Math.cos(a), w.y + (WHEEL_RADIUS - TYRE) * Math.sin(a));
   }
   ctx.stroke();
   ctx.lineWidth = LINE;

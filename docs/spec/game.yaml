@@ -11,7 +11,7 @@ design:
   - part: Settings
     does: >-
       Three settings. Difficulty has the levels Easy, Medium and Hard. League has the levels 100cc, 175cc, 220cc and 325cc.
-      Gravity has the levels 0.5G, 0.75G, 1G, 1.25G and 1.5G. The page opens on Medium, 175cc and 1G.
+      Gravity has the levels 0.5G, 0.75G, 1G, 1.25G and 1.5G. The page opens on Medium, 100cc and 1G. The original game also starts in its first league.
     cite: [gd2004]
   - part: Selector
     does: >-
@@ -19,16 +19,17 @@ design:
       The selector follows the style of render.yaml and stays clear of the distance display and the message.
   - part: Change
     does: >-
-      A click on a level starts a new ride at once with the new settings. The click does not keep the focus, so the ride keys go on to the ride.
+      A click on a level starts a new ride at once with the new settings. The buttons take no keyboard focus, from a click or from Tab, so the ride keys go on to the ride.
   - part: Ride
     does: The page opens on a ride. The bike drops onto the flat run-in of the track and the ride starts.
   - part: Distance
     does: >-
       The distance is the x of the front wheel past the start point, in whole metres. A crash stops the distance.
       The best distance is the highest distance of the session for the current set of settings.
+      The shell keeps one best distance for each set of settings, and the ride shows the one of its settings.
   - part: Crash and restart
     does: >-
-      A head crash shows the message Crashed. The physics runs on for one second, then a new ride starts on the same track. R starts a new ride at each moment.
+      A crash shows the message Crashed. The physics runs on for one second, then a new ride starts on the same track. R starts a new ride at each moment.
   - part: Pause
     does: When the page is hidden, the shell stops the loop. When the page shows again, the loop starts with an empty accumulator.
 
