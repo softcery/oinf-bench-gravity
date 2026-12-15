@@ -58,4 +58,23 @@ results:
   - text: The rest, drop and roll checks of physics-01 pass, and the lint passes.
     evidence: scripts/verify-physics.mjs
 
+  - text: The lean torque uses a simplified inertia. The first-step frame acceleration is 4.06 rad/s2 at 175cc against the league 5.0 rad/s2.
+    evidence: src/physics.ts
+  - text: The top speed check allows a frame speed 1.2 percent above the league top, so the acceptance "does not pass it" is not held.
+    evidence: scripts/verify-physics.mjs
+  - text: The lean check measures only the spin limit. It does not check the league acceleration or the effective inertia.
+    evidence: scripts/verify-physics.mjs
+  - text: At 325cc and 0.5G gas alone head-crashes at 1.88 s. The top-speed check runs gravity 1 only.
+    evidence: scripts/verify-physics.mjs
+  - text: The brake check only shows the average deceleration below the friction limit. It does not show that grip limits the stop.
+    evidence: scripts/verify-physics.mjs
+  - text: The lean result says 2.086 rad/s, and the current check prints 2.085. The result is not the current value.
+    evidence: scripts/verify-physics.mjs
+  - text: The lean check uses 175cc only. The 325cc limit of 8.4 rad/s is not checked.
+    evidence: scripts/verify-physics.mjs
+  - text: The task is in done while this audit records the 325cc and 0.5G flip and the brake and lean checks.
+    evidence: docs/tasks/done/physics-02-drive.yaml
+  - text: The task design names the physics document file, against the rule that a task names a layer or a concept.
+    evidence: docs/tasks/done/physics-02-drive.yaml
+
 references: {}

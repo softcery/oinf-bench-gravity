@@ -53,4 +53,31 @@ results:
   - text: The browser runs show no page error, and the click, key and best distance checks pass.
     evidence: scripts/shot.mjs
 
+  - text: The selector overlaps the Crashed message at a 480 by 320 viewport, against the game rule that it stays clear.
+    evidence: index.html
+  - text: The result claims click, key and best distance checks pass. The screenshot helper checks no click or best distance.
+    evidence: scripts/shot.mjs
+  - text: The scope says the task changes the shell only, but the steps add names to the physical inputs and tracks.
+    evidence: docs/tasks/progress/game-01-settings.yaml
+  - text: The settings pass the league and gravity names to physics, not the values that the design names.
+    evidence: src/shell.ts
+  - text: The selector font is 2.4 percent of the viewport height, and the distance display is 3.4 percent. The two do not share one scale.
+    evidence: index.html
+  - text: A new ride leaves the game time and the accumulator, so the flag phase and the first step carry over.
+    evidence: src/shell.ts
+  - text: A league or gravity click rebuilds the track, although only the difficulty changes the points.
+    evidence: src/shell.ts
+  - text: The selector allows 325cc and 0.5G. Gas alone flips the bike at 8 m and shows Crashed.
+    evidence: src/physics.ts
+  - text: A new ride at 0.5G or 1.5G starts at the 1G sag, so the bike settles after the click.
+    evidence: src/physics.ts
+  - text: The one-third sag holds at 1G only. At 0.5G the sag is 1/6 and at 1.5G it is 1/2.
+    evidence: scripts/verify-physics.mjs
+  - text: An ad-hoc browser run confirms the click, key and best-distance checks. The committed helper does not perform them.
+    evidence: scripts/shot.mjs
+  - text: The ride starts at rest on the line. The game design says the bike drops onto the run-in.
+    evidence: src/physics.ts
+  - text: The task design names the game document file, against the rule that a task names a layer or a concept.
+    evidence: docs/tasks/progress/game-01-settings.yaml
+
 references: {}

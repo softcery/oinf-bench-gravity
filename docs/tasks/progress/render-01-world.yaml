@@ -54,4 +54,25 @@ results:
   - text: The page logs no error in the browser runs, and the physics and tracks checks pass.
     evidence: Makefile
 
+  - text: The distance and best distance keep growing during the one-second crash hold, so the best can rise after the ride ends.
+    evidence: src/shell.ts
+  - text: The render frame reads game time and real frame time, two inputs that the architecture ride and render scope do not list.
+    evidence: src/render.ts
+  - text: A new ride leaves the game time and the accumulator, so the flag phase and the first step carry over.
+    evidence: src/shell.ts
+  - text: The loop clamps frame time to 0.1 s before the accumulator, a second cap that the architecture does not state.
+    evidence: src/shell.ts
+  - text: The screenshot helper holds one key at a time, so it cannot make the gas and lean back scene.
+    evidence: scripts/shot.mjs
+  - text: The clamp is copied in three layers, and the line search and height lookup are copied in two. One rule has several spellings.
+    evidence: src/render.ts
+  - text: The distance starts at the front-wheel position, not at the track start or flag. The design does not name the start point.
+    evidence: src/shell.ts
+  - text: The rest, gas, lean forward, lean back, jump and crash scenes were captured with no page error.
+    evidence: scripts/shot.mjs
+  - text: The plain bike result is superseded by render-02. The current render draws the bike and rider art.
+    evidence: src/render.ts
+  - text: The task design names the render and architecture document files, against the rule that a task names a layer or a concept.
+    evidence: docs/tasks/progress/render-01-world.yaml
+
 references: {}

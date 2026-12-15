@@ -53,4 +53,31 @@ results:
   - text: The rest, drop and roll checks pass, and the lint passes.
     evidence: scripts/verify-physics.mjs
 
+  - text: The world takes the league name and the gravity level and resolves them, not the league values and gravity that the design names.
+    evidence: src/physics.ts
+  - text: The track line type is a plain array. The x-strictly-increasing rule lives in the world constructor and in tests, not in the type.
+    evidence: src/physics.ts
+  - text: The derivation map in the physical inputs is not read by code or tests, so it can drift from the derived values.
+    evidence: src/inputs.ts
+  - text: The mass matrix solver throws on a singular matrix. No layer catches it, so one degenerate state stops the loop.
+    evidence: src/physics.ts
+  - text: The roll result above is stale. The current check reports 94.35 m and 36.85 s, not 111.05 m and 62.47 s.
+    evidence: scripts/verify-physics.mjs
+  - text: The rolling torque uses the fixed design gravity. A 5 m/s roll stops after 36.85 s at every gravity level.
+    evidence: src/inputs.ts
+  - text: A new world at 0.5G or 1.5G starts at the 1G sag, so the bike starts off equilibrium.
+    evidence: src/physics.ts
+  - text: The front rake, the rear rake and the rolling resistance have no source or derived formula in the physical inputs.
+    evidence: src/inputs.ts
+  - text: The one-third sag holds at 1G only. At 0.5G the sag is 1/6 and at 1.5G it is 1/2.
+    evidence: scripts/verify-physics.mjs
+  - text: The physics checks use gravity 1 only; the game exposes five gravity levels.
+    evidence: scripts/verify-physics.mjs
+  - text: The repository checks do not compare two worlds with one control sequence. A lockstep run matches.
+    evidence: scripts/verify-physics.mjs
+  - text: The task is in done while this audit records bugs in the rolling resistance, the initial travel and the input sources.
+    evidence: docs/tasks/done/physics-01-bike.yaml
+  - text: The task design names the physics document file, against the rule that a task names a layer or a concept.
+    evidence: docs/tasks/done/physics-01-bike.yaml
+
 references: {}
