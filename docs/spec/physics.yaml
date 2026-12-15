@@ -52,7 +52,7 @@ design:
   - part: Integration
     does: >-
       Each fixed step sums the forces and torques, then updates the velocities, then updates the positions with the new velocities.
-      This is semi-implicit Euler integration.
+      This is semi-implicit Euler integration. The step runs in substeps small enough that no wheel passes through the line.
     cite: [hairer2006]
   - part: Wheel contact
     does: >-
@@ -86,7 +86,7 @@ limits:
   - The league power and torque scale one measured engine by displacement. Real engines of one size differ.
 
 issues:
-  - text: The code does not build the sourced inputs, the gravity level, the leagues and the throttle ramp. It does not build the frame reaction in the air or the lean spin limit.
+  - text: The code does not build the frame points, the engine, the throttle ramp, the brake, the lean, the frame contact or the crash.
 
 references:
   hairer2006: Hairer, Lubich, Wanner 2006. Geometric Numerical Integration. Springer. doi 10.1007/3-540-30666-8
