@@ -45,5 +45,7 @@ results:
     evidence: src/shell.ts
   - text: The browser run clicks each row, rides on and crashes, with no page error.
     evidence: scripts/game-check.mjs
+  - text: The browser check proves the click starts a new ride and the keys move the bike, by the heads-up display distance.
+    evidence: scripts/game-check.mjs
 
 references: {}

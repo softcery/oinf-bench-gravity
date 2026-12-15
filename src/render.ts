@@ -1,11 +1,21 @@
 // Render layer: one frame of a ride as thin line art. The renderer owns the camera state.
 
 import { sourced } from './inputs.ts';
-import type { Axis, BikeState, TrackPoint, Vec, WheelBody, World } from './physics.ts';
+import {
+  type Axis,
+  type BikeState,
+  firstPointAtOrAfter,
+  lineHeightAt,
+  type TrackPoint,
+  type Vec,
+  type WheelBody,
+} from './physics.ts';
 
 // What the render reads of a ride. Render writes nothing back.
 export interface Ride {
-  world: World;
+  points: readonly TrackPoint[];
+  prevBike: BikeState;
+  bike: BikeState;
   distanceM: number;
   bestDistanceM: number;
   message: string | null;
@@ -165,29 +175,6 @@ function springStep(pos: number, vel: number, target: number, omega: number, dt:
   return [nextPos, nextVel];
 }
 
-// First index of a point at or after x, by binary search on the sorted line.
-function firstIndexAtLeast(points: readonly TrackPoint[], x: number): number {
-  let lo = 0;
-  let hi = points.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    const p = points[mid];
-    if (p !== undefined && p.x >= x) hi = mid;
-    else lo = mid + 1;
-  }
-  return lo;
-}
-
-// Line height at x from the track points, or null when x lies outside the line.
-function trackYAt(points: readonly TrackPoint[], x: number): number | null {
-  const at = firstIndexAtLeast(points, x);
-  const a = points[at - 1];
-  const b = points[at];
-  if (!a || !b) return null;
-  const t = (x - a.x) / (b.x - a.x);
-  return a.y + t * (b.y - a.y);
-}
-
 // Traces a path through points, closing it when asked.
 function tracePath(ctx: CanvasRenderingContext2D, pts: readonly Vec[], close: boolean): void {
   ctx.beginPath();
@@ -216,9 +203,9 @@ export class Renderer {
     this.ctx = ctx;
   }
 
-  draw(ride: Ride, prev: BikeState, bike: BikeState, fraction: number, dtS: number, size: ViewSize): void {
+  draw(ride: Ride, fraction: number, dtS: number, size: ViewSize): void {
     const t = Math.min(1, Math.max(0, fraction));
-    const pose = blendBike(prev, bike, t);
+    const pose = blendBike(ride.prevBike, ride.bike, t);
     const dt = Math.max(0, dtS);
     this.waveS += dt;
     // A new ride teleports the bike; the camera snaps instead of sweeping empty ground.
@@ -241,9 +228,9 @@ export class Renderer {
     const marginM = size.widthPx / 2 / scale + 2;
     const xMin = cam.x - marginM;
     const xMax = cam.x + marginM;
-    this.drawTerrain(ride.world.points, xMin, xMax, toScreen, size.dpr);
-    this.drawStartFlag(ride.world.points, xMin, xMax, toScreen, size.dpr);
-    this.drawShadow(pose, ride.world.points, toScreen, size.dpr);
+    this.drawTerrain(ride.points, xMin, xMax, toScreen, size.dpr);
+    this.drawStartFlag(ride.points, xMin, xMax, toScreen, size.dpr);
+    this.drawShadow(pose, ride.points, toScreen, size.dpr);
     this.drawBike(pose, this.poseLean, toScreen, scale, size.dpr);
     this.drawHud(ride, size);
   }
@@ -283,8 +270,8 @@ export class Renderer {
     const back: Vec[] = [];
     // Include the vertex before xMin and the one after xMax, so segments that straddle
     // the view borders draw across them.
-    const start = Math.max(0, firstIndexAtLeast(points, xMin) - 1);
-    const end = Math.min(points.length - 1, firstIndexAtLeast(points, xMax) + 1);
+    const start = Math.max(0, firstPointAtOrAfter(points, xMin) - 1);
+    const end = Math.min(points.length - 1, firstPointAtOrAfter(points, xMax) + 1);
     for (let i = start; i <= end; i++) {
       const p = points[i];
       if (!p) break;
@@ -318,7 +305,7 @@ export class Renderer {
     dpr: number,
   ): void {
     if (0 < xMin || 0 > xMax) return;
-    const baseY = trackYAt(points, 0);
+    const baseY = lineHeightAt(points, 0);
     if (baseY === null) return;
     const topY = baseY + POLE_HEIGHT_M;
     const ctx = this.ctx;
@@ -349,11 +336,11 @@ export class Renderer {
   // Grey line on track under bike, dark at rest, lighter with height.
   private drawShadow(pose: BikeState, points: readonly TrackPoint[], toScreen: (p: Vec) => Vec, dpr: number): void {
     const cx = pose.frame.pos.x;
-    const trackY = trackYAt(points, cx);
+    const trackY = lineHeightAt(points, cx);
     if (trackY === null) return;
     let height = Infinity;
     for (const wheel of [pose.front, pose.rear]) {
-      const wy = trackYAt(points, wheel.pos.x);
+      const wy = lineHeightAt(points, wheel.pos.x);
       if (wy === null) continue;
       height = Math.min(height, wheel.pos.y - wheel.radius - wy);
     }
@@ -365,7 +352,7 @@ export class Renderer {
     ctx.lineWidth = 3 * dpr;
     const pts: Vec[] = [];
     for (const x of [cx - SHADOW_HALF_M, cx, cx + SHADOW_HALF_M]) {
-      const y = trackYAt(points, x) ?? trackY;
+      const y = lineHeightAt(points, x) ?? trackY;
       pts.push(toScreen({ x, y: y + 0.012 }));
     }
     strokePolyline(ctx, pts);

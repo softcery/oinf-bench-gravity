@@ -51,7 +51,7 @@ results:
     evidence: scripts/render-check.mjs
   - text: The new ride keeps the best distance of the session and resets the distance to zero.
     evidence: scripts/render-check.mjs
-  - text: The lint and the headless checks pass after the fixes.
+  - text: The lint, the headless checks and the browser checks pass after the fixes.
     evidence: Makefile
 
 references: {}

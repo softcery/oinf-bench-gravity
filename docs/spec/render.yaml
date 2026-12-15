@@ -38,9 +38,9 @@ design:
 
 rules:
   - Draw the frame, the bike body and the rider in one transform, the frame pose. Do not move a part of the frame alone.
-  - Draw from the interpolated state only. Do not round positions to whole pixels.
+  - Draw from the interpolated state only. Do not round positions to whole pixels, except the font and the pad of the heads-up display.
   - The rider pose follows the same direction as the lean of the physics.
-  - Do not draw an object that the physics does not have, except the rider figure and the start flag.
+  - Do not draw an object the physics does not have, except the rider figure, the start flag and the shadow.
 
 limits:
   - The art is vector lines and arcs drawn in code. The game has no image files.

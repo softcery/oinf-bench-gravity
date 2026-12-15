@@ -53,7 +53,7 @@ try {
   const back = await blue();
   await page.keyboard.up('ArrowLeft');
   // Air phase: a new ride on the same track, gas and lean back held, shots at the probe windows.
-  // 20000 steps hold two air windows and skip the long crash walk.
+  // 20000 steps hold three air windows at this seed and skip the long crash walk.
   const windows = probe(20000).airWindows;
   if (windows.length < 2) {
     console.log('no air windows found by the probe');
@@ -75,7 +75,7 @@ try {
   };
   let n = 0;
   for (const step of windows) {
-    await at(((step - KEY_STEP) / 120) * 1000, `bike-air-${String.fromCharCode(97 + n)}`);
+    await at(((step - KEY_STEP) / 120) * 1000, `bike-air-${String(n).padStart(2, '0')}`);
     n += 1;
   }
   await page.keyboard.up('ArrowUp');

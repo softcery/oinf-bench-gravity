@@ -167,14 +167,16 @@ function frame(nowMs: number): void {
   extendTrack();
   updateRide();
   const view: Ride = {
-    world: ride.world,
+    points: ride.world.points,
+    prevBike,
+    bike: ride.world.bike,
     distanceM: ride.distanceM,
     bestDistanceM: bestDistances.get(settingsKey()) ?? 0,
     message: ride.message,
     // After crash physics runs neutral controls, so pose follows no lean.
     lean: ride.world.crashCause !== null ? 0 : controlsNow.lean,
   };
-  renderer.draw(view, prevBike, ride.world.bike, accumulatorS / stepS, dtS, viewSize());
+  renderer.draw(view, accumulatorS / stepS, dtS, viewSize());
 }
 
 const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyR']);

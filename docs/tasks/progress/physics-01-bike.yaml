@@ -51,7 +51,7 @@ results:
   - text: The headless check runs with node and type stripping, with no build step.
     evidence: scripts/physics-check.ts
   - text: The suspension axes are vertical, because no source gives the fork and swingarm angles.
-  - text: The physics issue list names the throttle ramp, the frame reaction and the lean spin limit as the remaining gaps.
+  - text: The physics issue list names the wheelie limit of the small leagues, the suspension angular momentum and the vertical axes as the remaining gaps.
     evidence: docs/spec/physics.yaml
 
 references: {}

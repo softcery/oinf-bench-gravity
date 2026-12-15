@@ -53,7 +53,7 @@ results:
     evidence: scripts/air-probe.ts
   - text: The render check lands its air shots on the probe windows and logs no page error.
     evidence: scripts/render-check.mjs
-  - text: The crash poll misses on this machine because a one-step key shift moves or removes the crash.
+  - text: The render check crashes deterministically at 0.5G and 325cc, because a one-step key shift moves or removes the crash of the probe timeline.
     evidence: scripts/render-check.mjs
   - text: The game document states the crash time as a limit of the game.
     evidence: docs/spec/game.yaml
