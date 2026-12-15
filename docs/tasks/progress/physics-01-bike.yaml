@@ -28,12 +28,30 @@ acceptance:
   - Dropped from 0.5 m onto the line, the bike comes to rest with one bounce at most.
   - Pushed to 5 m/s on the line, the bike rolls on for 3 s or more and slows to a stop.
 
-steps: []
+steps:
+  - Add the physical inputs file with the sourced values, the derived values and the league table.
+  - Build the world, the track line, the bike and the fixed step.
+  - Build the wheel contact and the grip on a flat line.
+  - Build a headless check of each acceptance check.
+  - Run the check and the lint, and fix every finding.
 
 limits:
   - The controls do not act until physics-02.
   - A wheel can pass through a thin spike or a sharp corner until physics-03.
 
-results: []
+results:
+  - text: The inputs file holds the sourced values of physics unchanged, and each derived input states its derivation.
+    evidence: src/inputs.ts
+  - text: The rest check passes, each spring sags one third of the travel within 10 percent.
+    evidence: scripts/physics-check.ts
+  - text: The drop check passes, the bike lands, hops once and rests.
+    evidence: scripts/physics-check.ts
+  - text: The roll check passes, the bike rolls past 3 s and stops after 35 s at 87 m.
+    evidence: scripts/physics-check.ts
+  - text: The headless check runs with node and type stripping, with no build step.
+    evidence: scripts/physics-check.ts
+  - text: The suspension axes are vertical, because no source gives the fork and swingarm angles.
+  - text: The physics issue list names the throttle ramp, the frame reaction and the lean spin limit as the remaining gaps.
+    evidence: docs/spec/physics.yaml
 
 references: {}
