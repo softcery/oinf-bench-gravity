@@ -8,24 +8,23 @@ title: example task
 # Task ids this task waits on. Empty list when none.
 after: []
 # One sentence. Why the task exists.
-purpose: Catch in lint what the reviews find by eye.
+purpose: Keep each task acceptance a checkable behaviour of the product.
 # Two sentences. What the task changes. What it does not change.
-scope: The task changes the document lint. It changes no system document.
+scope: The task changes the task scaffold. It changes no system document.
 
 # Design of the change. Same shape as a system document part. Layer and concept names, no file names.
 # cite lists keys from this file's references or from the domain system document.
 design:
-  - part: Rule ids
-    does: The lint reads each rule as a map with id and text. A repeated id in one file fails.
+  - part: Rule text
+    does: The scaffold states each rule as plain text with no id. The rationale documents carry the invariants.
     cite: [ste100]
-
-# Checkable statements. Each names a check or a number.
+# Checkable statements. Each names a behaviour and a number where one applies.
 acceptance:
-  - make lint fails on a file with a repeated rule id.
+  - Each task acceptance states a behaviour of the product, with a number where one applies.
 
 # One instruction each, in build order.
 steps:
-  - Add the rule id check to the document lint.
+  - Review each task acceptance against the documentation rules.
 
 # Constraints and assumptions.
 limits:
@@ -33,7 +32,7 @@ limits:
 
 # Filled during execution. text states the outcome. evidence, optional, gives a repository path.
 results:
-  - text: The lint reports 3 findings on docs/spec/_example.yaml.
+  - text: The scaffold carries eleven keys in order and passes the document lint.
 
 # One line per cited key the domain system document lacks. Authors, year. Title. Venue.
 references:

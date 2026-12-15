@@ -1,4 +1,6 @@
-import type { TrackLine, TrackPoint, WheelState, World } from './physics.ts';
+import { HEAD_POINT } from './inputs.ts';
+import { clamp, lineHeightAt, lineIndexAt, type TrackLine, type TrackPoint } from './line.ts';
+import type { WheelState, World } from './physics.ts';
 
 export type WheelPose = {
   readonly x: number;
@@ -65,7 +67,6 @@ type Offset = readonly [number, number];
 type RiderPose = {
   readonly hip: Point;
   readonly shoulder: Point;
-  readonly head: Point;
   readonly elbow: Point;
   readonly hand: Point;
   readonly knee: Point;
@@ -75,7 +76,6 @@ type RiderPose = {
 const NEUTRAL_RIDER: RiderPose = {
   hip: { x: -0.2, y: 0.26 },
   shoulder: { x: -0.08, y: 0.72 },
-  head: { x: 0, y: 0.9 },
   elbow: { x: 0.16, y: 0.55 },
   hand: { x: 0.47, y: 0.44 },
   knee: { x: 0.06, y: 0.1 },
@@ -85,7 +85,6 @@ const NEUTRAL_RIDER: RiderPose = {
 const FORWARD_RIDER: RiderPose = {
   hip: { x: -0.1, y: 0.28 },
   shoulder: { x: 0.1, y: 0.68 },
-  head: { x: 0.2, y: 0.82 },
   elbow: { x: 0.32, y: 0.58 },
   hand: { x: 0.47, y: 0.44 },
   knee: { x: 0.13, y: 0.1 },
@@ -95,7 +94,6 @@ const FORWARD_RIDER: RiderPose = {
 const BACK_RIDER: RiderPose = {
   hip: { x: -0.28, y: 0.25 },
   shoulder: { x: -0.26, y: 0.72 },
-  head: { x: -0.22, y: 0.9 },
   elbow: { x: 0.11, y: 0.58 },
   hand: { x: 0.47, y: 0.44 },
   knee: { x: 0, y: 0.1 },
@@ -103,10 +101,6 @@ const BACK_RIDER: RiderPose = {
 };
 
 type Spring = { readonly value: number; readonly velocity: number };
-
-function clamp(value: number, low: number, high: number): number {
-  return Math.min(high, Math.max(low, value));
-}
 
 function blend(from: number, to: number, alpha: number): number {
   return from + (to - from) * alpha;
@@ -160,37 +154,11 @@ export function capturePose(world: World): BikePose {
   };
 }
 
-function lowerBound(track: TrackLine, x: number): number {
-  let low = 0;
-  let high = track.length;
-  while (low < high) {
-    const middle = (low + high) >>> 1;
-    const point = track[middle];
-    if (point && point.x < x) low = middle + 1;
-    else high = middle;
-  }
-  return low;
-}
-
-function trackHeightAt(track: TrackLine, x: number): number {
-  if (track.length === 0) return 0;
-  const index = lowerBound(track, x);
-  if (index <= 0) return track[0]?.y ?? 0;
-  if (index >= track.length) return track[track.length - 1]?.y ?? 0;
-  const start = track[index - 1];
-  const end = track[index];
-  if (!start || !end) return 0;
-  const span = end.x - start.x;
-  if (span === 0) return start.y;
-  return start.y + ((x - start.x) / span) * (end.y - start.y);
-}
-
 function blendRider(from: RiderPose, to: RiderPose, amount: number): RiderPose {
   const mix = (a: Point, b: Point): Point => ({ x: blend(a.x, b.x, amount), y: blend(a.y, b.y, amount) });
   return {
     hip: mix(from.hip, to.hip),
     shoulder: mix(from.shoulder, to.shoulder),
-    head: mix(from.head, to.head),
     elbow: mix(from.elbow, to.elbow),
     hand: mix(from.hand, to.hand),
     knee: mix(from.knee, to.knee),
@@ -290,8 +258,8 @@ export class Renderer {
     const half = this.canvas.width / (2 * scale);
     const low = this.camera.x - half - 2;
     const high = this.camera.x + half + 2;
-    const start = Math.max(0, lowerBound(track, low) - 1);
-    const end = Math.min(track.length, lowerBound(track, high) + 1);
+    const start = Math.max(0, lineIndexAt(track, low) - 1);
+    const end = Math.min(track.length, lineIndexAt(track, high) + 1);
     if (end - start < 2) return;
     const vanish = { x: this.camera.x, y: this.camera.y + VANISH_DISTANCE };
     const back = (point: TrackPoint): Point => ({
@@ -337,7 +305,7 @@ export class Renderer {
     const scale = this.scale();
     let clearance = Number.POSITIVE_INFINITY;
     for (const wheel of pose.wheels) {
-      clearance = Math.min(clearance, wheel.y - wheel.radius - trackHeightAt(track, wheel.x));
+      clearance = Math.min(clearance, wheel.y - wheel.radius - lineHeightAt(track, wheel.x));
     }
     const height = Math.max(0, clearance);
     const touching = pose.wheels.some((wheel) => wheel.contact);
@@ -352,7 +320,7 @@ export class Renderer {
     context.beginPath();
     for (let index = 0; index <= samples; index += 1) {
       const x = from + ((to - from) * index) / samples;
-      const y = this.screenY(trackHeightAt(track, x));
+      const y = this.screenY(lineHeightAt(track, x));
       if (index === 0) context.moveTo(this.screenX(x), y);
       else context.lineTo(this.screenX(x), y);
     }
@@ -521,6 +489,7 @@ export class Renderer {
     const lean = clamp(this.riderLean, -1, 1);
     const pose =
       lean >= 0 ? blendRider(NEUTRAL_RIDER, FORWARD_RIDER, lean) : blendRider(NEUTRAL_RIDER, BACK_RIDER, -lean);
+    const head = HEAD_POINT;
     const context = this.context;
     context.lineCap = 'round';
     context.lineJoin = 'round';
@@ -533,7 +502,7 @@ export class Renderer {
     context.lineWidth = 0.055;
     this.strokePath([
       [pose.shoulder.x, pose.shoulder.y],
-      [pose.head.x, pose.head.y],
+      [head.x, head.y],
     ]);
     context.lineWidth = 0.06;
     this.strokePath([
@@ -556,17 +525,17 @@ export class Renderer {
     context.strokeStyle = SEAT_BLACK;
     context.lineWidth = 0.015;
     context.beginPath();
-    context.arc(pose.head.x, pose.head.y, 0.105, 0, 2 * Math.PI);
+    context.arc(head.x, head.y, 0.105, 0, 2 * Math.PI);
     context.fill();
     context.stroke();
     context.fillStyle = VISOR_DARK;
     context.beginPath();
     this.trace(
       [
-        [pose.head.x + 0.03, pose.head.y + 0.055],
-        [pose.head.x + 0.095, pose.head.y + 0.005],
-        [pose.head.x + 0.085, pose.head.y - 0.035],
-        [pose.head.x + 0.02, pose.head.y - 0.02],
+        [head.x + 0.03, head.y + 0.055],
+        [head.x + 0.095, head.y + 0.005],
+        [head.x + 0.085, head.y - 0.035],
+        [head.x + 0.02, head.y - 0.02],
       ],
       true,
     );
@@ -627,7 +596,7 @@ export class Renderer {
       context.textAlign = 'center';
       context.textBaseline = 'middle';
       context.font = `${Math.round(size * 1.45)}px sans-serif`;
-      context.fillText(message, width / 2, height / 5);
+      context.fillText(message, width / 2, height / 3);
     }
   }
 }

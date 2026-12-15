@@ -66,7 +66,7 @@ limits:
   - The ASD-STE100 approved word list is not in the repository. Vocabulary checks run by eye until it is.
   - The lint counts sentence words. It does not check grammar, voice or tense.
   - docs/issues holds free markdown. No schema check runs on it.
-  - A scaffold file, prefix _, holds illustrative content. The adopter deletes it.
+  - A scaffold file, prefix _, holds illustrative content. It stays as the reference template, and no product document copies it.
 
 issues: []
 

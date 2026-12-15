@@ -14,6 +14,7 @@ design:
   - part: Source layout
     does: >-
       One source file per layer, named as its layer, in the source folder. The physical inputs of the bike have their own file.
+      The track line type and its queries have one file, shared by each layer that reads the line.
       A file that grows too large becomes a folder of the same name, with the same imports.
   - part: Controls
     does: The controls are two axes, throttle and lean. Each axis is minus one, zero or plus one. Shell passes them to physics on each step.
@@ -27,8 +28,10 @@ design:
   - part: Interpolation
     does: Render gets the bike before and after the last step and the remaining accumulator as a fraction of one step. It draws the bike at that fraction between the two.
     cite: [fiedler2004]
+  - part: Clocks
+    does: The game clock advances only by fixed physics steps. The shell gives render the real time since the last frame for the camera and rider ease.
   - part: Ride
-    does: The ride is the physics world, the distance, the best distance, the message and the lean axis. Render needs nothing else.
+    does: The ride is the physics world, the distance, the best distance, the message, the lean axis and the game clock.
   - part: Build
     does: >-
       Vite builds TypeScript in strict mode into static files. The game has no runtime dependencies and no server.
@@ -37,9 +40,9 @@ design:
 rules:
   - Physics and tracks do not read the clock or the DOM. Tracks takes its random numbers from its seed only.
   - The same control sequence gives the same ride on one browser.
-  - Render does not change the ride.
-  - Only the shell owns the loop. No other layer calls the animation frame or a timer.
-  - No step of the work depends on a person who plays the game. The agent confirms the behaviour in headless runs and screenshots.
+  - Do not let render change the ride.
+  - Only the shell owns the loop. Do not call the animation frame or a timer in another layer.
+  - Do not make a step of the work depend on a person who plays the game. The agent confirms the behaviour in headless runs and screenshots.
   - Do not add a runtime dependency.
 
 limits:

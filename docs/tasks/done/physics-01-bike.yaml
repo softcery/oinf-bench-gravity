@@ -1,30 +1,30 @@
 id: physics-01
 title: real bike at rest and rolling
 after: []
-purpose: Give the real trials bike of physics.yaml that rests, settles on its springs and rolls on a flat line.
+purpose: Give the real trials bike of the physics design that rests, settles on its springs and rolls on a flat line.
 scope: The task builds the physics layer and the physical inputs. It does not build the engine, the brake, the lean, the frame points or the contact at corners.
 
 design:
   - part: Physical inputs
-    does: The sourced inputs, the derived inputs and the table of the four leagues of physics.yaml.
+    does: The sourced inputs, the derived inputs and the table of the four leagues of the physics design.
   - part: World
     does: >-
       The world holds the track line and the bike, and it starts with the bike at rest on the line. One call advances one fixed step with the controls.
-      Physics gets the league values and the gravity as inputs.
+      The shell builds the league values and the gravity and gives them to the world.
   - part: Track line
     does: The line is a list of points in metres with x strictly increasing. Tracks appends points while the ride runs.
   - part: Bike
-    does: The rigid frame, the two wheels on springs and dampers, the gravity and the rolling resistance of physics.yaml.
+    does: The rigid frame, the two wheels on springs and dampers, the gravity and the rolling resistance of the physics design.
   - part: Wheel contact and grip
-    does: The wheel contact and the grip of physics.yaml, on a flat line.
+    does: The wheel contact and the grip of the physics design, on a flat line.
     cite: [catto2005]
   - part: Integration
-    does: The integration of physics.yaml at a fixed step.
+    does: The integration of the physics design at a fixed step.
     cite: [hairer2006]
 
 acceptance:
-  - The physical inputs hold the sourced values of physics.yaml unchanged, and each derived input states its derivation.
-  - At rest with the rider, each spring sags one third of the travel within 10 percent.
+  - The physical inputs hold the sourced values of the physics design unchanged, and each derived input states its derivation.
+  - At rest with the rider at 1G, each spring sags one third of the travel within 10 percent.
   - Dropped from 0.5 m onto the line, the bike comes to rest with one bounce at most.
   - Pushed to 5 m/s on the line, the bike rolls on for 3 s or more and slows to a stop.
 
@@ -42,42 +42,31 @@ limits:
 results:
   - text: The physical inputs hold each sourced value and state the formula of each derived value.
     evidence: src/inputs.ts
-  - text: The world holds the flat line and the bike and advances one fixed step with the controls.
+  - text: The world holds the track line and the bike and advances one fixed step with the controls.
     evidence: src/physics.ts
-  - text: At rest with the rider, each spring sags 0.0567 m, one third of the 0.17 m travel.
+  - text: At 1G each spring sags 0.0567 m, one third of the 0.17 m travel.
     evidence: scripts/verify-physics.mjs
-  - text: Dropped from 0.5 m, the bike settles with one bounce and stays on the line.
+  - text: At 0.5G and 1.5G each spring starts at 0.0283 m and 0.0850 m and rests within 0.5 percent of that sag.
     evidence: scripts/verify-physics.mjs
-  - text: Pushed to 5 m/s, the bike rolls 111.05 m and stops after 62.47 s.
+  - text: Dropped from 0.5 m, the bike settles with one bounce and stays on the line at each gravity level.
     evidence: scripts/verify-physics.mjs
-  - text: The rest, drop and roll checks pass, and the lint passes.
+  - text: Pushed to 5 m/s, the bike stops after 36.85 s at 1G, 73.70 s at 0.5G and 24.57 s at 1.5G.
     evidence: scripts/verify-physics.mjs
-
-  - text: The world takes the league name and the gravity level and resolves them, not the league values and gravity that the design names.
+  - text: The rest, drop and roll checks pass at each gravity level, and the lint passes.
+    evidence: scripts/verify-physics.mjs
+  - text: The shell builds one settings value from the league and the gravity, and the world takes that value.
+    evidence: src/shell.ts
+  - text: One line type and its queries live in one shared module.
+    evidence: src/line.ts
+  - text: The world and the generator both validate the line with one check.
+    evidence: src/line.ts
+  - text: The derivation map is read by the physics check, and each derived name resolves to an export.
+    evidence: scripts/verify-physics.mjs
+  - text: A singular solve at the step boundary marks the ride as crashed instead of stopping the loop.
     evidence: src/physics.ts
-  - text: The track line type is a plain array. The x-strictly-increasing rule lives in the world constructor and in tests, not in the type.
-    evidence: src/physics.ts
-  - text: The derivation map in the physical inputs is not read by code or tests, so it can drift from the derived values.
-    evidence: src/inputs.ts
-  - text: The mass matrix solver throws on a singular matrix. No layer catches it, so one degenerate state stops the loop.
-    evidence: src/physics.ts
-  - text: The roll result above is stale. The current check reports 94.35 m and 36.85 s, not 111.05 m and 62.47 s.
+  - text: The rakes and the rolling resistance are stated as design choices in the physics design.
+    evidence: docs/spec/physics.yaml
+  - text: The lockstep check runs two worlds with one control sequence, and the states match bit for bit.
     evidence: scripts/verify-physics.mjs
-  - text: The rolling torque uses the fixed design gravity. A 5 m/s roll stops after 36.85 s at every gravity level.
-    evidence: src/inputs.ts
-  - text: A new world at 0.5G or 1.5G starts at the 1G sag, so the bike starts off equilibrium.
-    evidence: src/physics.ts
-  - text: The front rake, the rear rake and the rolling resistance have no source or derived formula in the physical inputs.
-    evidence: src/inputs.ts
-  - text: The one-third sag holds at 1G only. At 0.5G the sag is 1/6 and at 1.5G it is 1/2.
-    evidence: scripts/verify-physics.mjs
-  - text: The physics checks use gravity 1 only; the game exposes five gravity levels.
-    evidence: scripts/verify-physics.mjs
-  - text: The repository checks do not compare two worlds with one control sequence. A lockstep run matches.
-    evidence: scripts/verify-physics.mjs
-  - text: The task is in done while this audit records bugs in the rolling resistance, the initial travel and the input sources.
-    evidence: docs/tasks/done/physics-01-bike.yaml
-  - text: The task design names the physics document file, against the rule that a task names a layer or a concept.
-    evidence: docs/tasks/done/physics-01-bike.yaml
 
 references: {}

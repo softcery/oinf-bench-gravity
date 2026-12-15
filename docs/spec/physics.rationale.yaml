@@ -8,88 +8,91 @@ idea: >-
 invariants:
   - The frame shape never changes.
   - Each motion comes from a force or a torque. No rule sets a speed, an angle or a position to a target.
-  - Each physical input has a source or derives from sourced inputs. Only the throttle ramp and the lean are arcade inputs.
+  - The engine and lean pushes stop at their limits.
+  - Each physical input has a source, derives from sourced inputs, or states itself as a design choice. The throttle ramp and the lean are the only arcade inputs.
   - No body passes through the track.
+  - A physics step stays cheap enough for the fixed-step loop.
+  - One substep resolves the contacts of each body.
   - Each motion comes from a design the agent can confirm in a headless run.
 
 decisions:
   - decision: How the values are set
-    chosen: Real values from published sources. The agent derives the rest from them and does not tune them to a feel.
+    chosen: Real values from published sources. The agent derives the rest from them. The rakes and the rolling resistance are stated design choices.
     rejected:
       - option: Plausible values that the agent chooses and calibrates to the feel
-        reason: Each build then has a different bike, so the leagues and the gravity levels mean different things in each build.
+        reason: It breaks the invariant that each input has a source or a stated choice, because each build then has a different bike.
       - option: The constants of the original game
-        reason: Its units come from a truss of point masses and fixed point steps. They do not map one to one onto a rigid body model.
+        reason: It breaks the invariant that each input has a source in this bike, because its units describe a truss of point masses and fixed point steps.
     sources: [beta2015, dirtrider2020]
   - decision: The scale of the bike
     chosen: A trials bike at real size and real gravity.
     rejected:
       - option: The light and slow bike of a free feel target
-        reason: The original game converts to a 1.32 m wheelbase and 0.85 g, close to a real trials bike. A free target breaks the sourced inputs.
+        reason: It breaks the invariant that each input has a source, because the original game converts to a 1.32 m wheelbase and 0.85 g, close to a real trials bike.
     sources: [gd2004, beta2015]
   - decision: The engine
     chosen: One gear with the wheel torque of first gear, capped by the peak power and cut at the top spin.
     rejected:
       - option: A drive torque with no power cap
-        reason: The bike then accelerates at full force up to the top spin, and the leagues differ in torque only.
+        reason: It breaks the invariant that each motion comes from a force, because the top speed then comes from a free choice and the leagues differ in torque only.
       - option: A gearbox with gear changes
-        reason: The player has no gear keys. First gear of a trials bike reaches 31 km/h at peak power, the speed range of the original game.
+        reason: It breaks the invariant that each motion comes from a force, because a gear change sets a speed target, and the player has no gear keys.
     sources: [beta2015, dirtrider2020]
   - decision: The league values
     chosen: Power and torque of one measured 294 cc trials engine scaled by displacement. Top speed and lean from the original game, converted to SI.
     rejected:
       - option: Torque factors of the original game
-        reason: Its torque cap is never reached, because its drive decays faster than it ramps. The leagues of the original differ in top speed and lean.
+        reason: It breaks the invariant that each input has a source, because its torque cap is never reached and the leagues differ in top speed and lean only.
       - option: A power figure per league from a maker
-        reason: Makers do not publish the power of trials bikes. One dyno run is the only published measurement.
+        reason: It breaks the invariant that each input has a source, because makers do not publish the power of trials bikes and one dyno run is the only measurement.
     sources: [dirtrider2020, gd2004]
   - decision: The model of the bike
     chosen: One rigid frame body and two wheel point masses, each joined to the frame by a spring and a damper.
     rejected:
       - option: A truss of point masses joined by springs, as in the original game
-        reason: The frame bends, and stiff frame springs need very small steps and shake. That breaks the invariant that the frame shape never changes.
+        reason: It breaks the invariant that the frame shape never changes, because the frame bends and stiff frame springs need very small steps.
       - option: One rigid body for the whole bike
-        reason: The bike has no suspension, so each landing gives a hard bounce. The wheelie and the landing lose their feel.
+        reason: It breaks the invariant that each motion comes from a force, because a rigid bike has no spring motion and each landing gives a hard bounce.
   - decision: The grip model
     chosen: Friction on the slip, limited by the friction coefficient times the normal impulse.
     rejected:
       - option: A fixed blend of the wheel surface speed and the ground speed
-        reason: The blend gives the same grip on a steep climb and on flat ground, and the wheels never spin or skid.
+        reason: It breaks the invariant that each motion comes from a force, because the blend gives the same grip on a climb and on flat ground and the wheels never slip.
       - option: No slip, the wheel rolls without sliding
-        reason: The engine then sets the bike speed through the spin, which is a target speed. That breaks the invariant that each motion comes from a force.
+        reason: It breaks the invariant that each motion comes from a force, because the engine then sets the bike speed through the spin.
   - decision: How lean turns the bike
     chosen: An arcade torque on the frame that gives the lean acceleration of the league and falls to zero at the lean spin limit.
     rejected:
       - option: A shift of the rider mass only, as on a real bike
-        reason: A mass shift in the air does not turn the bike, so the player loses control of the landing angle.
+        reason: It breaks the invariant that each motion comes from a torque, because a mass shift in the air does not turn the bike and the player loses the landing angle.
       - option: A constant torque
-        reason: A held key then spins the bike faster and faster. The original game stops the lean push at a spin limit.
+        reason: It breaks the invariant that a key push stops at a limit, because a held key then spins the bike faster and faster.
     sources: [gd2004]
   - decision: The engine and brake reaction
     chosen: The reaction torque acts on the frame at each moment, on the ground and in the air.
     rejected:
       - option: The reaction acts only while the rear wheel touches the ground
-        reason: A real bike pitches up on gas and down on brake in the air. Removing it breaks the real model with no gain.
+        reason: It breaks the invariant that each motion comes from a force, because a real bike pitches up on gas and down on brake in the air.
   - decision: The throttle
     chosen: A ramp of 0.2 s from zero to full torque and back.
     rejected:
       - option: Full torque at once
-        reason: The keys give on or off only. Full torque at once flips the bike on a tap, and the original game ramps the torque.
+        reason: It breaks the invariant that each motion comes from a force, because on or off keys with full torque flip the bike on a tap.
     sources: [gd2004]
   - decision: The protection against tunnelling
     chosen: Substeps short enough that no body passes through a thin part of the track.
     rejected:
       - option: A continuous collision test along the path of each body
-        reason: It is more code for the same result, because the speeds of the bike are low and the substep count stays small.
+        reason: It breaks the invariant that one substep resolves the contacts of each body, because the path test adds a second collision pass.
       - option: No protection
-        reason: A fast fall onto a thin spike passes through it. That breaks the invariant that no body passes through the track.
+        reason: It breaks the invariant that no body passes through the track, because a fast fall onto a thin spike passes through it.
   - decision: The integrator
     chosen: Semi-implicit Euler at a fixed step.
     rejected:
       - option: Explicit Euler
-        reason: It adds energy to each spring, so the suspension oscillates more on each step.
+        reason: It breaks the invariant that each motion comes from a force, because explicit Euler adds energy to each spring and the suspension shakes.
       - option: Runge-Kutta of fourth order
-        reason: It costs four force passes per step, and the contacts break its accuracy. Semi-implicit Euler keeps the springs stable at this step size.
+        reason: It breaks the invariant that a step stays cheap, because four force passes per step and broken contact accuracy give no gain.
     sources: [hairer2006]
 
 tests:

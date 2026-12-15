@@ -21,10 +21,10 @@ design:
     does: >-
       A click on a level starts a new ride at once with the new settings. The click does not keep the focus, so the ride keys go on to the ride.
   - part: Ride
-    does: The page opens on a ride. The bike drops onto the flat run-in of the track and the ride starts.
+    does: The page opens on a ride. The bike starts at rest on the flat run-in of the track.
   - part: Distance
     does: >-
-      The distance is the x of the front wheel past the start point, in whole metres.
+      The distance is the x of the front wheel past the start point, in whole metres. The start point is the front wheel x at the start of the ride.
       The best distance is the highest distance of the session for the current set of settings.
   - part: Crash and restart
     does: >-

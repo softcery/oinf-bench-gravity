@@ -1,0 +1,45 @@
+domain: render
+
+idea: >-
+  Render draws one frame from the interpolated bike and the live track. It uses thin line art on one canvas, with no image files and no rounding of positions.
+  The camera follows the frame on a critically damped spring, and the rider pose eases with the lean axis.
+
+invariants:
+  - Render changes no state of the ride.
+  - Render draws from the interpolated bike only.
+  - Render draws each frame in one pass.
+  - The game ships as static files with no image assets.
+  - The bike and the rider sit in one frame transform.
+  - The helmet marks the crash point.
+  - The message clears the selector.
+
+decisions:
+  - decision: The drawing surface
+    chosen: One canvas with vector lines and arcs drawn in code.
+    rejected:
+      - option: Image files for the bike and the rider
+        reason: It breaks the invariant that the game ships as static files with no image assets, because each image needs a load path and a scale.
+      - option: A DOM node for each part
+        reason: It breaks the invariant that render draws each frame in one pass, because each node update moves work into the browser layout.
+  - decision: The rider and the crash point
+    chosen: The helmet sits on the physical frame head point, and the body eases between three poses.
+    rejected:
+      - option: A helmet that follows the rider pose
+        reason: It breaks the invariant that the helmet marks the crash point, because the drawn head and the physical head then differ under lean.
+  - decision: The message place
+    chosen: The message sits at one third of the height, below the selector.
+    rejected:
+      - option: The message at one fifth of the height
+        reason: It breaks the invariant that the message clears the selector, because the two overlap on a narrow viewport.
+
+tests:
+  - test: Browser screenshots at 960 by 540 and 480 by 320.
+    found: The scene draws at each size, and the message clears the selector at the narrow size.
+
+prior_art:
+  - product: Gravity Defied, Codebrew Software, 2004
+    confirms: Thin line art on a plain background reads well at a small size.
+
+risks:
+  - risk: The drawn art departs from the physical shape.
+    effect: The player reads a contact that the helmet does not show. One head point serves both.

@@ -1,0 +1,41 @@
+domain: documentation
+
+idea: >-
+  Each fact has one current statement in one place. A system document states the target design, and a task states the work and the result.
+  A machine check reads the schema, the key order, the sentence length, the banned words and the citation keys.
+
+invariants:
+  - Each fact has one current statement.
+  - The schema and the key order are checkable.
+  - A task acceptance is a checkable behaviour of the product.
+  - The task template is checkable.
+  - A reference has authors, year, title and venue.
+
+decisions:
+  - decision: The language of the documents
+    chosen: YAML for system and task documents, with plain sentences in the active voice.
+    rejected:
+      - option: Markdown for each domain document
+        reason: It breaks the invariant that the schema and the key order are checkable, because free text has no keys for the lint to read.
+  - decision: The place of a finding
+    chosen: A gap between design and code goes into the issues list of the owning domain, and a fix goes into a task.
+    rejected:
+      - option: A finding in a task result only
+        reason: It breaks the invariant that each fact has one current statement, because the domain design then states a rule that the code does not keep.
+  - decision: The task scaffold
+    chosen: The scaffold stays as the reference template and no product document copies it.
+    rejected:
+      - option: A scaffold that the adopter deletes
+        reason: It breaks the invariant that the task template is checkable, because each adopter then keeps a different copy of the scaffold.
+
+tests:
+  - test: The document lint over the spec and task folders.
+    found: The schema, the key order, the sentence length, the banned words and the citation keys pass.
+
+prior_art:
+  - product: ISO/IEC/IEEE 29148, 2018
+    confirms: A document with purpose, scope and a checkable requirement set is readable and testable.
+
+risks:
+  - risk: A document states a value that the code no longer uses.
+    effect: A reader trusts a false number. The task results and the checks carry the current values.

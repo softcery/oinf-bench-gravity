@@ -1,20 +1,21 @@
 id: render-02
 title: bike and rider art
 after: [render-01]
-purpose: Draw the bike and the rider as render.yaml states, with a rider pose that follows the lean.
-scope: The task changes the render layer. It does not change the physics or the terrain drawing.
+purpose: Draw the bike and the rider as the render design states, with a rider pose that follows the lean.
+scope: The task changes the render layer and the render-to-shell seam. It does not change the physics or the terrain drawing.
 
 design:
   - part: Bike
-    does: The bike shapes of render.yaml in frame coordinates, drawn in one transform with the frame pose.
+    does: The bike shapes of the render design in frame coordinates, drawn in one transform with the frame pose.
   - part: Rider
-    does: The rider of render.yaml with a neutral, a lean forward and a lean back pose. The pose eases between them with the lean axis.
+    does: The rider of the render design with a neutral, a lean forward and a lean back pose. The pose eases between them with the lean axis.
   - part: Shadow
-    does: The shadow of render.yaml.
+    does: The shadow of the render design.
 
 acceptance:
-  - The game shows the bike and rider of render.yaml at rest, with lean forward, with lean back and in the air.
+  - The game shows the bike and rider of the render design at rest, with lean forward, with lean back and in the air.
   - The rider moves forward with lean forward and back with lean back.
+  - The drawn helmet sits on the physical head point that ends the ride.
 
 steps:
   - Draw the bike body, fork and swingarm in one frame transform.
@@ -34,34 +35,23 @@ results:
     evidence: src/render.ts
   - text: Render draws the blue rider with a yellow helmet and a dark visor, and eases the pose between neutral, forward and back.
     evidence: src/render.ts
+  - text: The helmet sits on the physical head point, and the neck joins the shoulder to that point.
+    evidence: src/render.ts
   - text: The rider moves forward and low with lean forward, and back with straight arms with lean back.
     evidence: src/render.ts
   - text: Render draws a grey shadow on the track, dark when a wheel touches and lighter with height.
     evidence: src/render.ts
   - text: The shell passes the lean axis to render, and the physics and terrain drawing do not change.
     evidence: src/shell.ts
-  - text: The game shows the bike and rider at rest, with lean forward, with lean back and in the air.
-    evidence: scripts/shot.mjs
+  - text: The scope includes the render-to-shell seam that passes the lean axis.
+    evidence: docs/tasks/progress/render-02-bike.yaml
+  - text: The render rule excepts the rider, flag, shadow and display from the world-object rule.
+    evidence: docs/spec/render.yaml
+  - text: The render rationale states the head point and the message place.
+    evidence: docs/spec/render.rationale.yaml
+  - text: The browser check holds two keys at once and captures the rest, lean and air scenes with no page error.
+    evidence: scripts/verify-browser.mjs
   - text: The screenshots show the rest, lean and air scenes, and the page logs no error.
     evidence: scripts/shot.mjs
-  - text: The architecture document includes the lean axis in the ride, and the render document has no open issue.
-    evidence: docs/spec/architecture.yaml
-
-  - text: The drawn rider head does not follow the physical head point. Under lean back the gap is 0.35 m, so the crash can fire away from the helmet.
-    evidence: src/render.ts
-  - text: The render rule forbids an object the physics does not have but excepts only the rider and flag. The shadow and display are drawn anyway.
-    evidence: docs/spec/render.yaml
-  - text: The scope says the task changes the render layer only, but the step and result add the lean pass in the shell.
-    evidence: docs/tasks/progress/render-02-bike.yaml
-  - text: The bike and rider screenshots are not stored, and the helper cannot hold two keys for the lean and gas scene.
-    evidence: scripts/shot.mjs
-  - text: The domain issue lists are empty while this audit records gaps between design and code.
-    evidence: docs/spec/render.yaml
-  - text: The render document has no rationale file, although three other domains do.
-    evidence: docs/spec/render.yaml
-  - text: The rest, lean forward, lean back and a 325cc Hard jump were captured with no page error.
-    evidence: scripts/shot.mjs
-  - text: The task design names the render document file, against the rule that a task names a layer or a concept.
-    evidence: docs/tasks/progress/render-02-bike.yaml
 
 references: {}

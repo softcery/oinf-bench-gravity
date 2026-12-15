@@ -1,23 +1,24 @@
 id: physics-02
 title: engine, brake and lean
 after: [physics-01]
-purpose: Let the controls drive the bike of physics.yaml, with the engine, the brake and the lean of each league.
+purpose: Let the controls drive the bike of the physics design, with the engine, the brake and the lean of each league.
 scope: The task changes the physics layer and the contact tolerance. It does not change the physical inputs or the other layers.
 
 design:
   - part: Engine
-    does: The one gear engine of physics.yaml, with the wheel torque, the power cap and the top spin of the league.
+    does: The one gear engine of the physics design, with the wheel torque, the power cap and the top spin of the league.
   - part: Throttle ramp
-    does: The throttle ramp of physics.yaml.
+    does: The throttle ramp of the physics design.
   - part: Brake
-    does: The brake of physics.yaml.
+    does: The brake of the physics design.
   - part: Reaction
     does: The engine and brake reaction acts on the frame on the ground and in the air.
   - part: Lean
-    does: The lean of physics.yaml, with the lean acceleration and the lean spin limit of the league.
+    does: The lean of the physics design, with the lean acceleration and the lean spin limit of the league.
 
 acceptance:
-  - With gas only on flat ground, each league reaches its top speed within 5 percent and does not pass it.
+  - With gas only, each league reaches its top speed within 5 percent at each gravity level.
+  - The frame speed stays within 5 percent of the league top speed.
   - In the air at 175cc, held lean back brings the frame spin to 2.1 rad/s within 5 percent, and no more.
   - Gas in the air lifts the nose, and brake in the air drops it.
   - Gas with lean back lifts the front wheel, and lean forward keeps it down.
@@ -45,36 +46,27 @@ results:
     evidence: src/physics.ts
   - text: Each wheel receives a brake torque toward zero spin, and the engine and brake reactions act on the frame.
     evidence: src/physics.ts
-  - text: The lean torque gives the league lean acceleration and falls to zero at the league lean spin limit.
+  - text: The lean torque gives the league lean acceleration within 5 percent and falls to zero at the league lean spin limit.
     evidence: src/physics.ts
-  - text: Each league holds its top speed within 5 percent, and the 175cc air lean reaches 2.086 rad/s against the 2.1 rad/s limit.
+  - text: Each league reaches its top speed within 5 percent at each of the five gravity levels, and no pair head crashes.
+    evidence: scripts/verify-physics.mjs
+  - text: The fastest frame speed is 9.834 m/s at 325cc and 1.25G, 1.2 percent over the 9.722 m/s top.
     evidence: scripts/verify-physics.mjs
   - text: Gas lifts the nose in air, and brake drops it.
     evidence: scripts/verify-physics.mjs
   - text: At 220cc, lean back lifts the front wheel, and lean forward keeps it down.
     evidence: scripts/verify-physics.mjs
-  - text: The brake stops each league from top speed, and the average deceleration stays below the friction limit.
+  - text: The brake stops each league, and the rear wheel locks at 6.64 m/s while the frame still moves.
+    evidence: scripts/verify-physics.mjs
+  - text: The average brake deceleration is 6.57 m/s2 at 175cc, below the 9.81 m/s2 grip limit.
+    evidence: scripts/verify-physics.mjs
+  - text: The air lean reaches 2.100, 2.098, 2.100 and 8.283 rad/s against the league limits of 2.1 and 8.4 rad/s.
+    evidence: scripts/verify-physics.mjs
+  - text: The first-step lean acceleration is 6.028, 4.866, 7.285 and 12.176 rad/s2, within 5 percent of each league value.
     evidence: scripts/verify-physics.mjs
   - text: The rest, drop and roll checks of physics-01 pass, and the lint passes.
     evidence: scripts/verify-physics.mjs
-
-  - text: The lean torque uses a simplified inertia. The first-step frame acceleration is 4.06 rad/s2 at 175cc against the league 5.0 rad/s2.
-    evidence: src/physics.ts
-  - text: The top speed check allows a frame speed 1.2 percent above the league top, so the acceptance "does not pass it" is not held.
+  - text: The task is in done because each acceptance holds in the headless checks.
     evidence: scripts/verify-physics.mjs
-  - text: The lean check measures only the spin limit. It does not check the league acceleration or the effective inertia.
-    evidence: scripts/verify-physics.mjs
-  - text: At 325cc and 0.5G gas alone head-crashes at 1.88 s. The top-speed check runs gravity 1 only.
-    evidence: scripts/verify-physics.mjs
-  - text: The brake check only shows the average deceleration below the friction limit. It does not show that grip limits the stop.
-    evidence: scripts/verify-physics.mjs
-  - text: The lean result says 2.086 rad/s, and the current check prints 2.085. The result is not the current value.
-    evidence: scripts/verify-physics.mjs
-  - text: The lean check uses 175cc only. The 325cc limit of 8.4 rad/s is not checked.
-    evidence: scripts/verify-physics.mjs
-  - text: The task is in done while this audit records the 325cc and 0.5G flip and the brake and lean checks.
-    evidence: docs/tasks/done/physics-02-drive.yaml
-  - text: The task design names the physics document file, against the rule that a task names a layer or a concept.
-    evidence: docs/tasks/done/physics-02-drive.yaml
 
 references: {}

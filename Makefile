@@ -6,7 +6,8 @@ lint:
 	uv run --with pyyaml python scripts/doc-lint.py
 	npm run --silent lint
 
-# headless physics and track checks.
+# headless physics, track and browser checks.
 test:
 	node scripts/verify-physics.mjs
 	node scripts/verify-tracks.mjs
+	node scripts/verify-browser.mjs

@@ -7,9 +7,7 @@ import {
   SUSPENSION_TRAVEL,
   WHEEL_RADIUS,
 } from './inputs.ts';
-
-export type TrackPoint = { readonly x: number; readonly y: number };
-export type TrackLine = TrackPoint[];
+import { assertTrackLine, type TrackLine } from './line.ts';
 
 export const DIFFICULTY_NAMES = ['easy', 'medium', 'hard'] as const;
 
@@ -76,8 +74,8 @@ export const RANGE_DERIVATIONS: Record<FeatureKind, string> = {
   stepUp: '0.45 of the wheel radius, and 0.075 of the energy height, the smaller',
   stepDown: '1.2 wheel radii, and half the energy height, the smaller',
   pit: 'four wheel radii, and a quarter of the energy height, the smaller',
-  ramp: 'half the energy height',
-  drop: 'half the energy height',
+  ramp: 'one third of the energy height',
+  drop: 'one third of the energy height',
   spike: '0.4 of the wheel radius, and 0.07 of the energy height, the smaller',
 };
 
@@ -90,8 +88,8 @@ function pairTops(league: League, gravityLevel: GravityLevel): RangeTops {
     stepUp: Math.min(WHEEL_RADIUS * 0.45, energy * 0.075),
     stepDown: Math.min(WHEEL_RADIUS * 1.2, energy / 2),
     pit: Math.min(WHEEL_RADIUS * 4, energy / 4),
-    ramp: energy / 2,
-    drop: energy / 2,
+    ramp: energy / 3,
+    drop: energy / 3,
     spike: Math.min(WHEEL_RADIUS * 0.4, energy * 0.07),
   };
 }
@@ -304,6 +302,7 @@ export class TrackGenerator {
       this.join();
       this.feature();
     }
+    assertTrackLine(this.track);
   }
 
   private join(): void {

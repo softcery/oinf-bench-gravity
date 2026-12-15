@@ -1,5 +1,7 @@
+import { GRAVITY_LEVELS, LEAGUES, physicsSettings } from '../src/inputs.ts';
+import { assertTrackLine } from '../src/line.ts';
 import { World } from '../src/physics.ts';
-import { FEATURE_KINDS, FEATURES, RANGE_TOPS, TrackGenerator } from '../src/tracks.ts';
+import { FEATURE_KINDS, FEATURES, RANGE_DERIVATIONS, RANGE_TOPS, TrackGenerator } from '../src/tracks.ts';
 
 function report(name, ok, detail) {
   process.stdout.write(`${ok ? 'ok' : 'FAIL'} ${name}: ${detail}\n`);
@@ -40,6 +42,7 @@ function meanFraction(generator, low, high) {
     if (Math.abs(point.x * 1000 - Math.round(point.x * 1000)) > 1e-9) millimetres = false;
     if (Math.abs(point.y * 1000 - Math.round(point.y * 1000)) > 1e-9) millimetres = false;
   }
+  assertTrackLine(generator.track);
   report('x increases', increasing, `${generator.track.length} points`);
   report('whole millimetres', millimetres, 'each x and y is a whole millimetre');
   const first = generator.track[0];
@@ -49,7 +52,10 @@ function meanFraction(generator, low, high) {
   const kinds = new Set(generator.features.map((span) => span.kind));
   const table = new Set(FEATURES.map((input) => input.kind));
   const covered = FEATURE_KINDS.every((kind) => table.has(kind)) && table.size === FEATURE_KINDS.length;
-  report('table covers each kind', covered, `${table.size} of ${FEATURE_KINDS.length} kinds`);
+  const derived = FEATURE_KINDS.every(
+    (kind) => typeof RANGE_DERIVATIONS[kind] === 'string' && RANGE_DERIVATIONS[kind].length > 0,
+  );
+  report('table covers each kind', covered && derived, `${table.size} of ${FEATURE_KINDS.length} kinds`);
   report('each kind appears', kinds.size === FEATURE_KINDS.length, `${kinds.size} of ${FEATURE_KINDS.length} kinds`);
 }
 
@@ -130,11 +136,11 @@ function isolate(generator, span) {
   return { track, exit };
 }
 
-function pass(track, exit, gravityLevel, lean) {
-  const world = new World(track, '100cc', gravityLevel);
+function pass(track, exit, league, gravityLevel) {
+  const world = new World(track, physicsSettings(league, gravityLevel));
   const steps = Math.round(15 / world.stepSeconds);
   for (let step = 0; step < steps; step += 1) {
-    world.step({ throttle: 1, lean });
+    world.step({ throttle: 1, lean: 0 });
     if (world.crash === 'head') return false;
     if (world.frame.position.x > exit + 2) return true;
   }
@@ -156,19 +162,20 @@ function pass(track, exit, gravityLevel, lean) {
       tested += 1;
       size = span.size;
       const { track, exit } = isolate(generator, span);
-      for (const gravityLevel of [0.5, 1.5]) {
-        let through = false;
-        for (const lean of [0, -1, 1]) through = pass(track, exit, gravityLevel, lean) || through;
-        if (!through) {
-          ok = false;
-          process.stdout.write(`  stuck: ${kind} seed ${seeds[index]} at ${gravityLevel}G\n`);
+      for (const league of Object.keys(LEAGUES)) {
+        for (const gravityLevel of GRAVITY_LEVELS) {
+          const through = pass(track, exit, league, gravityLevel);
+          if (!through) {
+            ok = false;
+            process.stdout.write(`  stuck: ${kind} seed ${seeds[index]} at ${league} ${gravityLevel}G\n`);
+          }
         }
       }
     }
     report(
       `${kind} alone`,
       ok && tested === seeds.length,
-      `${tested} shapes near ${size.toFixed(3)} m at the ${RANGE_TOPS[kind].toFixed(3)} m top`,
+      `${tested} shapes near ${size.toFixed(3)} m at the ${RANGE_TOPS[kind].toFixed(3)} m top, four leagues and five gravity levels`,
     );
   }
 }

@@ -1,4 +1,12 @@
-import { FIXED_STEP, GRAVITY_LEVELS, type GravityLevel, LEAGUE_NAMES, type LeagueName } from './inputs.ts';
+import {
+  FIXED_STEP,
+  GRAVITY_LEVELS,
+  type GravityLevel,
+  LEAGUE_NAMES,
+  type LeagueName,
+  physicsSettings,
+} from './inputs.ts';
+import { clamp } from './line.ts';
 import { type Controls, World } from './physics.ts';
 import { type BikePose, capturePose, Renderer } from './render.ts';
 import { DIFFICULTY_NAMES, type DifficultyName, TrackGenerator } from './tracks.ts';
@@ -29,7 +37,7 @@ type Settings = {
 const settings: Settings = { difficulty: 'medium', league: '175cc', gravity: 1 };
 
 let generator = createTrack(settings.difficulty);
-let world = new World(generator.track, settings.league, settings.gravity);
+let world = new World(generator.track, physicsSettings(settings.league, settings.gravity));
 let previous: BikePose = capturePose(world);
 let startX = world.wheels[0].position.x;
 let distance = 0;
@@ -61,10 +69,6 @@ const GRAVITY_CHOICES: readonly Choice<GravityLevel>[] = GRAVITY_LEVELS.map((lev
   value: level,
   label: `${level}G`,
 }));
-
-function clamp(value: number, low: number, high: number): number {
-  return Math.min(high, Math.max(low, value));
-}
 
 function createTrack(difficulty: DifficultyName): TrackGenerator {
   const track = new TrackGenerator(TRACK_SEED, difficulty);
@@ -120,19 +124,22 @@ function buildSelector(): void {
 }
 
 function applySetting<K extends keyof Settings>(key: K, value: Settings[K]): void {
+  const rebuild = key === 'difficulty' && settings.difficulty !== value;
   settings[key] = value;
-  generator = createTrack(settings.difficulty);
+  if (rebuild) generator = createTrack(settings.difficulty);
   newRide();
   buildSelector();
 }
 
 function newRide(): void {
-  world = new World(generator.track, settings.league, settings.gravity);
+  world = new World(generator.track, physicsSettings(settings.league, settings.gravity));
   previous = capturePose(world);
   startX = world.wheels[0].position.x;
   distance = 0;
   crashSeconds = 0;
   message = null;
+  gameTime = 0;
+  accumulator = 0;
   renderer.reset();
 }
 
@@ -141,6 +148,7 @@ function extendTrack(): void {
 }
 
 function updateDistance(): void {
+  if (world.crash !== 'none') return;
   distance = Math.max(0, Math.floor(world.wheels[0].position.x - startX));
   if (distance > bestDistance()) bestDistances.set(settingsKey(), distance);
 }
@@ -150,8 +158,9 @@ function stepRide(): void {
   world.step(readControls());
   gameTime += FIXED_STEP;
   extendTrack();
-  updateDistance();
-  if (world.crash === 'head') {
+  if (world.crash === 'none') {
+    updateDistance();
+  } else {
     message = 'Crashed';
     crashSeconds += FIXED_STEP;
     if (crashSeconds >= CRASH_HOLD) newRide();
@@ -159,6 +168,12 @@ function stepRide(): void {
 }
 
 function draw(alpha: number, elapsed: number): void {
+  canvas.dataset.distance = String(distance);
+  canvas.dataset.best = String(bestDistance());
+  canvas.dataset.message = message ?? '';
+  canvas.dataset.crash = world.crash;
+  canvas.dataset.air = world.wheels.every((wheel) => !wheel.contact) ? 'true' : 'false';
+  canvas.dataset.lean = String(world.crash === 'none' ? readControls().lean : 0);
   renderer.draw({
     world,
     previous,
@@ -175,7 +190,7 @@ function draw(alpha: number, elapsed: number): void {
 
 function loop(now: number): void {
   animation = requestAnimationFrame(loop);
-  const elapsed = clamp((now - lastTime) / 1000, 0, 0.1);
+  const elapsed = Math.max(0, (now - lastTime) / 1000);
   lastTime = now;
   accumulator += elapsed;
   let steps = 0;

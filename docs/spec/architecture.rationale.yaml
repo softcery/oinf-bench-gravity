@@ -8,7 +8,9 @@ idea: >-
 invariants:
   - The game time advances only by fixed physics steps.
   - Each layer has one job, and the dependencies point toward physics.
-  - Render reads the ride and the track only, and writes nothing back.
+  - Render reads the ride, the step fraction, the real frame time and the track, and writes nothing back.
+  - The motion is smooth at each refresh rate.
+  - Render draws each frame in one pass.
   - No step of the work needs a person. Each value comes from a physical input or a headless run.
   - The game ships as static files with no runtime dependency.
 
@@ -22,36 +24,36 @@ decisions:
     chosen: Four layers, physics, tracks, render and shell, each in one source file named as its layer.
     rejected:
       - option: A separate input layer
-        reason: Key handling is a few lines with one user, the shell. A layer for it adds a seam and gives no gain.
+        reason: It breaks the invariant that each layer has one job, because key handling has one user and a layer for it adds a seam with no job.
       - option: A separate game layer
-        reason: The game rules are a crash restart and a distance count. They fit in the shell, and a layer for them adds a seam with no gain.
+        reason: It breaks the invariant that each layer has one job, because the game rules are a distance count and a restart with one reader.
       - option: One folder per layer with many small files from the start
-        reason: Files split before the code exists guess the wrong seams. A file becomes a folder when it grows.
+        reason: It breaks the invariant that each layer has one job, because a guessed seam splits one job before the job exists.
   - decision: A game engine
     chosen: No engine. The game has its own loop, physics and drawing code.
     rejected:
       - option: Phaser or a similar engine
-        reason: The engine owns the loop and the physics, and the feel of the bike comes from these two. It adds a runtime dependency.
+        reason: It breaks the invariant that the game ships with no runtime dependency, and the engine then owns the loop and the feel.
   - decision: The physics engine
     chosen: Own physics of a frame and two wheels.
     rejected:
       - option: A general rigid body engine, such as Box2D, Planck.js or Matter.js
-        reason: Grip, lean in the air and the head crash are game rules that a general solver does not express. Tuning goes through solver internals, and a thin line track lets fast wheels pass through.
+        reason: It breaks the invariant that each layer has one job, because grip, lean and the head crash go through solver internals. A thin line also lets fast wheels pass through.
   - decision: The game loop
     chosen: A fixed step with interpolation in render.
     rejected:
       - option: A variable step, equal to the frame time
         reason: The feel changes with the refresh rate and the same keys give different rides. That breaks the invariant that the game time advances only by fixed steps.
       - option: A fixed step with no interpolation
-        reason: When the refresh rate is not a multiple of the step rate, the bike moves by uneven amounts per frame and looks like it shakes.
+        reason: It breaks the invariant that the motion is smooth at each refresh rate, because the bike moves by uneven amounts per frame.
     sources: [fiedler2004]
   - decision: The drawing surface
     chosen: Canvas 2D for the ride and the heads-up display.
     rejected:
       - option: WebGL or Pixi
-        reason: The scene is a few hundred lines and arcs. A GPU layer adds code or a dependency and gives no visible gain.
+        reason: It breaks the invariant that the game ships with no runtime dependency, and a GPU layer gives no visible gain on a few lines and arcs.
       - option: SVG
-        reason: The scene changes each frame. Updating many DOM nodes each frame is slower than one canvas draw and gives no gain.
+        reason: It breaks the invariant that render draws each frame in one pass, because each frame updates many DOM nodes instead of one canvas.
 
 prior_art:
   - product: Gravity Defied, Codebrew Software, 2004

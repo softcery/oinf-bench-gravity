@@ -1,28 +1,30 @@
 id: game-01
 title: settings selector
 after: [render-01]
-purpose: Let the player choose the difficulty, the league and the gravity of game.yaml from the selector.
-scope: The task changes the shell. It does not change the physics, the tracks, the render layer or the ride keys.
+purpose: Let the player choose the difficulty, the league and the gravity of the game design from the selector.
+scope: The task changes the shell, the league and gravity name lists in the physical inputs, and the difficulty names in tracks. It does not change the physics model, the track generator or the render layer.
 
 design:
   - part: Selector
-    does: The selector of game.yaml, with one row each for the difficulty, the league and the gravity.
+    does: The selector of the game design, with one row each for the difficulty, the league and the gravity.
   - part: Settings
     does: Each level passes its difficulty setting to tracks, and its league values and gravity to physics.
   - part: Change
-    does: The change of game.yaml. A click starts a new ride and leaves the focus on the page.
+    does: The change of the game design. A click starts a new ride and leaves the focus on the page.
   - part: Best distance
-    does: The best distance of game.yaml, one for each set of settings.
+    does: The best distance of the game design, one for each set of settings.
 
 acceptance:
   - The selector shows at the top right with the current levels selected, at the start, during a ride and after a crash.
   - A click on a level selects it and starts a new ride, and the ride keys then move the bike.
   - The track points change with the difficulty setting only.
+  - The selector stays clear of the message at a 480 by 320 viewport.
+  - Gas only moves the 325cc bike at 0.5G to its top speed without a crash.
   - The page logs no error.
 
 steps:
-  - Add the league names and the gravity levels to the physical inputs, and the difficulty names to the tracks.
-  - Add the settings of game.yaml to the shell, with Medium, 175cc and 1G as the start levels.
+  - Add the league names and the gravity levels to the physical inputs, and the difficulty names to tracks.
+  - Add the settings of the game design to the shell, with Medium, 175cc and 1G as the start levels.
   - Add one row of buttons per setting to the shell, over the canvas at the top right.
   - Pass the difficulty to the track and the league and gravity to the physics on each change.
   - Keep one best distance for each set of settings.
@@ -34,15 +36,19 @@ limits:
 results:
   - text: The page shows three rows of buttons at the top right, with Medium, 175cc and 1G selected at the start.
     evidence: index.html
-  - text: The selector keeps the top right corner during a ride and in front of the Crashed message.
+  - text: The selector stays at the top right during a ride and after a crash.
+    evidence: src/shell.ts
+  - text: The selector font and the distance font share the 3.4 percent height scale.
     evidence: index.html
-  - text: The selector grows with the window height, as the distance display does, so the two keep one style.
-    evidence: index.html
+  - text: The message sits at one third of the height, below the selector, and the narrow check finds no overlap.
+    evidence: scripts/verify-browser.mjs
   - text: The click starts a new ride and the button keeps no focus, so the ride keys move the bike.
     evidence: src/shell.ts
-  - text: A ride takes the difficulty of the track and the league and gravity of the physics from the settings.
+  - text: A ride takes the difficulty of the track and the league values and gravity of the physics from the settings.
     evidence: src/shell.ts
   - text: The shell rebuilds the rows from the settings after a click, so each row shows one selected level.
+    evidence: src/shell.ts
+  - text: The shell rebuilds the track only when the difficulty changes, and a league or gravity click reuses the line.
     evidence: src/shell.ts
   - text: The track takes the seed and the difficulty only, so the league and gravity leave the points unchanged.
     evidence: src/tracks.ts
@@ -50,34 +56,17 @@ results:
     evidence: src/shell.ts
   - text: Each gravity level and each league name comes from one list in the physical inputs.
     evidence: src/inputs.ts
-  - text: The browser runs show no page error, and the click, key and best distance checks pass.
-    evidence: scripts/shot.mjs
-
-  - text: The selector overlaps the Crashed message at a 480 by 320 viewport, against the game rule that it stays clear.
-    evidence: index.html
-  - text: The result claims click, key and best distance checks pass. The screenshot helper checks no click or best distance.
-    evidence: scripts/shot.mjs
-  - text: The scope says the task changes the shell only, but the steps add names to the physical inputs and tracks.
-    evidence: docs/tasks/progress/game-01-settings.yaml
-  - text: The settings pass the league and gravity names to physics, not the values that the design names.
+  - text: The shell builds one settings value and passes it to physics, not the setting names.
     evidence: src/shell.ts
-  - text: The selector font is 2.4 percent of the viewport height, and the distance display is 3.4 percent. The two do not share one scale.
-    evidence: index.html
-  - text: A new ride leaves the game time and the accumulator, so the flag phase and the first step carry over.
+  - text: A new ride resets the game clock and the accumulator.
     evidence: src/shell.ts
-  - text: A league or gravity click rebuilds the track, although only the difficulty changes the points.
-    evidence: src/shell.ts
-  - text: The selector allows 325cc and 0.5G. Gas alone flips the bike at 8 m and shows Crashed.
-    evidence: src/physics.ts
-  - text: A new ride at 0.5G or 1.5G starts at the 1G sag, so the bike settles after the click.
-    evidence: src/physics.ts
-  - text: The one-third sag holds at 1G only. At 0.5G the sag is 1/6 and at 1.5G it is 1/2.
+  - text: The browser check passes the click, key, best distance, crash freeze and narrow viewport checks with no page error.
+    evidence: scripts/verify-browser.mjs
+  - text: The physics check sweeps all four leagues and five gravity levels, and the 325cc and 0.5G pair does not crash on gas.
     evidence: scripts/verify-physics.mjs
-  - text: An ad-hoc browser run confirms the click, key and best-distance checks. The committed helper does not perform them.
-    evidence: scripts/shot.mjs
-  - text: The ride starts at rest on the line. The game design says the bike drops onto the run-in.
-    evidence: src/physics.ts
-  - text: The task design names the game document file, against the rule that a task names a layer or a concept.
-    evidence: docs/tasks/progress/game-01-settings.yaml
+  - text: A new ride starts at the sag of the selected gravity.
+    evidence: scripts/verify-physics.mjs
+  - text: The game design states that the bike starts at rest on the run-in.
+    evidence: docs/spec/game.yaml
 
 references: {}
