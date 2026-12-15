@@ -1,0 +1,54 @@
+id: tracks-01
+title: endless track generator
+after: [physics-03]
+purpose: Generate one endless angular track from a seed that gets harder with distance, on the curve of the difficulty setting.
+scope: The task builds the tracks layer. It reads the physical inputs and changes no other layer.
+
+design:
+  - part: Generator
+    does: The generator reads a seed and a difficulty setting. It starts the line with the flat run-in and adds features ahead of a given x.
+  - part: Random numbers
+    does: A mulberry32 generator from the seed gives integer random numbers, and the generator rounds each point to whole millimetres.
+  - part: Features
+    does: The generator uses the feature table, the difficulty curves of Easy, Medium and Hard, and the angular shapes of tracks.yaml.
+  - part: Joining piece
+    does: A short rough piece joins two features and returns the line toward the run-in height.
+  - part: Range tops
+    does: The generator takes each range top from the league and gravity pair that limits it most.
+
+acceptance:
+  - Two tracks from one seed and one difficulty setting give the same points.
+  - The track is angular and grows harder with distance. Hard gives larger features earlier than Easy.
+  - Each feature kind is passable alone on 100cc at 0.5G and at 1.5G.
+
+steps:
+  - Build the seeded random numbers, the difficulty curves and the feature table.
+  - Build the nine angular feature shapes and the rough joining piece.
+  - Derive each range top from the league and gravity pair that limits it most.
+  - Add the generator that adds features ahead of a given x.
+  - Run headless checks of determinism, angularity, difficulty and passability.
+
+limits:
+  - A pair of hard features in a row can still stop the bike.
+
+results:
+  - text: The generator gives the same points for one seed and one difficulty setting on each run.
+    evidence: scripts/verify-tracks.mjs
+  - text: The line has whole millimetre points, and x strictly increases from the run-in.
+    evidence: src/tracks.ts
+  - text: The line starts with 12 m of flat run-in, joins features with rough ground and never repeats a kind in a row.
+    evidence: scripts/verify-tracks.mjs
+  - text: The line changes slope at each of 3277 checked segment joins and holds 868 different segment lengths.
+    evidence: scripts/verify-tracks.mjs
+  - text: The mean feature fraction on Medium rises from 0.53 to 0.81 with distance, and Hard starts at 0.73 against 0.39 for Easy.
+    evidence: scripts/verify-tracks.mjs
+  - text: Each of the nine feature kinds passes alone in five shapes on 100cc at 0.5G and 1.5G with gas and a lean input.
+    evidence: scripts/verify-tracks.mjs
+  - text: The line stays between -3.9 m and 1.5 m over 3000 m, so a long ride keeps a common level.
+    evidence: scripts/verify-tracks.mjs
+  - text: Each range top is the lowest cap of the four leagues and five gravity levels.
+    evidence: src/tracks.ts
+  - text: The tracks checks and the physics checks pass, and the lint passes.
+    evidence: Makefile
+
+references: {}

@@ -24,6 +24,8 @@ design:
   - part: Feature shape
     does: >-
       Each feature is built from straight segments of uneven length with sudden changes of slope. A short rough piece joins two features.
+  - part: Elevation
+    does: The joining piece returns the line toward the run-in height, so a long ride keeps a common level.
   - part: Rounding
     does: The generator uses integer random numbers and rounds each point to whole millimetres. The same seed gives the same points on each browser engine.
 
@@ -36,7 +38,6 @@ limits:
   - The range tops make each feature passable alone. A pair of hard features in a row can still stop the bike.
   - On Easy with a strong league, the track is far below what the bike can do.
 
-issues:
-  - text: The code has one difficulty curve and derives the range tops from one bike, not from each league and gravity.
+issues: []
 
 references: {}

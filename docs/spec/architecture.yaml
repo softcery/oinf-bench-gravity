@@ -48,7 +48,7 @@ limits:
   - The game has no sound.
 
 issues:
-  - text: The code builds the physics layer and the canvas size. It does not build tracks, render, the loop or the selector.
+  - text: The code builds the physics layer, the tracks layer and the canvas size. It does not build render, the loop or the selector.
 
 references:
   fiedler2004: Fiedler 2004. Fix Your Timestep. Gaffer On Games
