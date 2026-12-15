@@ -1,20 +1,23 @@
 id: tracks-01
 title: endless track generator
 after: [physics-01]
-purpose: Generate one endless angular track from a seed that gets harder with distance.
-scope: The task writes src/tracks.ts. It reads src/inputs.ts and changes no other file.
+purpose: Generate one endless angular track from a seed that gets harder with distance, on the curve of the difficulty setting.
+scope: The task builds the tracks layer. It reads the physical inputs and changes no other layer.
 
 design:
   - part: Generator
-    does: createTrack(seed) returns the generator state with the run-in. extend(track, x) adds features ahead of x.
+    does: The generator starts from a seed and a difficulty setting with the run-in. It adds features ahead of a given x.
   - part: Random numbers
     does: Mulberry32 from the seed, with integer output and points rounded to whole millimetres.
   - part: Features
-    does: The feature table, the difficulty, the range tops and the angular shapes of tracks.yaml.
+    does: The feature table, the difficulty curves of Easy, Medium and Hard, and the angular shapes of tracks.yaml.
+  - part: Range tops
+    does: The range tops of tracks.yaml, each from the league and gravity pair that limits it most.
 
 acceptance:
-  - Two tracks from one seed give the same points.
-  - The track is angular, grows harder with distance and stays passable for the bike.
+  - Two tracks from one seed and one difficulty setting give the same points.
+  - The track is angular and grows harder with distance. Hard gives larger features earlier than Easy.
+  - In headless runs, a scripted rider passes each feature kind alone on 100cc at 0.5G and at 1.5G.
 
 steps: []
 

@@ -5,7 +5,7 @@ description: Remove slop from docs. Style only. Facts, numbers and sources stay.
 Remove slop from: $ARGUMENTS. If no scope is given, use all the docs of the project. Change the style only. Do not change, remove or check facts.
 
 1. State the files in scope. Get the user's confirmation.
-2. Rewrite each doc from start to end, to the style block of `CLAUDE.md`.
+2. Rewrite each doc from start to end, to the language rules of `docs/spec/documentation.yaml`.
    - Remove drama, opinion, metaphor, story, hedging, filler and comments on the text itself.
    - Remove AI patterns: "not X, it is Y", adverbs, code that "wants", "every" or "always" with no number, short punchy closing lines.
    - Keep facts, numbers, units, sources, code, commands and paths exactly. Do not add a number or a detail that the source does not give.

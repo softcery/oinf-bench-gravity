@@ -13,7 +13,7 @@
     "lint": "biome check && tsc",
     "lint:fix": "biome check --write",
     "format": "biome format --write",
-    "agent": "pi --agent-dir .pi/agent --no-context-files --append-system-prompt CLAUDE.md"
+    "agent": "pi --agent-dir .pi/agent --no-context-files --append-system-prompt AGENTS.md"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

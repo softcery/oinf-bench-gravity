@@ -1,27 +1,33 @@
 id: physics-01
-title: bike that rides on a flat line
+title: real bike on a flat line
 after: []
-purpose: Give a bike that rides, brakes, leans and lifts its front wheel on a flat line, with the feel of physics.yaml.
-scope: The task writes src/inputs.ts and src/physics.ts. It does not write the frame points, the crash or the contact at corners.
+purpose: Give the real trials bike of physics.yaml that rides, brakes, leans and lifts its front wheel on a flat line.
+scope: The task builds the physics layer and the physical inputs. It does not build the frame points, the crash or the contact at corners.
 
 design:
   - part: Physical inputs
-    does: src/inputs.ts exports the physical inputs of the bike. The agent chooses plausible values and calibrates them to the feel.
+    does: The sourced inputs, the derived inputs and the table of the four leagues of physics.yaml.
   - part: World
     does: >-
-      createWorld(line) returns the world with the track line and the bike at rest on it. step(world, controls) advances one fixed step.
-      controls has throttle and lean, each -1, 0 or 1.
+      The world holds the track line and the bike, and it starts with the bike at rest on the line. One call advances one fixed step with the controls.
+      Physics gets the league values and the gravity as inputs.
   - part: Track line
-    does: The line is an array of points in metres with x strictly increasing. Tracks appends points while the ride runs.
+    does: The line is a list of points in metres with x strictly increasing. Tracks appends points while the ride runs.
   - part: Bike
-    does: The rigid frame, the two wheels on springs and dampers, the engine, the brake, the rolling resistance and the lean of physics.yaml.
+    does: >-
+      The rigid frame, the two wheels on springs and dampers, the engine, the throttle ramp, the brake, the rolling resistance and the lean of physics.yaml.
+      The engine and brake reaction acts on the frame on the ground and in the air.
   - part: Wheel contact and grip
     does: The wheel contact and the grip of physics.yaml, on a flat line.
     cite: [catto2005]
 
 acceptance:
-  - On a flat line the bike rests, rides, brakes and leans with the feel of physics.yaml.
-  - With gas held, the front wheel lifts and comes back down.
+  - The physical inputs hold the sourced values of physics.yaml unchanged, and each derived input states its derivation.
+  - At rest with the rider, each spring sags one third of the travel within 10 percent.
+  - In headless runs with gas only on flat ground, each league reaches its top speed within 5 percent and does not pass it.
+  - In the air at 175cc, held lean back reaches a frame spin of 2.1 rad/s within 5 percent in a headless run, and no more.
+  - In headless runs, gas in the air lifts the nose and brake in the air drops it.
+  - In headless runs, gas with lean back lifts the front wheel, and lean forward keeps it down.
 
 steps: []
 

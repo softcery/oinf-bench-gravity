@@ -4,12 +4,12 @@ A browser motorbike trials game in the spirit of Gravity Defied (Codebrew, 2004)
 
 The spec is in `docs/spec/`: `architecture`, `physics`, `game`, `tracks`, `render`. Work follows the template flow below.
 
-Built for Claude Code, from the Softcery agentic coding template.
+From the Softcery agentic coding template. Each harness gets `AGENTS.md` as its only project instructions.
 
 ## pi harness
 - Set `OPENROUTER_API_KEY`, then run `npm run agent -- [pi args]`. It starts pi 1.10.0 from `node_modules`.
 - pi uses `.pi/agent` as its config directory and does not read `~/.pi`. Sessions, auth and caches stay in `.pi/agent`, ignored by git.
-- The script loads `CLAUDE.md` of this folder only, not the context files of parent folders.
+- The script appends `AGENTS.md` of this folder to the system prompt and loads no other context file.
 - `.pi/agent/settings.json`: model `openrouter/qwen/qwen4-35b-a3b`, thinking `high`, tools grep, find and ls, and `.claude/commands` as `/design`, `/execute`, `/audit`, `/ref`, `/deslop`.
 - `.pi/agent/models.json`: OpenRouter routes this model to bf16 providers only, with no fallback.
 
@@ -23,7 +23,7 @@ Built for Claude Code, from the Softcery agentic coding template.
 ## Structure
 ```
 - README.md
-- CLAUDE.md            instructions, style, rules
+- AGENTS.md            project instructions
 - Makefile
 - scripts
     - comment-budget.py
@@ -78,7 +78,7 @@ Split a large task into phases in one file, or into several files linked by `aft
 - `/deslop` rewrites docs to the style. Facts, numbers, sources and code stay unchanged.
 
 ## Setup
-1. Write CLAUDE.md for the project. Fill the `<project>` block.
+1. Write AGENTS.md for the project.
 2. Run Claude Code with `--system-prompt "-"` to drop the default prompt.
 3. Add the project linters to `make lint`, for example ruff, eslint, clippy. One target serves the hook and the agents.
 4. Write one system document per domain into `docs/spec/`. Use `/ref` on an existing product or on existing code.

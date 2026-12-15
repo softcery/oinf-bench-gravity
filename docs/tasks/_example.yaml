@@ -1,5 +1,5 @@
 # Task document. One file per task, in backlog, next, progress or done. Eleven keys, in this order.
-# Text fields follow ASD-STE100. design can name code.
+# Text fields follow ASD-STE100. Name layers and concepts, not files or code symbols.
 
 # Task id. Matches the file stem prefix, <domain>-<number>.
 id: example-00
@@ -10,9 +10,9 @@ after: []
 # One sentence. Why the task exists.
 purpose: Catch in lint what the reviews find by eye.
 # Two sentences. What the task changes. What it does not change.
-scope: The task changes scripts/doc-lint.py. It changes no system document.
+scope: The task changes the document lint. It changes no system document.
 
-# Code-level design of the change. Same shape as a system document part. Code names permitted.
+# Design of the change. Same shape as a system document part. Layer and concept names, no file names.
 # cite lists keys from this file's references or from the domain system document.
 design:
   - part: Rule ids
@@ -25,7 +25,7 @@ acceptance:
 
 # One instruction each, in build order.
 steps:
-  - Add the rule id check to scripts/doc-lint.py.
+  - Add the rule id check to the document lint.
 
 # Constraints and assumptions.
 limits:

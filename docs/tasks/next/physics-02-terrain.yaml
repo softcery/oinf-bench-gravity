@@ -2,7 +2,7 @@ id: physics-02
 title: angular terrain and crash
 after: [physics-01]
 purpose: Let the bike ride over steps, spikes and drops with no body inside the line, and end the ride on a head crash.
-scope: The task changes src/physics.ts and, if the feel needs it, src/inputs.ts. It does not change the rest of the code.
+scope: The task changes the physics layer. It does not change the physical inputs or the other layers.
 
 design:
   - part: Substeps
@@ -17,7 +17,7 @@ design:
 acceptance:
   - The bike passes steps, spikes, drops and rough ground with no body inside the line.
   - Gas with lean back flips the bike into a head crash, and a frame contact under the engine does not end the ride.
-  - The feel of physics-01 still holds.
+  - The acceptance of physics-01 still holds.
 
 steps: []
 

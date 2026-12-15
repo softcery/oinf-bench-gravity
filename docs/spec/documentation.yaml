@@ -54,6 +54,7 @@ rules:
   - Write each acceptance entry as a checkable statement with a number or a named check.
   - Do not close a task with an acceptance that does not hold. Record it as an issue of the domain or as a new task.
   - A task cite resolves in the task references or in the domain document.
+  - Do not name a file or a code symbol in a task. Name the layer or the concept.
   - During a task, edit the task file and each domain document that the task changes. Do not edit another document.
   - Give each sentence a verb. Use the active voice and the present tense.
   - Write a prohibition as do not plus verb.

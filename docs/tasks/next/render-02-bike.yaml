@@ -2,7 +2,7 @@ id: render-02
 title: bike and rider art
 after: [render-01]
 purpose: Draw the bike and the rider as render.yaml states, with a rider pose that follows the lean.
-scope: The task changes src/render.ts. It does not change the physics or the terrain drawing.
+scope: The task changes the render layer. It does not change the physics or the terrain drawing.
 
 design:
   - part: Bike
