@@ -19,7 +19,6 @@ agents:
 commit: "Reply with the commit message for the work in this session, in Conventional Commits format. Message only, plain text: no quotes, backticks or code fence."
 defaults:
   run: { timeout: 2400 }
-  prompt: { timeout: 5400 }
 merge:
   - "This worktree holds a conflicted merge of row {id} into branch {parent}. Read both sides, resolve every conflict so both intents survive, run `make lint`."
   - "Conflict markers gone, build and lint clean?"
