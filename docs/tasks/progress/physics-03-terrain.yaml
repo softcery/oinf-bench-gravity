@@ -1,0 +1,47 @@
+id: physics-03
+title: angular terrain and crash
+after: [physics-02]
+purpose: Let the bike ride over steps, spikes and drops with no body inside the line, and end the ride on a head crash.
+scope: The task changes the physics layer. It does not change the physical inputs or the other layers.
+
+design:
+  - part: Substeps
+    does: The step divides into substeps short enough that no body passes through a thin part of the line.
+  - part: Corners
+    does: The contact handles segment end points and several segments at once, so the bike rolls over corners and spikes.
+  - part: Frame points
+    does: The frame points and their contact of physics.yaml, among them the rider head point.
+  - part: Crash
+    does: A head point contact sets the crash cause to head. The world steps on after the crash, and the controls no longer act.
+
+acceptance:
+  - The bike passes steps, spikes, drops and rough ground with no body inside the line.
+  - Gas with lean back flips the bike into a head crash, and a frame contact under the engine does not end the ride.
+  - The acceptance of physics-01 and physics-02 still holds.
+
+steps: []
+
+limits:
+  - The track generator comes in tracks-01.
+
+results:
+  - text: The step divides into substeps, so no body passes through a thin part of the line.
+    evidence: src/physics.ts
+  - text: A wheel centre below the line lifts out along the out-of-solid normal. Contact never pushes a body deeper into the solid.
+    evidence: src/physics.ts
+  - text: The contact handles segment end points and several segments at once, so the bike rolls over corners and spikes.
+    evidence: src/physics.ts
+  - text: The frame carries fixed points, among them the rider head and points under the engine. They contact the line like the wheels, with no spin.
+    evidence: src/physics.ts
+  - text: A head point contact sets the crash cause to head. The world steps on and the controls no longer act.
+    evidence: src/physics.ts
+  - text: The terrain check passes. The bike passes steps, spikes, drops and rough ground with no body inside the line.
+    evidence: scripts/physics-check.ts
+  - text: The head-crash check passes. Gas with lean back flips the bike in the air into a head crash. On flat ground the wheelie collapses at the top spin.
+    evidence: scripts/physics-check.ts
+  - text: The engine-contact check passes. A frame contact under the engine does not end the ride.
+    evidence: scripts/physics-check.ts
+  - text: The acceptance of physics-01 and physics-02 still holds. All checks pass.
+    evidence: scripts/physics-check.ts
+
+references: {}

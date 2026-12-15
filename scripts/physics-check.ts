@@ -1,6 +1,6 @@
 // Headless acceptance check of physics-01 and physics-02. Run: node scripts/physics-check.ts
 import { derived, derivations, leagues, sourced, type League } from '../src/inputs.ts';
-import { suspensionGap, World, type BikeState, type Controls, type TrackPoint } from '../src/physics.ts';
+import { framePointWorlds, suspensionGap, World, type BikeState, type Controls, type TrackPoint } from '../src/physics.ts';
 
 const NEUTRAL: Controls = { throttle: 0, lean: 0 };
 
@@ -291,6 +291,131 @@ function checkBrake(): void {
   done(`brake: the bike stops from its top speed in ${distance.toFixed(1)} m, the grip limit is ${gripMin.toFixed(1)} m`);
 }
 
+// Line height at x, for the solid test.
+function lineYAt(points: TrackPoint[], x: number): number {
+  let i = 0;
+  while (i + 1 < points.length) {
+    const next = points[i + 1];
+    if (!next || next.x >= x) break;
+    i++;
+  }
+  const a = points[i];
+  const b = points[Math.min(i + 1, points.length - 1)];
+  if (!a || !b) return 0;
+  const t = b.x === a.x ? 0 : Math.min(1, Math.max(0, (x - a.x) / (b.x - a.x)));
+  return a.y + t * (b.y - a.y);
+}
+
+// Shortest distance from point to track line.
+function minDistToLine(points: TrackPoint[], x: number, y: number): number {
+  let best = Infinity;
+  for (let i = 0; i + 1 < points.length; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    if (!a || !b) continue;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    let t = 0;
+    if (len2 > 0) t = Math.min(1, Math.max(0, ((x - a.x) * dx + (y - a.y) * dy) / len2));
+    best = Math.min(best, Math.hypot(x - (a.x + t * dx), y - (a.y + t * dy)));
+  }
+  return best;
+}
+
+// Deepest body inside solid: wheel circles past line, frame points below it.
+function worstBodyInside(world: World, points: TrackPoint[]): number {
+  let worst = 0;
+  for (const wheel of [world.bike.front, world.bike.rear]) {
+    // Circle clears the line; centre stays above it.
+    worst = Math.max(worst, wheel.radius - minDistToLine(points, wheel.pos.x, wheel.pos.y));
+    worst = Math.max(worst, lineYAt(points, wheel.pos.x) - wheel.pos.y);
+  }
+  for (const p of framePointWorlds(world.bike)) {
+    worst = Math.max(worst, lineYAt(points, p.x) - p.y);
+  }
+  return worst;
+}
+
+// Track with step up, step down, spike row, drop and rough ground.
+function terrainLine(): TrackPoint[] {
+  const pts: TrackPoint[] = [{ x: -10, y: 0 }, { x: 5, y: 0 }];
+  pts.push({ x: 5.05, y: 0.15 }, { x: 14, y: 0.15 }); // step up
+  pts.push({ x: 14.05, y: 0 }, { x: 18, y: 0 }); // step down
+  for (let k = 0; k < 20; k++) {
+    // spike row
+    const x = 18 + 0.4 * k;
+    pts.push({ x: x + 0.2, y: 0.09 }, { x: x + 0.4, y: 0 });
+  }
+  pts.push({ x: 28, y: 0 }, { x: 28.05, y: -0.5 }, { x: 40, y: -0.5 }); // drop
+  let k = 0; // rough ground
+  for (let x = 40; x < 65; x += 0.3) {
+    pts.push({ x: x + 0.15, y: -0.5 + (k % 2 === 0 ? 0.07 : -0.07) }, { x: x + 0.3, y: -0.5 });
+    k++;
+  }
+  pts.push({ x: 70, y: -0.5 }, { x: 95, y: -0.5 }); // run-out
+  return pts;
+}
+
+function checkTerrain(): void {
+  const pts = terrainLine();
+  const world = new World(pts, leagueAt(3), 1);
+  const gas: Controls = { throttle: 1, lean: 0 };
+  const tol = 0.002;
+  let worst = 0;
+  let reached = false;
+  const cap = Math.round(40 / derived.stepS);
+  for (let i = 1; i <= cap; i++) {
+    world.step(gas);
+    worst = Math.max(worst, worstBodyInside(world, pts));
+    if (world.bike.frame.pos.x > 90) {
+      reached = true;
+      break;
+    }
+  }
+  check(worst <= tol, `no body may end a step inside the line, the worst is ${worst.toFixed(4)}`);
+  check(reached, 'the bike must pass over steps, spikes, drops and rough ground');
+  check(world.crashCause === null, 'the bike must not crash on the terrain');
+  done(`terrain: passed with no body inside the line, worst ${worst.toFixed(4)}`);
+}
+
+// Ramp launches the bike; gas with lean back flips it in air to a head crash.
+function rampLine(): TrackPoint[] {
+  return [{ x: -10, y: 0 }, { x: 20, y: 0 }, { x: 26, y: 3.46 }, { x: 26.01, y: 0 }, { x: 300, y: 0 }];
+}
+
+function checkHeadCrash(): void {
+  const world = new World(rampLine(), leagueAt(3), 1);
+  const ctl: Controls = { throttle: 1, lean: -1 };
+  let maxAngle = 0;
+  let crashStep = -1;
+  const cap = Math.round(12 / derived.stepS);
+  for (let i = 1; i <= cap; i++) {
+    world.step(ctl);
+    maxAngle = Math.max(maxAngle, world.bike.frame.angle);
+    if (world.crashCause && crashStep < 0) crashStep = i;
+  }
+  check(world.crashCause === 'head', `gas with lean back must end in a head crash, the cause is ${world.crashCause}`);
+  check(maxAngle > Math.PI, `the bike must flip past vertical, it reached ${maxAngle.toFixed(2)} rad`);
+  check(world.crashCause !== null && crashStep > 0, 'the crash must happen during the run');
+  done(`head crash: gas with lean back flips the bike at step ${crashStep}, spin reached ${maxAngle.toFixed(2)} rad`);
+}
+
+function checkEngineContact(): void {
+  const world = new World(flatLine(), leagueAt(1), 1);
+  // Drop frame so engine points touch line while head stays high.
+  world.bike.frame.pos.y = 0.1;
+  let crashed = false;
+  const cap = Math.round(1 / derived.stepS);
+  for (let i = 0; i < cap; i++) {
+    world.step(NEUTRAL);
+    if (world.crashCause) crashed = true;
+  }
+  check(!crashed, 'a frame contact under the engine must not end the ride');
+  check(world.crashCause === null, 'the engine contact must not set a crash cause');
+  done('engine contact: the ride does not end on a frame contact under the engine');
+}
+
 checkInputs();
 checkRest();
 checkDrop();
@@ -300,4 +425,7 @@ checkAirLean();
 checkAirReaction();
 checkWheelie();
 checkBrake();
+checkTerrain();
+checkHeadCrash();
+checkEngineContact();
 console.log('physics: all checks pass');
