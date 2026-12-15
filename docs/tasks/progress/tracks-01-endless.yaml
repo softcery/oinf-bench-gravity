@@ -1,0 +1,51 @@
+id: tracks-01
+title: endless track generator
+after: [physics-03]
+purpose: Generate one endless angular track from a seed that gets harder with distance, on the curve of the difficulty setting.
+scope: The task builds the tracks layer. It reads the physical inputs and changes no other layer.
+
+design:
+  - part: Generator
+    does: The generator starts from a seed and a difficulty setting with the run-in. It adds features ahead of a given x.
+  - part: Random numbers
+    does: Mulberry32 from the seed, with integer output and points rounded to whole millimetres.
+  - part: Features
+    does: The feature table, the difficulty curves of Easy, Medium and Hard, and the angular shapes of tracks.yaml.
+  - part: Range tops
+    does: The range tops of tracks.yaml, each from the league and gravity pair that limits it most.
+
+acceptance:
+  - Two tracks from one seed and one difficulty setting give the same points.
+  - The track is angular and grows harder with distance. Hard gives larger features earlier than Easy.
+  - Each feature kind is passable alone on 100cc at 0.5G and at 1.5G.
+
+steps:
+  - Add the seeded integer random generator and millimetre rounding to the tracks layer.
+  - Add the nine angular feature shapes, the feature table and the three difficulty curves.
+  - Derive each range top from the limiting league and gravity pair.
+  - Add the generator with the run-in and the extension ahead of a given point.
+  - Verify determinism, harder growth and feature passability in headless runs.
+
+limits:
+  - A pair of hard features in a row can still stop the bike.
+
+results:
+  - text: Mulberry32 with integer output and millimetre rounding gives equal tracks from one seed and setting.
+    evidence: src/tracks.ts
+  - text: The generator starts with a 16 m flat run-in and extends features ahead of a given point.
+    evidence: src/tracks.ts
+  - text: The feature table holds nine angular kinds with minimum difficulty, weight and growing ranges.
+    evidence: src/tracks.ts
+  - text: Easy, Medium and Hard curves stay ordered; Hard starts higher and reaches its top sooner.
+    evidence: src/tracks.ts
+  - text: Each range top comes from the minimum over the four leagues and five gravity levels.
+    evidence: src/tracks.ts
+  - text: Headless runs pass every feature kind alone on 100cc at 0.5G and at 1.5G.
+  - text: Headless runs pass every feature kind alone for all 20 league and gravity pairs with controls.
+  - text: The track line keeps x strictly increasing in whole millimetres.
+    evidence: src/tracks.ts
+  - text: Hard tracks show larger average and maximum slopes than Easy over the first 120 m for 200 seeds.
+  - text: The tracks document records no open issue, and the architecture issue records tracks as built.
+    evidence: docs/spec/tracks.yaml
+
+references: {}
