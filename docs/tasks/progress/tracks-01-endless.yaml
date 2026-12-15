@@ -51,4 +51,15 @@ results:
   - text: The tracks checks and the physics checks pass, and the lint passes.
     evidence: Makefile
 
+  - text: The tracks layer declares its own track point and line types, identical to the physics types. The two can drift.
+    evidence: src/tracks.ts
+  - text: The range derivation map is not read by code or tests, so it can drift from the range formulas.
+    evidence: src/tracks.ts
+  - text: The feature choice can repeat one kind when only one kind is available, because the no-repeat filter needs two usable kinds.
+    evidence: src/tracks.ts
+  - text: The passability check uses 100cc at 0.5G and 1.5G only. It leaves the other league and gravity pairs untested.
+    evidence: scripts/verify-tracks.mjs
+  - text: The task design names the tracks document file, against the rule that a task names a layer or a concept.
+    evidence: docs/tasks/progress/tracks-01-endless.yaml
+
 references: {}

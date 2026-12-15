@@ -54,4 +54,29 @@ results:
   - text: The acceptance of physics-01 and physics-02 still holds, and the lint passes.
     evidence: scripts/verify-physics.mjs
 
+  - text: The contact search drops the first and last segment extensions when a body passes one radius beyond the track ends.
+    evidence: src/physics.ts
+  - text: The penetration pass stops after eight iterations without checking for remaining overlap, so the no-body-inside rule is not guaranteed.
+    evidence: src/physics.ts
+  - text: The drawn rider head and the physical head point differ under lean back. The crash point is not the helmet.
+    evidence: src/render.ts
+  - text: The controls still act for up to three substeps after a head contact in the same fixed step.
+    evidence: src/physics.ts
+  - text: The line height lookup returns the first point height for an x past the last segment. A short track places the bike at the wrong height.
+    evidence: src/physics.ts
+  - text: The frame point list holds a head flag, so the type permits zero or many head points while the physics assumes one.
+    evidence: src/inputs.ts
+  - text: The terrain checks stay inside the first and last points. They do not test the solid-side extension.
+    evidence: scripts/verify-physics.mjs
+  - text: The claim that the physics-02 acceptance still holds fails at 325cc and 0.5G, where gas alone flips the bike.
+    evidence: scripts/verify-physics.mjs
+  - text: The engine torque decays for up to 0.2 s after a head crash because the throttle ramp stays above zero.
+    evidence: src/physics.ts
+  - text: The physics checks use gravity 1 only, including the terrain checks at 175cc and 325cc.
+    evidence: scripts/verify-physics.mjs
+  - text: The contact duplicate filter compares computed points for exact equality. At a shared vertex, the same point can appear twice.
+    evidence: src/physics.ts
+  - text: The task design names the physics document file, against the rule that a task names a layer or a concept.
+    evidence: docs/tasks/progress/physics-03-terrain.yaml
+
 references: {}
