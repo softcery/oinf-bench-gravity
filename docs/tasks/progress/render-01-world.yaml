@@ -23,6 +23,21 @@ steps: []
 limits:
   - The bike is plain lines until render-02. The selector comes in game-01.
 
-results: []
+results:
+  - text: Render draws the white background, terrain band, waving start flag, plain bike lines, wheels and heads-up display.
+    evidence: src/render.ts
+  - text: Render interpolates positions and angles and follows the bike with a critically damped camera.
+    evidence: src/render.ts
+  - text: Shell runs the fixed-step loop with a step cap, key axes, track extension, distance and best distance.
+    evidence: src/shell.ts
+  - text: Shell restarts a ride after one second of crash, on R and after a head crash message.
+    evidence: src/shell.ts
+  - text: Headless browser checks show the ride at rest, on gas, in the air and after a crash.
+  - text: After a crash the page shows Crashed, restarts on the same track and keeps the best distance.
+  - text: The browser page logs no error during the ride, crash and restart.
+  - text: The render document records the unbuilt bike art, rider figure and shadow as an issue.
+    evidence: docs/spec/render.yaml
+  - text: The architecture document records the render and shell layers as built.
+    evidence: docs/spec/architecture.yaml
 
 references: {}
