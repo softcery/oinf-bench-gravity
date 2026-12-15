@@ -8,6 +8,12 @@
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; }
       canvas { display: block; width: 100vw; height: 100vh; }
+      #menu { position: fixed; top: 16px; right: 16px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; font-family: sans-serif; user-select: none; }
+      .setting-row { display: flex; align-items: center; gap: 4px; }
+      .setting-title { margin-right: 4px; color: #111; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
+      .setting-button { border: 1px solid #111; border-radius: 3px; padding: 3px 7px; background: #fff; color: #111; font: 12px sans-serif; cursor: pointer; }
+      .setting-button:hover { background: #e8f7ec; }
+      .setting-button.selected { background: #20c040; font-weight: 700; }
     </style>
   </head>
   <body>
