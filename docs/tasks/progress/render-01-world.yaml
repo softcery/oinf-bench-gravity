@@ -1,0 +1,57 @@
+id: render-01
+title: playable game with plain drawing
+after: [physics-03, tracks-01]
+purpose: Make the game playable in the browser, with the terrain, a plain bike, the distance and the crash restart.
+scope: The task builds the render layer and the shell. It does not build the bike art, the rider or the selector.
+
+design:
+  - part: Render
+    does: >-
+      Render draws one frame from the interpolated bike and owns the camera state.
+      It draws the background, the terrain band, the start flag, a plain bike of lines and the display of render.yaml.
+  - part: Shell
+    does: >-
+      The shell runs the loop of architecture.yaml, maps the keys to controls and extends the track ahead of the bike.
+      It holds the rules of game.yaml for distance, best distance, crash restart, R and pause, on Medium, 175cc and 1G.
+
+acceptance:
+  - The game shows the scene of render.yaml with a plain bike, at rest, on gas, in the air and after a crash.
+  - A crash gives Crashed and a new ride with the best distance kept, and the page logs no error.
+
+steps:
+  - Build the camera and the world to screen transform, with no pixel rounding.
+  - Draw the white background, the green terrain band and the waving start flag.
+  - Draw a plain bike of wheels and frame lines at the interpolated pose.
+  - Draw the distance, the best distance and the message.
+  - Build the fixed step loop with the accumulator, the step cap and the interpolation fraction.
+  - Map the ride keys to two signed control axes and release the keys on blur.
+  - Extend the track ahead of the bike and count the distance in whole metres.
+  - Show Crashed, keep the best distance and start a new ride after one second or on R.
+  - Check the rest, gas, air, crash and restart scenes in browser screenshots.
+
+limits:
+  - The bike is plain lines until render-02. The selector comes in game-01.
+
+results:
+  - text: Render draws the white background, the green terrain band and the waving start flag in each frame.
+    evidence: src/render.ts
+  - text: Render blends the previous and current bike poses and moves the camera on a critically damped spring.
+    evidence: src/render.ts
+  - text: Render draws a plain bike of wheels and frame lines and shows the distance, best distance and message.
+    evidence: src/render.ts
+  - text: The shell runs a fixed step loop with a capped accumulator and passes the step fraction to render.
+    evidence: src/shell.ts
+  - text: The shell maps gas, brake, lean forward and lean back to two signed axes and releases the keys on blur.
+    evidence: src/shell.ts
+  - text: The shell extends the track 200 m ahead, counts whole metres and keeps the best distance.
+    evidence: src/shell.ts
+  - text: The shell stops the loop when the page hides and starts it with an empty accumulator when the page shows.
+    evidence: src/shell.ts
+  - text: A head crash shows Crashed for one second, then a new ride starts on the same track, and R restarts at once.
+    evidence: src/shell.ts
+  - text: The game shows the rest, gas, air, crash and restart scenes in screenshots.
+    evidence: scripts/shot.mjs
+  - text: The page logs no error in the browser runs, and the physics and tracks checks pass.
+    evidence: Makefile
+
+references: {}
