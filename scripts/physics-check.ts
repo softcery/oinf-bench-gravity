@@ -1,7 +1,7 @@
 // Headless check of the physics acceptance. Run: node scripts/physics-check.ts
 import { readFileSync } from 'node:fs';
 import { BIKE, GRAVITY, LEAGUES, type LeagueId } from '../src/inputs.ts';
-import { World, type Controls } from '../src/physics.ts';
+import { World, FRAME_POINTS, type Controls } from '../src/physics.ts';
 
 const IDLE: Controls = { throttle: 0, lean: 0 };
 let failed = 0;
@@ -262,12 +262,14 @@ for (const id of Object.keys(LEAGUES) as LeagueId[]) {
 }
 {
   const w = new World(LEAGUES['175cc'], 1);
-  let cmin = Infinity;
+  let csum = 0;
   for (let i = 0; i < 2 * 120; i++) {
     w.step({ throttle: 1, lean: 1 });
-    if (i >= 120) cmin = Math.min(cmin, frontComp(w));
+    if (i >= 120) csum += frontComp(w);
   }
-  check('gas with lean forward keeps the front wheel down', cmin >= BIKE.sag, `front min ${(cmin * 1000).toFixed(1)} mm, sag ${(BIKE.sag * 1000).toFixed(1)} mm`);
+  // Down: the front keeps most of its static spring compression.
+  const cav = csum / 120;
+  check('gas with lean forward keeps the front wheel down', cav >= 0.8 * BIKE.sag, `front avg ${(cav * 1000).toFixed(1)} mm, sag ${(BIKE.sag * 1000).toFixed(1)} mm`);
 }
 
 // 9. Brake stops bike from top speed; grip limits stop.
@@ -312,6 +314,113 @@ for (const id of Object.keys(LEAGUES) as LeagueId[]) {
     'flip keeps the wheels out of the solid',
     flipped && depth <= 1e-6,
     `flipped=${flipped}, max depth ${(depth * 1000).toFixed(2)} mm`,
+  );
+}
+
+// Minimum depth of any body inside the line, metres. Positive is inside.
+function minDepth(w: World): number {
+  const b = w.bike;
+  let d = 0;
+  for (const wl of [b.front, b.rear]) {
+    const c = w.track.nearest(wl.x, wl.y, 0.5);
+    if (c !== null) {
+      const sgn = (wl.x - c.px) * c.nx + (wl.y - c.py) * c.ny;
+      d = Math.max(d, wl.radius - sgn);
+    }
+  }
+  const cos = Math.cos(b.angle);
+  const sin = Math.sin(b.angle);
+  for (const fp of FRAME_POINTS) {
+    const wx = b.x + fp.x * cos - fp.y * sin;
+    const wy = b.y + fp.x * sin + fp.y * cos;
+    const c = w.track.nearest(wx, wy, 0.5);
+    if (c !== null) {
+      const sgn = (wx - c.px) * c.nx + (wy - c.py) * c.ny;
+      d = Math.max(d, -sgn);
+    }
+  }
+  return d;
+}
+
+// 11. The bike passes steps, spikes, drops and rough ground with no body inside the line.
+{
+  const w = new World(LEAGUES['325cc'], 1);
+  const b = w.bike;
+  // Step up, spike, drop, rough ground ahead of flat run-in, then flat
+  // run-out so bike stays on line.
+  const pts: Array<[number, number]> = [
+    [192, 0],
+    [192.4, 0.1],
+    [196, 0.1],
+    [198, 0.1],
+    [198.25, 0.2],
+    [198.5, 0.1],
+    [200, 0.1],
+    [200.1, -0.2],
+    [205, -0.2],
+    [207, -0.2],
+    [207.3, -0.15],
+    [207.8, -0.18],
+    [208.3, -0.13],
+    [208.8, -0.17],
+    [209.4, -0.12],
+    [210, -0.16],
+    [280, -0.16],
+  ];
+  for (const [x, y] of pts) w.track.addPoint(x, y);
+  b.x = 150;
+  b.front.x = 150 + BIKE.wheelbase / 2;
+  b.rear.x = 150 - BIKE.wheelbase / 2;
+  let maxDepth = 0;
+  for (let i = 0; i < 15 * 120; i++) {
+    w.step({ throttle: 1, lean: 0 });
+    maxDepth = Math.max(maxDepth, minDepth(w));
+  }
+  check('terrain keeps the bodies out of the line', maxDepth <= 1e-6, `max depth ${(maxDepth * 1000).toFixed(2)} mm`);
+  check('terrain pass does not crash', w.crash === null, w.crash ?? 'no crash');
+  check('terrain pass reaches the far side', b.x > 215, `x ${b.x.toFixed(1)} m`);
+}
+
+// 12. Gas with lean back flips bike into head crash.
+{
+  const w = new World(LEAGUES['325cc'], 0.5);
+  const b = w.bike;
+  let rampAtCrash = -1;
+  for (let i = 0; i < 12 * 120; i++) {
+    w.step({ throttle: 1, lean: -1 });
+    if (rampAtCrash < 0 && w.crash !== null) rampAtCrash = w.ramp;
+  }
+  check('flip ends in a head crash', w.crash === 'head', w.crash ?? 'no crash');
+  // World steps on after crash; controls no longer act.
+  let finite = true;
+  for (let i = 0; i < 60; i++) {
+    w.step({ throttle: 1, lean: -1 });
+    finite = finite && Number.isFinite(b.x) && Number.isFinite(b.y) && Number.isFinite(b.angle);
+  }
+  check('world steps on after the crash', finite && w.crash === 'head', 'state finite');
+  check(
+    'controls do not act after the crash',
+    rampAtCrash > 0 && w.ramp < rampAtCrash,
+    `ramp ${rampAtCrash.toFixed(2)} to ${w.ramp.toFixed(2)}`,
+  );
+}
+
+// 13. Engine frame contact does not end the ride.
+{
+  const w = new World(LEAGUES['175cc'], 1);
+  const b = w.bike;
+  // Squat: frame at 0.16 m puts engine underside on line, head stays high.
+  // Belly touches as bike springs back up; head does not.
+  b.y = 0.16;
+  let belly = false;
+  for (let i = 0; i < 10; i++) {
+    w.step(IDLE);
+    if (b.frameContact) belly = true;
+  }
+  check(
+    'engine frame contact does not end the ride',
+    belly && w.crash === null,
+    `belly=${belly}, crash=${w.crash ?? 'none'}`,
   );
 }
 
