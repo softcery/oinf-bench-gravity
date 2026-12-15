@@ -11,7 +11,7 @@ design:
     does: Render blends the positions and angles of the two states by the step fraction. It blends angles along the short way.
   - part: Camera
     does: >-
-      The camera follows the frame centre with a look-ahead in the direction of motion. A critically damped spring moves it, in world units, with no rounding to pixels.
+      The camera follows the frame centre with a look-ahead in the direction of motion. A critically damped spring moves it, in world units, with no rounding to pixels. When the pose jumps, as at a new ride, the camera snaps to the jump.
   - part: Background
     does: The background is plain white with no sky, texture or fill.
   - part: Terrain band
