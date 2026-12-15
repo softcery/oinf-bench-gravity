@@ -1,4 +1,12 @@
-export type LeagueName = '100cc' | '175cc' | '220cc' | '325cc';
+export const GRAVITY = 9.81;
+
+export const GRAVITY_LEVELS = [0.5, 0.75, 1, 1.25, 1.5] as const;
+
+export type GravityLevel = (typeof GRAVITY_LEVELS)[number];
+
+export const LEAGUE_NAMES = ['100cc', '175cc', '220cc', '325cc'] as const;
+
+export type LeagueName = (typeof LEAGUE_NAMES)[number];
 
 export type League = {
   readonly power: number;
@@ -9,8 +17,6 @@ export type League = {
 };
 
 const KMH = 1 / 3.6;
-
-export const GRAVITY = 9.81;
 
 export const LEAGUES = {
   '100cc': { power: 4_100, torque: 236, topSpeed: 27 * KMH, leanAcceleration: 6.2, leanSpinLimit: 2.1 },
@@ -105,7 +111,7 @@ export type PhysicsSettings = {
   readonly gravity: number;
 };
 
-export function physicsSettings(leagueName: LeagueName, gravityLevel: number): PhysicsSettings {
+export function physicsSettings(leagueName: LeagueName, gravityLevel: GravityLevel): PhysicsSettings {
   return { league: LEAGUES[leagueName], gravity: GRAVITY * gravityLevel };
 }
 

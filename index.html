@@ -8,6 +8,15 @@
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; }
       canvas { display: block; width: 100vw; height: 100vh; }
+      #menu {
+        position: fixed; top: 1.2em; right: 1.2em; display: grid; gap: 0.4em; justify-items: end;
+        font: clamp(11px, 2.4vh, 26px) sans-serif; user-select: none;
+      }
+      #menu .row { display: flex; gap: 0.4em; }
+      #menu button {
+        font: inherit; padding: 0.22em 0.6em; background: #fff; color: #111; border: 1px solid #111; cursor: pointer;
+      }
+      #menu button[aria-pressed='true'] { background: #00b050; border-color: #00602e; color: #fff; }
     </style>
   </head>
   <body>

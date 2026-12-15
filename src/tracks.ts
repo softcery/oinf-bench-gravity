@@ -1,9 +1,19 @@
-import { GRAVITY, LEAGUES, type League, SUSPENSION_TRAVEL, WHEEL_RADIUS } from './inputs.ts';
+import {
+  GRAVITY,
+  GRAVITY_LEVELS,
+  type GravityLevel,
+  LEAGUES,
+  type League,
+  SUSPENSION_TRAVEL,
+  WHEEL_RADIUS,
+} from './inputs.ts';
 
 export type TrackPoint = { readonly x: number; readonly y: number };
 export type TrackLine = TrackPoint[];
 
-export type DifficultyName = 'easy' | 'medium' | 'hard';
+export const DIFFICULTY_NAMES = ['easy', 'medium', 'hard'] as const;
+
+export type DifficultyName = (typeof DIFFICULTY_NAMES)[number];
 
 export const FEATURE_KINDS = [
   'rough',
@@ -45,8 +55,6 @@ const DIFFICULTY: Record<DifficultyName, DifficultyCurve> = {
   hard: { start: 0.4, top: 1, reach: 500 },
 };
 
-const GRAVITY_LEVELS = [0.5, 0.75, 1, 1.25, 1.5] as const;
-
 export const FEATURES: readonly FeatureInput[] = [
   { kind: 'rough', minDifficulty: 0, weight: 30, base: 0.35 },
   { kind: 'climb', minDifficulty: 0.05, weight: 20, base: 0.3 },
@@ -73,7 +81,7 @@ export const RANGE_DERIVATIONS: Record<FeatureKind, string> = {
   spike: '0.4 of the wheel radius, and 0.07 of the energy height, the smaller',
 };
 
-function pairTops(league: League, gravityLevel: number): RangeTops {
+function pairTops(league: League, gravityLevel: GravityLevel): RangeTops {
   const energy = league.topSpeed ** 2 / (2 * GRAVITY * gravityLevel);
   return {
     rough: Math.min(SUSPENSION_TRAVEL / 2, energy / 20),
