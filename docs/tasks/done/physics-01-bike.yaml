@@ -28,12 +28,29 @@ acceptance:
   - Dropped from 0.5 m onto the line, the bike comes to rest with one bounce at most.
   - Pushed to 5 m/s on the line, the bike rolls on for 3 s or more and slows to a stop.
 
-steps: []
+steps:
+  - Add the sourced inputs, the derived inputs and the league table.
+  - Build the frame, the two sprung wheels, gravity and rolling resistance.
+  - Build the flat line contact and the grip at each wheel.
+  - Integrate at one fixed step and start the bike at rest on the line.
+  - Check the rest sag, the drop and the roll in headless runs.
 
 limits:
   - The controls do not act until physics-02.
   - A wheel can pass through a thin spike or a sharp corner until physics-03.
 
-results: []
+results:
+  - text: The physical inputs hold each sourced value and state the formula of each derived value.
+    evidence: src/inputs.ts
+  - text: The world holds the flat line and the bike and advances one fixed step with the controls.
+    evidence: src/physics.ts
+  - text: At rest with the rider, each spring sags 0.0567 m, one third of the 0.17 m travel.
+    evidence: scripts/verify-physics.mjs
+  - text: Dropped from 0.5 m, the bike settles with one bounce and stays on the line.
+    evidence: scripts/verify-physics.mjs
+  - text: Pushed to 5 m/s, the bike rolls 111.05 m and stops after 62.47 s.
+    evidence: scripts/verify-physics.mjs
+  - text: The rest, drop and roll checks pass, and the lint passes.
+    evidence: scripts/verify-physics.mjs
 
 references: {}
