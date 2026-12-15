@@ -1,6 +1,6 @@
 id: tracks-01
 title: endless track generator
-after: [physics-01]
+after: [physics-03]
 purpose: Generate one endless angular track from a seed that gets harder with distance, on the curve of the difficulty setting.
 scope: The task builds the tracks layer. It reads the physical inputs and changes no other layer.
 

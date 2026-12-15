@@ -1,0 +1,34 @@
+id: physics-02
+title: engine, brake and lean
+after: [physics-01]
+purpose: Let the controls drive the bike of physics.yaml, with the engine, the brake and the lean of each league.
+scope: The task changes the physics layer. It does not change the physical inputs, the contact or the other layers.
+
+design:
+  - part: Engine
+    does: The one gear engine of physics.yaml, with the wheel torque, the power cap and the top spin of the league.
+  - part: Throttle ramp
+    does: The throttle ramp of physics.yaml.
+  - part: Brake
+    does: The brake of physics.yaml.
+  - part: Reaction
+    does: The engine and brake reaction acts on the frame on the ground and in the air.
+  - part: Lean
+    does: The lean of physics.yaml, with the lean acceleration and the lean spin limit of the league.
+
+acceptance:
+  - In headless runs with gas only on flat ground, each league reaches its top speed within 5 percent and does not pass it.
+  - In the air at 175cc, held lean back reaches a frame spin of 2.1 rad/s within 5 percent in a headless run, and no more.
+  - In headless runs, gas in the air lifts the nose and brake in the air drops it.
+  - In headless runs, gas with lean back lifts the front wheel, and lean forward keeps it down.
+  - In a headless run, the brake stops the bike from its top speed with grip limiting the stop.
+  - The acceptance of physics-01 still holds.
+
+steps: []
+
+limits:
+  - A wheel can pass through a thin spike or a sharp corner until physics-03.
+
+results: []
+
+references: {}

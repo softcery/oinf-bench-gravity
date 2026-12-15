@@ -1,6 +1,6 @@
 id: render-01
 title: playable game with plain drawing
-after: [physics-02, tracks-01]
+after: [physics-03, tracks-01]
 purpose: Make the game playable in the browser, with the terrain, a plain bike, the distance and the crash restart.
 scope: The task builds the render layer and the shell. It does not build the bike art, the rider or the selector.
 
