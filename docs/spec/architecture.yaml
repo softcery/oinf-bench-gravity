@@ -48,7 +48,9 @@ limits:
   - The game has no sound.
 
 issues:
-  - text: The physics layer and the physical inputs are built in part. The render layer, the loop and the game rules of the shell are unbuilt.
+  - text: >-
+      The physics layer and the physical inputs are built in part. The render layer draws a plain bike of lines with no rider.
+      The shell has no selector.
 
 references:
   fiedler2004: Fiedler 2004. Fix Your Timestep. Gaffer On Games
