@@ -1,0 +1,65 @@
+id: physics-01
+title: real bike at rest and rolling
+after: []
+purpose: Give the real trials bike of physics.yaml that rests, settles on its springs and rolls on a flat line.
+scope: The task builds the physics layer and the physical inputs. It does not build the engine, the brake, the lean, the frame points or the contact at corners.
+
+design:
+  - part: Physical inputs
+    does: The sourced inputs, the derived inputs and the table of the four leagues of physics.yaml.
+  - part: World
+    does: >-
+      The world holds the track line and the bike, and it starts with the bike at rest on the line. One call advances one fixed step with the controls.
+      Physics gets the league values and the gravity as inputs.
+  - part: Track line
+    does: The line is a list of points in metres with x strictly increasing. Tracks appends points while the ride runs.
+  - part: Bike
+    does: The rigid frame, the two wheels on springs and dampers, the gravity and the rolling resistance of physics.yaml.
+  - part: Wheel contact and grip
+    does: The wheel contact and the grip of physics.yaml, on a flat line.
+    cite: [catto2005]
+  - part: Integration
+    does: The integration of physics.yaml at a fixed step.
+    cite: [hairer2006]
+
+acceptance:
+  - The physical inputs hold the sourced values of physics.yaml unchanged, and each derived input states its derivation.
+  - At rest with the rider, each spring sags one third of the travel within 10 percent.
+  - Dropped from 0.5 m onto the line, the bike comes to rest with one bounce at most.
+  - Pushed to 5 m/s on the line, the bike rolls on for 3 s or more and slows to a stop.
+
+steps:
+  - Write the table of the sourced inputs, the derived inputs and the leagues.
+  - Build the world, the track line search and the bike at rest on the line.
+  - Build the springs, the dampers, the gravity, the wheel axes and the travel stops.
+  - Build the wheel contact, the grip and the rolling resistance on a flat line.
+  - Run the headless drop, push and rest checks at each gravity level.
+
+limits:
+  - The controls do not act until physics-02.
+  - A wheel can pass through a thin spike or a sharp corner until physics-03.
+
+results:
+  - text: >-
+      The physical inputs hold the sourced values of physics.yaml unchanged, and the league table matches it. A headless test reads both from physics.yaml.
+      Each derived input states its derivation in its formula, and each estimate is marked. The caster angle of 23 degrees is a new sourced input.
+    evidence: src/bike.ts
+  - text: At rest at 1G with the rider, the rear spring sags 1.000 and the front spring 1.001 times one third of the travel.
+    evidence: test/physics.test.ts
+  - text: >-
+      Dropped from 0.5 m at each gravity level, the bike does not bounce and comes to rest. The largest travel is 0.155 m at 1G.
+      No wheel ends a step inside the line.
+    evidence: test/physics.test.ts
+  - text: >-
+      Pushed to 5 m/s, the bike rolls 18.3 s at 1G, 36.6 s at 0.5G and 12.2 s at 1.5G, then stops.
+      The frame pitch settles after the stop and rolls the bike back by less than 1 mm.
+    evidence: test/physics.test.ts
+  - text: >-
+      Warm started sequential impulses hold the bike at rest with no creep. With no warm start, the bike crept 0.1 mm per second at 1.5G.
+    evidence: src/physics.ts
+  - text: >-
+      The rolling resistance coefficient and the sizes of the bike body and the rider body have no source. They are estimates, and physics.yaml records them as an issue.
+    evidence: docs/spec/physics.yaml
+  - text: The controls do not act, and a wheel touches only the nearest segment. Tasks physics-02 and physics-03 build them.
+
+references: {}

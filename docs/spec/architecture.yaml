@@ -48,7 +48,7 @@ limits:
   - The game has no sound.
 
 issues:
-  - text: No code exists. Each part of each domain document is unbuilt.
+  - text: The physics layer and the physical inputs are built in part. The tracks and render layers, the loop and the game rules of the shell are unbuilt.
 
 references:
   fiedler2004: Fiedler 2004. Fix Your Timestep. Gaffer On Games
