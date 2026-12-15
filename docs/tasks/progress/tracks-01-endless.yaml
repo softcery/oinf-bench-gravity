@@ -47,5 +47,19 @@ results:
   - text: Hard tracks show larger average and maximum slopes than Easy over the first 120 m for 200 seeds.
   - text: The tracks document records no open issue, and the architecture issue records tracks as built.
     evidence: docs/spec/tracks.yaml
+  - text: Audit finding - spikeRow pushes each apex without a base point, so the gap joins the left slope.
+    evidence: src/tracks.ts:520
+  - text: Audit finding - brake force in pairLimits duplicates the physics formula and counts one wheel.
+    evidence: src/tracks.ts:72
+  - text: Audit finding - gravity levels are duplicated between tracks and shell.
+    evidence: src/tracks.ts:48
+  - text: Audit finding - generator points are mutable through the public getter.
+    evidence: src/tracks.ts:267
+  - text: Audit finding - extendAhead and generateTrack have no callers.
+    evidence: src/tracks.ts:289
+  - text: Audit finding - the headless passability claims have no committed check script or saved evidence.
+    evidence: docs/tasks/progress/tracks-01-endless.yaml:43
+  - text: Audit finding - tracks.yaml issues list is empty despite the spike-row and brake-formula gaps.
+    evidence: docs/spec/tracks.yaml:39
 
 references: {}

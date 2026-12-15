@@ -39,5 +39,19 @@ results:
   - text: The game document records the selector, settings and per-setting best distance as built.
     evidence: docs/spec/game.yaml
   - text: Headless browser checks confirm the selected levels, focus release, per-setting best distance and no page error.
+  - text: Audit finding - the page opens with Distance 1 m and Best 1 m because the front wheel starts past the start point.
+    evidence: src/shell.ts:69
+  - text: Audit finding - startNewRide leaves held ride keys active for the new ride.
+    evidence: src/shell.ts:184
+  - text: Audit finding - gravity levels are duplicated in shell and tracks.
+    evidence: src/shell.ts:32
+  - text: Audit finding - the headless browser claims have no committed check script or saved evidence.
+    evidence: docs/tasks/progress/game-01-settings.yaml:41
+  - text: Audit finding - the screenshot helper cannot check selector focus, per-setting best distance or crash timing.
+    evidence: scripts/shot.mjs:1
+  - text: Audit finding - 0.5G and 0.75G settings crash on flat ground with gas alone or lean forward on several league pairs.
+    evidence: src/physics.ts:485
+  - text: Audit finding - game.yaml issues list is empty despite the start-distance and carried-key gaps.
+    evidence: docs/spec/game.yaml:43
 
 references: {}

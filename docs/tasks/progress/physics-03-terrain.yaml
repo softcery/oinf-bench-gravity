@@ -48,5 +48,13 @@ results:
     evidence: src/physics.ts
   - text: The physics-02 engine, brake and lean checks still hold. Gas with lean forward reaches each league top speed.
     evidence: src/physics.ts
+  - text: Audit finding - gas with lean back fails to flip in 9 of 20 league and gravity pairs, including 100cc and 175cc at 1G.
+    evidence: src/physics.ts:520
+  - text: Audit finding - gas with lean forward crashes at 175cc and 0.5G after 2.01 s and overshoots top speed elsewhere.
+    evidence: src/physics.ts:487
+  - text: Audit finding - the 256-substep cap can exceed 2 mm of body travel at extreme speed.
+    evidence: src/physics.ts:440
+  - text: Audit finding - the fixed head point does not follow the rendered rider head pose.
+    evidence: src/physics.ts:227
 
 references: {}

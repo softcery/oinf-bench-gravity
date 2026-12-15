@@ -43,5 +43,18 @@ results:
   - text: Dropped from 0.5 m, the bike settles to rest with at most one bounce.
   - text: Pushed to 5 m/s, the bike rolls for 10.7 s and stops.
   - text: The controls do not act, and a wheel can still pass a thin spike or sharp corner.
+  - text: Audit finding - the constructor uses the first track point height instead of the local height at a supplied start position.
+    evidence: src/physics.ts:377
+  - text: Audit finding - the start offset places the front wheel 1.63 m past the start point.
+    evidence: src/physics.ts:378
+  - text: Audit finding - the physics module is one 978-line file and mixes solver, contact and world code.
+    evidence: src/physics.ts:1
+  - text: Audit finding - invert and solveSmall duplicate Gaussian elimination.
+    evidence: src/physics.ts:284
+  - text: Audit finding - appendPoints has no callers.
+    evidence: src/physics.ts:90
+  - text: The stale result above describes the earlier task phase only; later tasks changed both behaviours.
+  - text: Audit finding - architecture.yaml issues list is empty despite the large physics file and unused layer surface.
+    evidence: docs/spec/architecture.yaml:50
 
 references: {}
