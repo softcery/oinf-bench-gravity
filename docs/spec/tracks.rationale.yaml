@@ -65,11 +65,17 @@ decisions:
           Stairs of up to three such steps stopped the bike at each test speed in 3 of 320 headless rides.
           That breaks the invariant that each feature kind is passable alone.
   - decision: The space between spikes
-    chosen: A tip spacing that keeps a wheel between two tips no deeper than the step that the wheel climbs from rest.
+    chosen: >-
+      A tip spacing that keeps a wheel between two tips no deeper than the step that the wheel climbs from rest.
+      The generator draws the rise of the next spike before the gap, so the gap keeps each tip to tip distance within the spacing.
     rejected:
       - option: Free gaps of up to 0.4 m between spikes
         reason: >-
           The 100cc rear wheel sat between two tips at 1.5G and did not climb out.
+          That breaks the invariant that each feature kind is passable alone.
+      - option: A gap that leaves room for the rise of the current spike only
+        reason: >-
+          The rise of the next spike then adds to the distance. Over 2000 seeded rows the tips came up to 393 mm apart against a top of 357 mm.
           That breaks the invariant that each feature kind is passable alone.
   - decision: The shape of the difficulty curve
     chosen: A straight rise from the start level to the top level at a set distance. The top level then stays.
@@ -82,25 +88,25 @@ tests:
       Headless rides of each kind alone at the top difficulty, each league and gravity level, with the top of each range and 15 seeded draws.
       The rider holds 3, 5 or 7 m/s, levels the frame to the ground under the wheels in contact, and brakes out of a wheelie.
     found: >-
-      Each of the 2880 cases passes at 5 m/s and at 7 m/s. At 3 m/s, 319 of 320 pits, 288 of 320 ramps and 207 of 320 drops pass.
-      So a drop of more than 0.9 m at 1.5G needs speed.
+      Each of the 2880 cases passes at 5 m/s, and 2878 pass at 7 m/s. At 7 m/s the spike row at its tops stops 100cc at 1.5G, and one pit stops 220cc at 1.5G.
+      At 3 m/s each case passes, except 50 of 320 drops. So a high drop at 1.5G needs speed.
   - test: Headless rides of one feature at 1.25 and 1.5 times its range top, at 0.5G and 1.5G with each league.
     found: >-
-      At 1.5 times the step top, step ups stop the 100cc and 175cc bikes at 1.5G at each speed. Each league passes them at 0.5G.
-      At 1.5 times the top, climbs and descents still pass, as the rider takes the steep runs with speed.
+      At 1.5 times the step top, step ups stop the 100cc and 175cc bikes at 1.5G at each speed. Each league passes them at 0.5G at 5 and 7 m/s.
+      At 1.5 times the top, climbs and descents still pass at 5 and 7 m/s, as the rider takes the steep runs with speed.
   - test: >-
       Headless search for the steepest climb at 100cc and 1.5G, and the steepest descent, with each run at the full grade.
     found: >-
-      The climb stops the bike between grades of 0.30 and 0.35, against 0.32 from the torque formula.
-      The descent turns the bike over between grades of 0.8 and 1.0, against 0.83 from the centre of mass.
+      At 3 and 5 m/s the climb stops the bike between grades of 0.30 and 0.35, against 0.32 from the torque formula. At 7 m/s the bike passes 0.35 with its speed.
+      At 5 m/s each pair passes a descent of 0.7. At 0.8 one of 20 league and gravity pairs stops, and at 0.9 17 of 20 stop. The centre of mass of the whole bike gives 0.83.
   - test: >-
       Headless rides of four seeds on each setting, with five league and gravity pairs and the rider at 5 and 7 m/s, for 250 s each.
     found: >-
-      On Easy each ride gets past 1340 m, and on Medium past 1150 m. On Hard 36 of 40 rides get past 1000 m, and the shortest ends at 461 m.
-      Each crash on Hard comes after two hard features in a row, such as a pit exit into a drop.
+      On Easy each ride gets past 1340 m, and on Medium past 1130 m. On Hard 35 of 40 rides get past 1000 m, and the shortest ends at 300 m.
+      Each crash on Hard comes after two hard features in a row, such as a step down into a step up.
   - test: Height change per metre of track, mean of eight seeds, from 0 to 300 m and from 1500 to 2000 m.
     found: >-
-      From 0 to 300 m, Easy gives 0.079, Medium 0.084 and Hard 0.108. From 1500 to 2000 m, Easy gives 0.135, Medium 0.153 and Hard 0.175.
+      From 0 to 300 m, Easy gives 0.082, Medium 0.086 and Hard 0.110. From 1500 to 2000 m, Easy gives 0.138, Medium 0.162 and Hard 0.172.
 
 risks:
   - risk: Two hard features in a row stop the bike.

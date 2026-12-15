@@ -38,13 +38,15 @@ results:
       An image of the line confirms straight runs, sharp faces, pits, ramps and spike rows.
     evidence: test/tracks.test.ts
   - text: >-
-      The height change per metre grows from 0.079 to 0.135 on Easy, 0.084 to 0.153 on Medium and 0.108 to 0.175 on Hard.
+      The height change per metre grows from 0.082 to 0.138 on Easy, 0.086 to 0.162 on Medium and 0.110 to 0.172 on Hard.
       The first value is for 0 to 300 m and the second for 1500 to 2000 m. Hard starts above Medium and gets to its top level at 600 m.
     evidence: docs/spec/tracks.rationale.yaml
   - text: >-
-      Each kind at its range tops passes alone with each league and gravity level, at 3, 5 or 7 m/s. Among them are 100cc at 0.5G and at 1.5G.
-      In 2880 cases with seeded draws, each case passes at 5 m/s and at 7 m/s.
+      Each kind at its range tops passes alone at 5 m/s with each league and gravity level, for the top draw and two seeded draws. Among them are 100cc at 0.5G and at 1.5G.
     evidence: test/tracks.test.ts
+  - text: >-
+      The ride harness runs 2880 cases with the top draw and 15 seeded draws. Each case passes at 5 m/s, 2878 at 7 m/s, and each except 50 drops at 3 m/s.
+    evidence: test/tracks.rides.ts
   - text: >-
       The range tops come from formulas on the physical inputs. Each top uses the league and gravity pair that limits it most, mostly a slow league at 1.5G.
       At 1.5 times the step top, step ups stop the 100cc and 175cc bikes at 1.5G at each speed. At 0.5G each league passes them.
@@ -54,38 +56,35 @@ results:
       The step down and the spike spacing now have their own tops.
     evidence: docs/spec/tracks.rationale.yaml
   - text: >-
-      On Hard, 36 of 40 headless rides get past 1000 m. Each crash comes after two hard features in a row, as the task limit states.
-    evidence: docs/spec/tracks.rationale.yaml
+      On Hard, 35 of 40 headless rides of the ride harness get past 1000 m, and the shortest ends at 300 m.
+      Each crash comes after two hard features in a row, as the task limit states.
+    evidence: test/tracks.rides.ts
   - text: The track falls with distance, because the descent top is steeper than the climb top. The tracks document records it as a limit.
     evidence: docs/spec/tracks.yaml
   - text: >-
       The shell does not grow the line yet, and render does not draw it. The render-01 task joins the generator to the ride.
   - text: >-
-      Audit B3. The spike spacing top uses the drive to weight ratio, a tangent, as the sine of the contact angle. The correct sine gives 296 mm, not 357 mm.
-    evidence: docs/issues/game.audit.md
+      Audit B3. The spike spacing top takes the sine of the contact angle from the drive and from the grip alike. The top is now 296 mm, against 357 mm before.
+    evidence: src/tracks.ts
   - text: >-
-      Audit B4. The gap between spikes subtracts the rise of the current spike, not of the next one. Over 2000 seeded rows the tip spacing reaches 393 mm.
-    evidence: docs/issues/game.audit.md
+      Audit B4. The generator draws the rise of the next spike before the gap. Over 2000 seeded rows at difficulty 1, no two tips are farther apart than the spacing top.
+    evidence: test/tracks.test.ts
   - text: >-
-      Audit A5. The descent top uses the frame centre of mass height without the wheels and gives 0.78. The rationale states 0.83 from the whole bike.
-    evidence: docs/issues/game.audit.md
+      Audit A5. The descent top uses the centre of mass height of the whole bike, 0.785 m, and is now a grade of 0.664. The rationale value of 0.83 is the same formula with no share.
+    evidence: src/tracks.ts
   - text: >-
-      Audit A5. The tracks document has no issue for the spike spacing faults. Record them until the fix.
-    evidence: docs/issues/game.audit.md
+      Audit A5. The spike spacing faults are fixed, so the tracks document needs no issue for them.
+    evidence: docs/spec/tracks.yaml
   - text: >-
-      Audit F7. The cited test runs 3 draws, not 15, and passes a case at any one of three speeds. The 2880 cases and the Hard rides have no script.
-    evidence: docs/issues/game.audit.md
+      Audit F7. The ride harness gives each value of the tracks rationale tests, and the rationale states the values that it gives. The range top test checks 5 m/s, which each case passes.
+    evidence: test/tracks.rides.ts
   - text: >-
-      Audit F2 and A3. The tracks layer copies the bike and rider mass, and it holds the gravity levels of the game. Move both into the physical inputs.
-    evidence: docs/issues/game.audit.md
+      Audit F2 and A3. The physical inputs give the whole bike mass, its centre of mass height and the gravity levels. Tracks, the shell and the tests read them there.
+    evidence: src/bike.ts
+  - text: Audit F9. The tracks source is under the comment budget.
+    evidence: src/tracks.ts
   - text: >-
-      Audit F9. The tracks source is over the comment budget, at 15.3 percent prose.
-    evidence: docs/issues/game.audit.md
-  - text: >-
-      Audit check. A rebuild of the Hard rides gives 37 of 40 rides past 1000 m, and the shortest ends at 520 m. No script in the repository gives the stated values.
-    evidence: docs/issues/game.audit.md
-  - text: >-
-      Audit check. The height change per metre on each setting equals the values of these results.
-    evidence: docs/issues/game.audit.md
+      Audit A2. Tracks declares the start point, and builds the run-in around it.
+    evidence: src/tracks.ts
 
 references: {}

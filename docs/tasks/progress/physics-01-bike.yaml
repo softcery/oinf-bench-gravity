@@ -62,16 +62,19 @@ results:
     evidence: docs/spec/physics.yaml
   - text: The controls do not act, and a wheel touches only the nearest segment. Tasks physics-02 and physics-03 build them.
   - text: >-
-      Audit A4. Three derived inputs are estimates with no physics.yaml issue. They are the wheel mass share, the rim radius share and the damping ratio.
-    evidence: docs/issues/game.audit.md
+      Audit A4. The physics issues list the wheel mass share, the rim and tyre radius share and the damping ratio as estimates.
+      The input table marks each of them as an estimate.
+    evidence: docs/spec/physics.yaml
   - text: >-
-      Audit F3. The wheel radius is both a wheel field and a constant, and the physics layer uses both. Use one of them.
-    evidence: docs/issues/game.audit.md
+      Audit F3. The wheel radius is one constant of the physical inputs. The wheel state has no radius field, and physics, render and the tests read the constant.
+    evidence: src/physics.ts
   - text: >-
-      Audit F4. A new world marks both wheels in contact before a contact test runs. The shell and the drop test clear the flags by hand. Start with no contact.
-    evidence: docs/issues/game.audit.md
+      Audit F4. A new world starts with no contact flag set, and the first step sets the flags. The shell and the drop test no longer clear them.
+    evidence: test/physics.test.ts
   - text: >-
-      Audit N9. A 2.75-21 front tyre gives a radius of 0.337 m, not 0.33 m. State the rounding in physics.yaml.
-    evidence: docs/issues/game.audit.md
+      Audit N9. The physics document states that the 2.75-21 front tyre gives 0.337 m, and that physics rounds it down to 0.33 m.
+    evidence: docs/spec/physics.yaml
+  - text: The acceptance of this task holds after the audit fixes. Sag, roll and drop values are the same as before.
+    evidence: test/physics.test.ts
 
 references: {}

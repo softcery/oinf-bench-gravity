@@ -17,6 +17,7 @@ design:
 acceptance:
   - The game shows the scene of render.yaml with a plain bike, at rest, on gas, in the air and after a crash.
   - A crash gives Crashed and a new ride with the best distance kept, and the page logs no error.
+  - At a steady speed the camera keeps the bike behind the screen centre by the look-ahead.
 
 steps:
   - Build the render layer with the interpolated bike, the camera spring and the terrain band.
@@ -55,8 +56,8 @@ results:
       The canvas height shows 9 m, so the bike with no rider takes about one eighth of it. The back line moves each point 1.2 percent of the way toward a point 50 m above the camera.
     evidence: docs/spec/render.yaml
   - text: >-
-      With gas alone the 175cc bike flips into a head crash in about 1.5 s on the run-in, as the physics.yaml issue states. Gas with lean forward rides on.
-    evidence: docs/spec/physics.yaml
+      With gas alone at the opening settings, 100cc and 1G, the bike rides the run-in. At 175cc it loops out, as the physics.yaml issue states.
+    evidence: test/shell.test.ts
   - text: >-
       The render document records the plain bike, the rider and the shadow as an issue for render-02. The game document states that a crash stops the distance.
       The architecture issue now names the plain bike and the selector as unbuilt.
@@ -68,29 +69,27 @@ results:
       With no step cap the same frame takes the bike to 34 m.
   - text: Open checks. A device pixel ratio above 1 has no browser run, and the headless browser runs at 60 frames per second only.
   - text: >-
-      Audit A2. Render owns the start point, but the run-in of tracks and the distance of the shell depend on it. Declare the start point in tracks.
-    evidence: docs/issues/game.audit.md
+      Audit A2. Tracks declares the start point beside the run-in. Render and the shell read it from tracks.
+    evidence: src/tracks.ts
   - text: >-
-      Audit F1. Render copies the segment search and the frame transform of physics. Export them from physics and reuse them.
-    evidence: docs/issues/game.audit.md
+      Audit F1. Physics exports the segment search and the frame transform, and render uses them.
+    evidence: src/render.ts
   - text: >-
-      Audit F5. The shell deep copies the whole bike at each step only to keep the pose. Copy the pose fields into one object.
-    evidence: docs/issues/game.audit.md
+      Audit F5. At each step the shell copies the pose fields into one kept bike object, with no deep copy.
+    evidence: src/shell.ts
   - text: >-
-      Audit F6. The best distance lives in the ride and in the map of the selector, and they sync only on a change of settings. Keep one owner.
-    evidence: docs/issues/game.audit.md
+      Audit F6. The map of best distances is the one owner. A new ride reads its best distance from the map, and a new best goes into the map at once.
+    evidence: test/shell.test.ts
   - text: >-
-      Audit N6. The canvas size changes only on a window resize. A change of pixel ratio with no resize leaves the canvas blurred.
-    evidence: docs/issues/game.audit.md
+      Audit N6. The shell also sets the canvas size when a resolution media query reports a new pixel ratio. No browser run moves the window to another monitor.
+    evidence: src/shell.ts
+  - text: Audit A6. The page title and the readme title are Trials Line, the own name of the game.
+    evidence: index.html
   - text: >-
-      Audit A6. The page title is the name of the original game. Give the game its own title.
-    evidence: docs/issues/game.audit.md
-  - text: >-
-      Audit B5. The camera spring lags a moving target by two times the speed divided by the spring rate. At 7 to 8 m/s this lag cancels the look-ahead.
-    evidence: docs/issues/game.audit.md
-  - text: >-
-      Audit B5. At steady speed the bike sits 0.3 to 0.4 m ahead of the screen centre. Lead the spring target by the lag, and test the camera position.
-    evidence: docs/issues/game.audit.md
+      Audit B5. The camera spring acts on the offset and the speed relative to the target, which moves at the frame speed.
+      At a steady speed the camera holds the look-ahead within 1 cm at 60 and 144 frames per second.
+    evidence: test/render.test.ts
+  - text: Audit B5. Screenshots during gas show the bike left of the screen centre by the look-ahead, on the run-in and on a descent.
   - text: >-
       Audit check. At a pixel ratio of 2 the canvas is 1920 by 1080 pixels for a 960 by 540 page, so this open check closes.
     evidence: docs/issues/game.audit.md

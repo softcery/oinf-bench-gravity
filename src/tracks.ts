@@ -1,11 +1,11 @@
-// Tracks layer, tracks.yaml: endless angular track line from seed, harder with distance. Integer mm inside.
+// Tracks layer, tracks.yaml. Integer mm inside.
 import {
-  DRY_MASS,
-  FRAME_HEIGHT,
+  BIKE_HEIGHT,
+  BIKE_MASS,
   FRICTION,
   GRAVITY,
+  GRAVITY_LEVELS,
   LEAGUES,
-  RIDER_MASS,
   ROLLING_RESISTANCE,
   type Vec,
   WHEEL_RADIUS,
@@ -17,8 +17,8 @@ export type Difficulty = 'Easy' | 'Medium' | 'Hard';
 // names the one track
 export const SEED = 0x2004;
 
-// game.yaml; range tops hold at each
-export const GRAVITY_LEVELS = [0.5, 0.75, 1, 1.25, 1.5] as const;
+// m, start point: flag and distance zero, run-in around it
+export const START_X = 0;
 
 export interface Curve {
   start: number;
@@ -48,23 +48,22 @@ export interface Tops {
   rough: number;
 }
 
-const BIKE_MASS = DRY_MASS + RIDER_MASS;
 const LEAGUE_LIST = Object.values(LEAGUES);
 const GRAVITY_TOP = Math.max(...GRAVITY_LEVELS);
 
-// share of each physical limit the generator uses
+// share of each physical limit used
 const MARGIN = 0.8;
 
 const mm = (m: number): number => Math.floor(m * 1000);
 const grade = (tan: number): number => Math.floor(tan * 1000);
 
-// each top from league and gravity pair that limits it most; + - * / and sqrt only, so equal on each engine
+// each top from league and gravity pair that limits it most; + - * / and sqrt only, same on each engine
 function rangeTops(): Tops {
   const g = GRAVITY * GRAVITY_TOP;
   // wheel torque holds bike on slope; rear grip carries half weight
   const hold = Math.min(...LEAGUE_LIST.map((l) => l.torque / (WHEEL_RADIUS * BIKE_MASS * g) - ROLLING_RESISTANCE));
   const climb = Math.min(hold < 1 ? hold / Math.sqrt(1 - hold * hold) : FRICTION, FRICTION / 2);
-  // top speed less speed into step corner lifts bike: (v cos a)^2 / 2 = g h, cos a = 1 - h / r
+  // speed left after step corner lifts bike: (v cos a)^2 / 2 = g h, cos a = 1 - h / r
   const speed = Math.min(...LEAGUE_LIST.map((l) => l.topSpeed));
   let rise = 0;
   let over = WHEEL_RADIUS;
@@ -74,11 +73,11 @@ function rangeTops(): Tops {
     if ((kept * kept) / 2 >= g * h) rise = h;
     else over = h;
   }
-  // rear wheel against corner from rest: drive and grip lift its half of weight
+  // rear wheel on corner from rest: sine of contact angle that drive over half weight, or grip, holds
   const lift = Math.min(...LEAGUE_LIST.map((l) => l.torque / (WHEEL_RADIUS * BIKE_MASS * g * 0.5)));
-  const corner = Math.min(lift, FRICTION / Math.sqrt(1 + FRICTION * FRICTION));
+  const corner = Math.min(lift / Math.sqrt(1 + lift * lift), FRICTION / Math.sqrt(1 + FRICTION * FRICTION));
   // front tips over when slope passes centre of mass, mid wheelbase
-  const descent = (MARGIN * WHEELBASE) / 2 / FRAME_HEIGHT;
+  const descent = (MARGIN * WHEELBASE) / 2 / BIKE_HEIGHT;
   return {
     climb: grade(MARGIN * climb),
     descent: grade(descent),
@@ -125,10 +124,10 @@ const RUN_IN = 15;
 
 export function createTrack(seed: number, difficulty: Difficulty): Track {
   const points = [
-    { x: -RUN_BACK, y: 0 },
-    { x: RUN_IN, y: 0 },
+    { x: START_X - RUN_BACK, y: 0 },
+    { x: START_X + RUN_IN, y: 0 },
   ];
-  return { points, difficulty, state: seed | 0, last: null, x: RUN_IN * 1000, y: 0 };
+  return { points, difficulty, state: seed | 0, last: null, x: (START_X + RUN_IN) * 1000, y: 0 };
 }
 
 // features until line passes x, m
@@ -216,7 +215,7 @@ const ROUGH: Rough = { length: [3000, 12000], amplitude: [0.2, 0.5, 0.6, 1] };
 // joining piece between two features
 const JOIN: Rough = { length: [2000, 4000], amplitude: [0.1, 0.25, 0.2, 0.5] };
 
-// runs of uneven length, points above and below base in turn, back to base at end
+// uneven runs above and below base in turn, back to base
 function rough(b: Builder, d: number, spec: Rough): void {
   const end = b.track.x + b.draw(spec.length[0], spec.length[1]);
   const base = b.track.y;
@@ -230,7 +229,7 @@ function rough(b: Builder, d: number, spec: Rough): void {
   b.to(end - b.track.x, base - b.track.y);
 }
 
-// 2 to 4 runs of uneven length, grade low and high in turn up to g
+// 2 to 4 uneven runs, grade low and high in turn
 function incline(b: Builder, d: number, sign: 1 | -1, top: number): void {
   const g = b.value([0.25, 0.45, 0.6, 1], top, d);
   const runs = b.draw(2, 4);
@@ -302,19 +301,21 @@ export const FEATURES: readonly Feature[] = [
     weight: 2,
     build: (b, d) => {
       const count = b.draw(3, 4 + Math.round(6 * d));
+      let rise = b.draw(20, 60);
       for (let i = 0; i < count; i++) {
         const h = b.value([0.3, 0.5, 0.6, 1], b.tops.spike, d);
-        const rise = b.draw(20, 60);
         const fall = b.draw(20, 60);
         b.to(rise, h);
         b.to(fall, -h);
-        b.to(b.draw(50, b.tops.spacing - rise - fall), 0);
+        // tip to tip within spacing top
+        rise = b.draw(20, 60);
+        b.to(b.draw(50, b.tops.spacing - fall - rise), 0);
       }
     },
   },
 ];
 
-// one feature of kind at end of track, with draw in place of seed
+// one feature at track end, draw in place of seed
 export function buildFeature(track: Track, kind: Kind, d: number, draw: Draw, tops: Readonly<Tops> = TOPS): void {
   const f = FEATURES.find((e) => e.kind === kind);
   if (!f) throw new Error(`no feature ${kind}`);

@@ -4,6 +4,7 @@ idea: >-
   The bike is a real trials bike with a rider, on real gravity, with values from published sources. It is one rigid frame and two wheels on damped springs.
   Engine and brake act on the wheel spin, the ground turns spin into motion through friction, and the frame takes the reaction.
   Two arcade inputs come from Gravity Defied: the throttle ramp and the lean torque. The league values come from one engine measurement and the original game.
+  Lean also shifts the rider mass, and the shift acts through the ground force like a real weight shift.
 
 invariants:
   - The frame shape never changes.
@@ -11,6 +12,8 @@ invariants:
   - Each physical input has a source or derives from sourced inputs. Only the throttle ramp and the lean are arcade inputs.
   - No body passes through the track.
   - Each motion comes from a design the agent can confirm in a headless run.
+  - The controls act the same way at each gravity level. Lean forward keeps the front wheel down, and lean back lifts it.
+  - A bike that turns over ends the ride.
 
 decisions:
   - decision: How the values are set
@@ -80,6 +83,28 @@ decisions:
       - option: A constant torque
         reason: A held key then spins the bike faster and faster. The original game stops the lean push at a spin limit.
     sources: [gd2004]
+  - decision: How lean holds the front wheel on the ground
+    chosen: >-
+      Lean also shifts the rider mass 0.2 m along the frame. The ground force turns the frame about the centre of mass that the shift moves.
+      The lean torque scales with the gravity level, so both parts of the lean grow with the weight, as the wheelie moment of the grip does.
+    rejected:
+      - option: A lean torque of at least the wheel torque
+        reason: >-
+          The bike then turns faster in the air than the lean acceleration of the original game.
+          A larger torque is a new arcade input with no source, which breaks the invariant on the physical inputs.
+      - option: The lean torque alone, with no rider shift
+        reason: >-
+          At 0.5G and 0.75G gas with lean forward loops out the 175cc bike, and at 0.5G the 220cc bike.
+          That breaks the invariant that lean forward keeps the front wheel down at each gravity level.
+      - option: A lean torque that does not change with the gravity level
+        reason: >-
+          At 0.5G the 325cc lean torque is larger than the weight moment that holds the rear wheel down. Lean forward from rest turns the bike over the front wheel.
+          That breaks the invariant that the controls act the same way at each gravity level.
+      - option: A move of the frame centre of mass with the rider
+        reason: >-
+          The wheel anchors and the frame points then move against the centre of mass on each lean, and the wheels jump on the ground.
+          A jump with no force breaks the invariant that each motion comes from a force.
+    sources: [gd2004]
   - decision: The engine and brake reaction
     chosen: The reaction torque acts on the frame at each moment, on the ground and in the air.
     rejected:
@@ -118,11 +143,27 @@ decisions:
   - decision: The frame points
     chosen: >-
       One head point at the top of the standing rider and a row of skid plate points one diameter apart, between the wheels.
+      One tail point at the end of the seat. A contact of the head point or the tail point ends the ride.
     rejected:
+      - option: No tail point
+        reason: >-
+          The tail and the frame then pass through the ground on each loop out, and the head touches only later.
+          That breaks the invariant that no body passes through the track.
+      - option: A tail point whose contact does not end the ride
+        reason: >-
+          A looped out bike then rests on the rear wheel and the tail, with the head above the ground.
+          That breaks the invariant that a bike that turns over ends the ride.
       - option: Two skid plate points at the ends of the engine
         reason: A spike 0.8 m high then passes up between the two points into the frame. That breaks the invariant that no body passes through the track.
       - option: A frame outline of segments
         reason: Segment to line contact needs edge cases at each corner of both lines. Small circles reuse the wheel contact.
+  - decision: The end of the position push
+    chosen: Each push moves the body to 1 nm outside the line.
+    rejected:
+      - option: A push to the line exactly
+        reason: >-
+          Rounding then leaves an overlap below 1e-13 m, and the push repeats.
+          On generated tracks one substep in four ended after the last of 8 passes with a body still in the line, which breaks the invariant that no body passes through the track.
   - decision: The integrator
     chosen: Semi-implicit Euler at a fixed step.
     rejected:
@@ -151,12 +192,18 @@ tests:
       At rest at 1G each spring sags one third of the travel within 0.1 percent.
   - test: Headless gas from rest on a flat line at each league, with no lean, with lean back and with lean forward.
     found: >-
-      With no lean, 100cc reaches 99.6 percent of its top speed and no wheel passes it. 175cc, 220cc and 325cc turn over backwards within 2 s.
-      With lean forward, each league reaches its top speed within 0.5 percent. The front wheel stays down, except 3 cm for 0.4 s at 220cc.
-      With lean back, the front wheel lifts at 175cc, 220cc and 325cc, and stays down at 100cc.
+      With no lean, 100cc reaches 99.6 percent of its top speed and no wheel passes it. At 1G 175cc, 220cc and 325cc loop out within 1.5 s.
+      With lean forward, each league reaches its top speed within 0.5 percent, and the front wheel stays down. With lean back, the front wheel lifts at each league.
+  - test: >-
+      Headless gas with lean forward from rest on a flat line for 10 s at each league and gravity level.
+      The runs compare the lean torque alone, the rider shift alone and both, with a fixed and a gravity scaled torque.
+    found: >-
+      With both, each of the 20 pairs reaches 99.4 to 99.8 percent of its top speed with no crash. The front wheel lifts 8 mm at most, at 175cc and 0.5G.
+      With the fixed torque and no shift, 175cc loops out at 0.75G and 325cc turns over the front wheel at 0.5G.
+      With the shift alone, 325cc turns over the front wheel at 0.5G and 0.75G. With the scaled torque alone, 175cc loops out at 0.5G and 0.75G, and 220cc at 0.5G.
   - test: Headless lean, gas and brake in the air at each league.
     found: >-
-      In 3 s, held lean brings the frame spin to 99.8 percent of the lean spin limit, and 96.9 percent at 325cc. No league passes the limit.
+      In 3 s, held lean brings the frame spin to 99.9 to 100 percent of the lean spin limit, and 98.5 percent at 325cc. No league passes the limit.
       The first lean acceleration is up to 1.6 percent under the league value.
       At 175cc, gas for 0.5 s gives the frame a nose up spin of 0.31 rad/s. The brake on wheels at top spin gives a nose down spin of 0.60 rad/s.
   - test: Headless brake from the top speed on a flat line, with a brake torque per wheel that locks the wheel under half and under all of the weight.
@@ -166,14 +213,16 @@ tests:
 
   - test: Headless rides over steps, spikes, drops and rough ground at each league and at 0.5G, 1G and 1.5G, with a rider that holds 4 m/s and levels the frame.
     found: >-
-      No wheel and no frame point ends a step inside the line, also after a crash. At 1G each league passes each feature.
-      At 0.5G the 175cc bike flips on its start. At 1.5G the 100cc, 175cc and 220cc rides end in a head crash after the 2 m drop.
+      No wheel and no frame point ends a step inside the line, also after a crash. At 1G and 1.5G each league passes each feature.
+      At 0.5G the 175cc and 220cc bikes loop out on the start. The 325cc bike loops out at the first drop and on the rough ground.
   - test: Headless rides at 5 to 40 m/s into a spike 1 m high and 2 mm or 20 mm wide.
     found: No body path crosses the spike below its tip. With contacts from both sides of each segment, a body passes the 2 mm spike at 5 m/s.
   - test: Headless gas with lean back from rest on a flat line at each league and gravity level.
     found: >-
-      At 1G, 175cc, 220cc and 325cc flip backwards into a head crash in 1.0 to 1.2 s. 100cc does not lift the front wheel.
-      At 1.25G and 1.5G, 175cc does not flip either.
+      At 1G each league loops out in 0.9 to 1.5 s. The 100cc and 175cc bikes touch the tail point first, and 220cc and 325cc leave the ground and land on the head.
+      At 1.25G and 1.5G the 100cc bike does not loop out.
+  - test: Headless rides on generated tracks at each difficulty and league, at 0.5G, 1G and 1.5G, for 150 s each, with a count of the push passes.
+    found: The push ends after 2 passes at most, and no body ends a step inside the line.
   - test: Headless drop of the bike onto a spike 0.4 m high under the engine, at each gravity level.
     found: The skid plate holds the bike on the spike tip for more than 1 s. The bike then comes to rest with no crash.
 

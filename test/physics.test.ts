@@ -4,9 +4,9 @@ import { test } from 'node:test';
 import {
   CASTER,
   DRY_MASS,
-  FRAME_POINTS,
   FRICTION,
   GRAVITY,
+  GRAVITY_LEVELS,
   GROUND_CLEARANCE,
   LEAGUES,
   type League,
@@ -18,17 +18,8 @@ import {
   WHEEL_RADIUS,
   WHEELBASE,
 } from '../src/bike.ts';
-import {
-  type Bike,
-  type Controls,
-  createWorld,
-  framePoint,
-  groundHeight,
-  STEP,
-  step,
-  type World,
-  wheelTravel,
-} from '../src/physics.ts';
+import { type Bike, type Controls, createWorld, STEP, step, type World, wheelTravel } from '../src/physics.ts';
+import { assertAboveLine, centres } from './ride.ts';
 
 const FLAT = [
   { x: -50, y: 0 },
@@ -37,7 +28,7 @@ const FLAT = [
 const IDLE: Controls = { throttle: 0, lean: 0 };
 const GAS: Controls = { throttle: 1, lean: 0 };
 const BRAKE: Controls = { throttle: -1, lean: 0 };
-const LEVELS = [0.5, 0.75, 1, 1.25, 1.5];
+const LEVELS = GRAVITY_LEVELS;
 const SPEC = readFileSync(new URL('../docs/spec/physics.yaml', import.meta.url), 'utf8');
 
 type LeagueName = keyof typeof LEAGUES;
@@ -71,37 +62,6 @@ function atTopSpeed(league: LeagueName): World {
 }
 
 const bodies = (b: Bike) => [b.frame, b.rear, b.front];
-
-// depth of circle inside solid side of line: centre below line, or circle over line
-function depth(track: readonly Vec[], c: Vec, radius: number): number {
-  let lo = 0;
-  while (lo < track.length - 2 && (track[lo + 1] as Vec).x < c.x - radius - 1) lo++;
-  let distance = Number.POSITIVE_INFINITY;
-  for (let i = lo; i < track.length - 1 && (track[i] as Vec).x <= c.x + radius + 1; i++) {
-    const a = track[i] as Vec;
-    const b = track[i + 1] as Vec;
-    const ex = b.x - a.x;
-    const ey = b.y - a.y;
-    const t = Math.min(1, Math.max(0, ((c.x - a.x) * ex + (c.y - a.y) * ey) / (ex * ex + ey * ey)));
-    distance = Math.min(distance, Math.hypot(c.x - a.x - t * ex, c.y - a.y - t * ey));
-  }
-  return c.y < groundHeight(track, c.x) ? distance + radius : Math.max(0, radius - distance);
-}
-
-function centres(b: Bike): { c: Vec; radius: number }[] {
-  return [
-    { c: b.rear, radius: b.rear.radius },
-    { c: b.front, radius: b.front.radius },
-    ...FRAME_POINTS.map((p) => ({ c: framePoint(b.frame, p), radius: p.radius })),
-  ];
-}
-
-function assertAboveLine(w: World): void {
-  for (const { c, radius } of centres(w.bike)) {
-    const d = depth(w.track, c, radius);
-    assert.ok(d < 1e-9, `body ${d} m inside the line at x ${c.x}`);
-  }
-}
 
 test('sourced inputs equal physics.yaml', () => {
   for (const [text, value] of [
@@ -150,7 +110,6 @@ for (const gravity of LEVELS) {
   test(`dropped from 0.5 m at ${gravity}G the bike comes to rest with one bounce at most`, () => {
     const w = world(gravity);
     for (const body of bodies(w.bike)) body.y += 0.5;
-    w.bike.rear.contact = w.bike.front.contact = false;
     const lifts = { rear: 0, front: 0 };
     const was = { rear: false, front: false };
     run(w, 5, IDLE, () => {
@@ -254,21 +213,22 @@ for (const name of NAMES) {
     for (const body of bodies(w.bike)) assert.ok(Math.hypot(body.vx, body.vy) < 1e-3);
   });
 
-  // 100cc gas with lean back and 220cc gas with lean forward miss: physics.yaml issue
-  test(`with gas the ${name} bike lifts the front wheel on lean back`, {
-    todo: name === '100cc' && 'the front wheel stays down',
-  }, () => {
+  test(`with gas the ${name} bike lifts the front wheel on lean back`, () => {
     const w = world(1, name);
     let lift = 0;
     run(w, 2, { throttle: 1, lean: -1 }, () => (lift = Math.max(lift, w.bike.front.y - WHEEL_RADIUS)));
     assert.ok(lift > 0.1, `front wheel lift ${lift} m`);
   });
 
-  test(`with gas the ${name} bike keeps the front wheel down on lean forward`, {
-    todo: name === '220cc' && 'the front wheel lifts 3 cm',
-  }, () => {
-    const w = world(1, name);
-    run(w, 10, { throttle: 1, lean: 1 }, () => assert.ok(w.bike.front.contact, 'front wheel lifts'));
+  test(`with gas the ${name} bike keeps the front wheel down on lean forward at each gravity level`, () => {
+    for (const gravity of LEVELS) {
+      const w = world(gravity, name);
+      let lift = 0;
+      run(w, 10, { throttle: 1, lean: 1 }, () => (lift = Math.max(lift, w.bike.front.y - WHEEL_RADIUS)));
+      assert.equal(w.crash, null, `${gravity}G`);
+      assert.ok(lift < 0.01, `front wheel lift ${lift} m at ${gravity}G`);
+      assert.ok(Math.abs(w.bike.rear.vx / LEAGUES[name].topSpeed - 1) < 0.01, `speed ${w.bike.rear.vx} at ${gravity}G`);
+    }
   });
 }
 
@@ -282,15 +242,29 @@ test('in the air at 175cc held lean brings the frame spin to 2.1 rad/s within 5 
   }
 });
 
-test('in the air lean gives the whole bike the lean acceleration of the league within 5 percent', () => {
+test('in the air lean gives the whole bike the lean acceleration of the league times the gravity level', () => {
   for (const name of NAMES) {
-    const w = inAir(name);
-    const { leanAcceleration, leanSpinLimit } = LEAGUES[name];
-    run(w, 0.05, { throttle: 0, lean: -1 });
-    const spin = w.bike.frame.spin;
-    const expected = leanAcceleration * (1 - spin / 2 / leanSpinLimit);
-    assert.ok(Math.abs(spin / 0.05 / expected - 1) < 0.05, `${name} ${spin / 0.05} rad/s2, want ${expected}`);
+    for (const gravity of LEVELS) {
+      const w = inAir(name);
+      w.gravity = gravity;
+      const { leanAcceleration, leanSpinLimit } = LEAGUES[name];
+      run(w, 0.05, { throttle: 0, lean: -1 });
+      const spin = w.bike.frame.spin;
+      const expected = leanAcceleration * gravity * (1 - spin / 2 / leanSpinLimit);
+      assert.ok(Math.abs(spin / 0.05 / expected - 1) < 0.05, `${name} ${spin / 0.05} rad/s2, want ${expected}`);
+    }
   }
+});
+
+test('on the ground lean moves the load of the rider toward the front or the rear wheel', () => {
+  const travel = (lean: -1 | 0 | 1): number => {
+    const w = world();
+    run(w, 3, { throttle: 0, lean });
+    for (const body of bodies(w.bike)) assert.ok(Math.hypot(body.vx, body.vy) < 1e-3, `lean ${lean} at rest`);
+    return wheelTravel(w.bike, 'front') - wheelTravel(w.bike, 'rear');
+  };
+  const [back, neutral, forward] = [travel(-1), travel(0), travel(1)];
+  assert.ok(forward > neutral + 0.02 && back < neutral - 0.02, `${back} ${neutral} ${forward}`);
 });
 
 test('gas in the air lifts the nose, and brake in the air drops it', () => {
@@ -418,11 +392,9 @@ test('no body passes through a thin spike, up to 40 m/s', () => {
   }
 });
 
-// 100cc gas with lean back does not lift the front wheel: physics.yaml issue
+// tail point touches first on ground; bike off ground can land on head
 for (const name of NAMES) {
-  test(`at 1G gas with lean back flips the ${name} bike into a head crash`, {
-    todo: name === '100cc' && 'the front wheel stays down',
-  }, () => {
+  test(`at 1G gas with lean back flips the ${name} bike over into a crash`, () => {
     const w = world(1, name);
     let time = 0;
     while (!w.crash && time < 3) {
@@ -430,12 +402,20 @@ for (const name of NAMES) {
       assertAboveLine(w);
       time += STEP;
     }
-    assert.equal(w.crash, 'head', 'no crash in 3 s');
-    assert.ok(w.bike.frame.angle > Math.PI / 2, `frame angle ${w.bike.frame.angle}`);
+    assert.ok(w.crash, 'no crash in 3 s');
+    assert.ok(w.bike.frame.angle > 1.2, `frame angle ${w.bike.frame.angle}`);
   });
 }
 
-test('after a head crash the world steps on and the controls no longer act', () => {
+test('a head contact ends the ride with a head crash', () => {
+  const w = world();
+  w.bike.frame.angle = Math.PI;
+  for (const body of bodies(w.bike)) body.y += 3;
+  run(w, 3);
+  assert.equal(w.crash, 'head');
+});
+
+test('after a crash the world steps on and the controls no longer act', () => {
   const w = world(1, '175cc');
   while (!w.crash) step(w, { throttle: 1, lean: -1 });
   const braked = structuredClone(w);

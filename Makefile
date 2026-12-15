@@ -1,4 +1,4 @@
-.PHONY: lint test
+.PHONY: lint test rides
 
 # comment budget + slop scan, document schema, then code lint, format and types. --strict fails warnings.
 lint:
@@ -9,3 +9,7 @@ lint:
 # headless physics runs
 test:
 	npm run --silent test
+
+# ride values of tracks.rationale tests; takes minutes
+rides:
+	node test/tracks.rides.ts

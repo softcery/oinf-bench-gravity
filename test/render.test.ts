@@ -50,7 +50,7 @@ test('the camera spring settles on its target with no overshoot at each frame ti
     const c: Camera = { x: 0, y: 0, vx: 0, vy: 0 };
     let time = 0;
     while (time < 3) {
-      follow(c, { x: 10, y: -4 }, dt);
+      follow(c, { x: 10, y: -4 }, { x: 0, y: 0 }, dt);
       assert.ok(c.x <= 10 && c.y >= -4, `overshoot at dt ${dt}`);
       time += dt;
     }
@@ -62,10 +62,26 @@ test('the camera spring settles on its target with no overshoot at each frame ti
 test('the camera spring gives the same path at each frame time', () => {
   const path = (dt: number): number => {
     const c: Camera = { x: 0, y: 0, vx: 0, vy: 0 };
-    for (let i = 0; i < Math.round(0.5 / dt); i++) follow(c, { x: 10, y: 0 }, dt);
+    for (let i = 0; i < Math.round(0.5 / dt); i++) follow(c, { x: 10, y: 0 }, { x: 0, y: 0 }, dt);
     return c.x;
   };
   near(path(1 / 30), path(1 / 240), 1e-9);
+});
+
+test('at a steady speed the camera holds the look-ahead, so the bike sits behind the screen centre', () => {
+  for (const fps of [60, 144]) {
+    const dt = 1 / fps;
+    const c: Camera = { x: 0, y: 0, vx: 0, vy: 0 };
+    const frame = { x: 0, y: 0, angle: 0, vx: 8, vy: 1, spin: 0, contact: false };
+    for (let time = 0; time < 4; time += dt) {
+      frame.x += frame.vx * dt;
+      frame.y += frame.vy * dt;
+      follow(c, cameraTarget(frame), { x: frame.vx, y: frame.vy }, dt);
+    }
+    const ahead = Math.hypot(c.x - frame.x, c.y - frame.y);
+    near(ahead, Math.min(3, 0.35 * Math.hypot(8, 1)), 0.01);
+    assert.ok(c.x > frame.x, `camera ${c.x - frame.x} m ahead at ${fps} fps`);
+  }
 });
 
 test('the camera looks ahead in the direction of motion, by a capped length', () => {
@@ -144,15 +160,18 @@ test('the rider pose eases toward the lean axis with the same path at each frame
   near(ease(0.4, 0, 10), 0, 1e-6);
 });
 
-test('the clearance is zero at rest and the drop height above the line', () => {
+test('the clearance is zero while a wheel touches, and the height of the lower wheel above the line in the air', () => {
   const track = [
     { x: -50, y: 0 },
     { x: 50, y: 0 },
   ];
   const world = createWorld(track, LEAGUES['175cc'], 1, 0);
+  step(world, { throttle: 0, lean: 0 });
   near(clearance(track, world.bike), 0, 1e-6);
   const bike = structuredClone(world.bike);
   bike.rear.y += 2;
   bike.front.y += 0.5;
-  near(clearance(track, bike), 0.5, 1e-6);
+  assert.equal(clearance(track, bike), 0, 'a wheel in contact');
+  bike.rear.contact = bike.front.contact = false;
+  near(clearance(track, bike), 0.5, 0.01);
 });

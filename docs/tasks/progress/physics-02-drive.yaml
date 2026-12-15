@@ -21,6 +21,7 @@ acceptance:
   - In the air at 175cc, held lean back brings the frame spin to 2.1 rad/s within 5 percent, and no more.
   - Gas in the air lifts the nose, and brake in the air drops it.
   - Gas with lean back lifts the front wheel, and lean forward keeps it down.
+  - Gas with lean forward from rest on flat ground rides with no crash at each league and gravity level.
   - The brake stops the bike from its top speed, and grip limits the stop.
   - The acceptance of physics-01 still holds.
 
@@ -41,13 +42,13 @@ results:
     evidence: test/physics.test.ts
   - text: >-
       The acceptance on gas only holds at 100cc only. The bike reaches 99.6 percent of its top speed, and no wheel passes it.
-      At 175cc, 220cc and 325cc, gas only turns the bike over backwards within 2 s. physics.yaml records this as an issue.
+      At 175cc, 220cc and 325cc, gas only loops the bike out within 1.5 s at 1G. physics.yaml records this as an issue.
     evidence: docs/spec/physics.yaml
   - text: >-
-      With gas and lean forward, each league reaches its top speed within 0.5 percent, and no wheel passes it.
-    evidence: docs/spec/physics.rationale.yaml
+      With gas and lean forward, each league reaches its top speed within 0.5 percent at each gravity level, and no wheel passes it.
+    evidence: test/physics.test.ts
   - text: >-
-      In the air at 175cc, held lean back brings the frame spin to 2.096 rad/s in 3 s, and no more. Held lean forward gives the same spin nose down.
+      In the air at 175cc, held lean back brings the frame spin to 2.098 rad/s in 3 s, and no more. Held lean forward gives the same spin nose down.
       The first lean acceleration is up to 1.6 percent under the league value at each league.
     evidence: test/physics.test.ts
   - text: >-
@@ -55,10 +56,9 @@ results:
       The reaction acts on the frame on the ground and in the air.
     evidence: test/physics.test.ts
   - text: >-
-      Gas with lean back lifts the front wheel at 175cc, 220cc and 325cc, and lean forward keeps it down at 100cc, 175cc and 325cc.
-      At 100cc, gas with lean back does not lift the front wheel. At 220cc, lean forward lets it lift by 3 cm for 0.4 s.
-      physics.yaml records both as an issue.
-    evidence: docs/spec/physics.yaml
+      Gas with lean back lifts the front wheel at each league. Lean forward keeps it down at each league and gravity level.
+      The largest lift is 8 mm for 0.3 s, at 175cc and 0.5G, and physics.yaml records it as an issue.
+    evidence: test/physics.test.ts
   - text: >-
       The brake torque of one wheel is the friction torque under half the weight of the bike and rider. From the top speed of each league, the rear wheel locks.
       The bike stops at 0.6 g, under the grip limit of 1 g. A brake torque that locks each wheel under the full weight turns the bike over the front wheel.
@@ -66,25 +66,31 @@ results:
   - text: The acceptance of physics-01 still holds. The headless rest, drop and push tests pass with no change.
     evidence: test/physics.test.ts
   - text: >-
-      The acceptance cases that do not hold run as todo tests. The task stays open until a decision on the model or on the acceptance closes the physics.yaml issues.
+      The acceptance on gas only at 175cc, 220cc and 325cc does not hold, and it runs as a todo test. The task stays open on the physics.yaml issue.
   - text: >-
-      Audit B1. The lean torque is 42 to 71 percent of the wheel torque at 175cc, 220cc and 325cc. So lean forward cannot hold the front wheel down against the engine.
+      Audit B1. At 175cc and 0.75G gas with lean forward looped out the bike, and at 325cc and 0.5G it turned the bike over the front wheel.
+      The fixed lean torque did not grow with the weight, as the wheelie moment of the grip does.
     evidence: docs/issues/game.audit.md
   - text: >-
-      Audit B1. On a flat line from rest, gas with lean forward flips 175cc at 0.75G and 325cc at 0.5G into a head crash within 2 s.
-    evidence: docs/issues/game.audit.md
+      Audit B1. Lean now also shifts the rider mass 0.2 m along the frame, and the shift acts through the ground force. The lean torque scales with the gravity level.
+      physics.rationale states the decision, and the rejected options with their measured failures.
+    evidence: docs/spec/physics.rationale.yaml
   - text: >-
-      Audit B1. The outcome is not monotonic in gravity. Decide in physics.rationale that lean forward holds the peak wheelie moment, by lean torque size or by a rider weight shift.
-    evidence: docs/issues/game.audit.md
+      Audit B1. On a flat line from rest, gas with lean forward rides 10 s with no crash at each of the 20 league and gravity pairs.
+      Through the shell, it rides the 15 m run-in with no crash at each pair.
+    evidence: test/shell.test.ts
   - text: >-
-      Audit B2. With gas only, the opening 175cc bike at 1G flips into a head crash after 1.66 s and 4 m. The 325cc bike flips at each gravity level.
-    evidence: docs/issues/game.audit.md
+      Audit B1. In the air at 1G the lean acceleration is the same as before, and at the other levels it scales with the gravity level.
+    evidence: test/physics.test.ts
   - text: >-
-      Audit N1. The brake torque uses the weight at 1G, not at the gravity level. Write this in physics.yaml.
-    evidence: docs/issues/game.audit.md
+      Audit B2. The rider shift does not change gas only. The page now opens on 100cc, and with gas only at the opening settings the bike rides the run-in.
+    evidence: test/shell.test.ts
   - text: >-
-      Audit N11. Held lean in the air reaches 98.5 percent of the spin limit at 325cc, not 96.9 percent. The 220cc bike flips in 0.97 s on lean back. Update the rationale tests.
-    evidence: docs/issues/game.audit.md
+      Audit N1. physics.yaml states that the brake torque uses the weight at 1G.
+    evidence: docs/spec/physics.yaml
+  - text: >-
+      Audit N11. physics.rationale states 99.9 to 100 percent of the spin limit in the air, and 98.5 percent at 325cc. It states the lean back times of the current model.
+    evidence: docs/spec/physics.rationale.yaml
   - text: >-
       Audit check. The roll, top speed, front lift, air spin and brake values of these results hold in a re-run.
     evidence: docs/issues/game.audit.md

@@ -16,7 +16,7 @@ design:
 
 acceptance:
   - The bike passes steps, spikes, drops and rough ground with no body inside the line.
-  - Gas with lean back flips the bike into a head crash, and a frame contact under the engine does not end the ride.
+  - Gas with lean back flips the bike into a crash, and a frame contact under the engine does not end the ride.
   - The acceptance of physics-01 and physics-02 still holds.
 
 steps:
@@ -40,8 +40,8 @@ results:
       With contacts from both sides of each segment, a body passed the 2 mm spike at 5 m/s. Physics now takes a segment from its open side only.
     evidence: docs/spec/physics.rationale.yaml
   - text: >-
-      At 1G, gas with lean back flips the 175cc, 220cc and 325cc bikes into a head crash in 1.0 to 1.2 s.
-      At 100cc the front wheel does not lift, as the physics.yaml issue states, so this case runs as a todo test.
+      At 1G, gas with lean back loops out each league into a crash in 0.9 to 1.5 s. The 100cc and 175cc bikes touch the tail point first.
+      The 220cc and 325cc bikes leave the ground and land on the head point.
     evidence: test/physics.test.ts
   - text: >-
       After the head crash the world steps on, and gas, brake and lean give the same bike state as no controls. The engine ramps to zero.
@@ -61,21 +61,28 @@ results:
       Roll, drop, sag and top speed values equal those of physics-01 and physics-02.
     evidence: docs/spec/physics.rationale.yaml
   - text: >-
-      The acceptance of physics-01 holds. The acceptance of physics-02 holds as far as before, and its open cases stay as todo tests under the physics.yaml issues.
+      The acceptance of physics-01 holds. The acceptance of physics-02 holds, except gas only at 175cc, 220cc and 325cc, which stays a todo test under the physics.yaml issue.
     evidence: test/physics.test.ts
   - text: Render is not built, so no screenshot shows the terrain. The headless runs confirm the behaviour.
   - text: >-
-      Audit N3. The position push stops after 8 passes. A body that still overlaps the line then ends the step inside it, and no check reports it.
-    evidence: docs/issues/game.audit.md
+      Audit N3. A push to the line exactly left a rounding overlap below 1e-13 m after all 8 passes, in one substep of four on generated tracks.
+      Each push now ends 1 nm outside the line. Over 36 rides of 150 s the push then ends after 2 passes at most.
+    evidence: docs/spec/physics.rationale.yaml
   - text: >-
-      Audit N4. The corner contact normal divides by the distance to the corner. A circle centre exactly on a corner point gives no valid normal.
-    evidence: docs/issues/game.audit.md
+      Audit N3. A test rides generated tracks at each difficulty and checks after each step that no body is inside the line.
+    evidence: test/tracks.test.ts
   - text: >-
-      Audit F8. Only the head and the skid plate collide, so the tail and the body pass through flat ground on each backflip. Add a frame point at the tail end.
-    evidence: docs/issues/game.audit.md
+      Audit N4. The corner contact skips a circle centre on the corner point, so no normal divides by zero.
+    evidence: src/physics.ts
   - text: >-
-      Audit A1. The architecture issue states that physics is built in part, but it names no gap. Replace it with the open physics issues.
-    evidence: docs/issues/game.audit.md
+      Audit F8. A tail point at the end of the seat collides with the line. A tail point that did not end the ride left a looped out bike at rest on its tail.
+      A tail contact now ends the ride with the crash cause tail, and physics.yaml states the changed rule.
+    evidence: docs/spec/physics.rationale.yaml
+  - text: >-
+      Audit F8. This changes the acceptance on gas with lean back from a head crash to a crash. A screenshot of a loop out shows the tail on the line and the message Crashed.
+  - text: >-
+      Audit A1. The architecture document has no issue now. The open physics gaps are the physics.yaml issues.
+    evidence: docs/spec/architecture.yaml
   - text: >-
       Audit check. On generated tracks, 36 rides of 150 s at each difficulty, league and three gravity levels end no step with a body inside the line.
     evidence: docs/issues/game.audit.md
