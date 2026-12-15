@@ -1,0 +1,40 @@
+id: render-02
+title: bike and rider art
+after: [render-01]
+purpose: Draw the bike and the rider as render.yaml states, with a rider pose that follows the lean.
+scope: The task changes the render layer. It does not change the physics or the terrain drawing.
+
+design:
+  - part: Bike
+    does: The bike shapes of render.yaml in frame coordinates, drawn in one transform with the frame pose.
+  - part: Rider
+    does: The rider of render.yaml with a neutral, a lean forward and a lean back pose. The pose eases between them with the lean axis.
+  - part: Shadow
+    does: The shadow of render.yaml.
+
+acceptance:
+  - The game shows the bike and rider of render.yaml at rest, with lean forward, with lean back and in the air.
+  - The rider moves forward with lean forward and back with lean back.
+
+steps: []
+
+limits:
+  - The art is lines and arcs in code. The repository has no image files.
+
+results:
+  - text: Render draws the red dirt bike in the frame transform with tank, grey engine, upswept seat, handlebar, fork and swingarm.
+    evidence: src/render.ts
+  - text: Render draws the blue rider with yellow helmet and dark visor in neutral, forward and back poses.
+    evidence: src/render.ts
+  - text: Render eases the rider pose along the lean axis and passes the lean axis from shell in the ride.
+    evidence: src/shell.ts
+  - text: Render draws the grey track shadow line and makes it lighter with bike height.
+    evidence: src/render.ts
+  - text: Headless browser screenshots show the bike and rider at rest, lean forward, lean back and in the air.
+  - text: The browser pages log no error at rest and with lean keys held.
+  - text: The render document records no open issue for bike art, rider figure or shadow.
+    evidence: docs/spec/render.yaml
+  - text: The architecture document states that the ride carries the lean axis.
+    evidence: docs/spec/architecture.yaml
+
+references: {}
