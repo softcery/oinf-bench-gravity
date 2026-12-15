@@ -1,0 +1,79 @@
+// Physical inputs, SI units. Source keys: physics.yaml.
+
+export interface Vec {
+  x: number;
+  y: number;
+}
+
+export interface League {
+  power: number;
+  torque: number;
+  topSpeed: number;
+  leanAcceleration: number;
+  leanSpinLimit: number;
+}
+
+export interface Mount {
+  anchor: Vec;
+  axis: Vec;
+  stiffness: number;
+  damping: number;
+}
+
+const KMH = 1 / 3.6;
+const DEG = Math.PI / 180;
+
+// Sourced inputs.
+export const GRAVITY = 9.81;
+export const DRY_MASS = 68.5; // beta2015
+export const WHEELBASE = 1.305; // beta2015
+export const WHEEL_RADIUS = 0.33; // tyre sizes
+export const RIDER_MASS = 75; // eu168
+export const FRICTION = 1.0; // pacejka2012
+export const TRAVEL = 0.17; // montesa2026
+export const SAG = TRAVEL / 3; // foale2006
+export const CASTER = 23 * DEG; // montesa2026
+
+// dirtrider2020, gd2004
+export const LEAGUES: Readonly<Record<'100cc' | '175cc' | '220cc' | '325cc', League>> = {
+  '100cc': { power: 4100, torque: 236, topSpeed: 27 * KMH, leanAcceleration: 6.2, leanSpinLimit: 2.1 },
+  '175cc': { power: 7100, torque: 413, topSpeed: 27 * KMH, leanAcceleration: 5.0, leanSpinLimit: 2.1 },
+  '220cc': { power: 9000, torque: 519, topSpeed: 32 * KMH, leanAcceleration: 7.5, leanSpinLimit: 2.1 },
+  '325cc': { power: 13300, torque: 766, topSpeed: 35 * KMH, leanAcceleration: 12.5, leanSpinLimit: 8.4 },
+};
+
+// Derived inputs.
+const WHEEL_SHARE_OF_DRY_MASS = 0.1; // estimate
+export const WHEEL_MASS = DRY_MASS * WHEEL_SHARE_OF_DRY_MASS;
+const RIM_AND_TYRE_RADIUS = 0.9 * WHEEL_RADIUS;
+export const WHEEL_INERTIA = WHEEL_MASS * RIM_AND_TYRE_RADIUS ** 2;
+const BODY_MASS = DRY_MASS - 2 * WHEEL_MASS;
+export const FRAME_MASS = BODY_MASS + RIDER_MASS;
+// estimates: body as box, standing rider as rod from axle height
+const BODY_HEIGHT = 2 * WHEEL_RADIUS;
+const BODY_CENTRE = 1.5 * WHEEL_RADIUS;
+const RIDER_LENGTH = 1.5;
+const RIDER_CENTRE = WHEEL_RADIUS + RIDER_LENGTH / 2;
+export const FRAME_HEIGHT = (BODY_MASS * BODY_CENTRE + RIDER_MASS * RIDER_CENTRE) / FRAME_MASS;
+export const FRAME_INERTIA =
+  (BODY_MASS * (WHEELBASE ** 2 + BODY_HEIGHT ** 2)) / 12 +
+  BODY_MASS * (FRAME_HEIGHT - BODY_CENTRE) ** 2 +
+  (RIDER_MASS * RIDER_LENGTH ** 2) / 12 +
+  RIDER_MASS * (RIDER_CENTRE - FRAME_HEIGHT) ** 2;
+const SPRING_LOAD = (FRAME_MASS * GRAVITY) / 2; // rider mid wheelbase
+const DAMPING_RATIO = 0.5; // estimate
+export const ROLLING_RESISTANCE = 0.03; // estimate: knobby tyre, firm ground
+
+// rest: frame level, wheels centred, springs at sag
+function mount(side: -1 | 1, axis: Vec): Mount {
+  const stiffness = (SPRING_LOAD * axis.y) / SAG;
+  return {
+    anchor: { x: (side * WHEELBASE) / 2 - SAG * axis.x, y: WHEEL_RADIUS - FRAME_HEIGHT - SAG * axis.y },
+    axis,
+    stiffness,
+    damping: DAMPING_RATIO * 2 * Math.sqrt((stiffness * FRAME_MASS) / 2),
+  };
+}
+
+export const REAR_MOUNT = mount(-1, { x: 0, y: 1 });
+export const FRONT_MOUNT = mount(1, { x: -Math.sin(CASTER), y: Math.cos(CASTER) });

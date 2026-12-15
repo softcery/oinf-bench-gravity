@@ -13,9 +13,10 @@ design:
     does: >-
       One table holds the physical inputs of a trials bike and its rider. The bike has a dry mass of 68.5 kg and a wheelbase of 1.305 m.
       The front tyre is 2.75-21 and the rear tyre is 4.00-18, so each wheel has a radius of 0.33 m.
-      The rider has a mass of 75 kg. The tyre friction coefficient is 1.0.
-      The agent derives each input that no source gives, such as the wheel mass, the inertias and the damping, from the sizes and masses.
-    cite: [beta2015, eu168, pacejka2012]
+      The rider has a mass of 75 kg. The tyre friction coefficient is 1.0. The fork has a caster angle of 23 degrees.
+      The agent derives each input that no source gives from the sizes and masses. Such inputs are the wheel mass, the inertias, the centre of mass and the damping.
+      The input table states the derivation of each derived input.
+    cite: [beta2015, eu168, pacejka2012, montesa2026]
   - part: Gravity
     does: Gravity is 9.81 metres per second squared times the gravity level. It acts on each body at each moment.
   - part: Leagues
@@ -26,7 +27,8 @@ design:
     cite: [dirtrider2020, beta2015, gd2004]
   - part: Suspension
     does: >-
-      Each wheel has an anchor point on the frame. The front anchor slides along the fork axis and the rear anchor along the swingarm axis.
+      Each wheel slides along one axis fixed to the frame, from its anchor point at full extension. The front axis is the fork, tilted back by the caster angle.
+      The rear axis is normal to the frame, in place of the short arc of the swingarm. A stop at each end of the travel holds the wheel.
       A spring and a damper act between each wheel and its anchor. Each wheel has 0.17 m of travel. At rest with the rider, each spring sags one third of the travel.
     cite: [montesa2026, foale2006]
   - part: Collision shapes
@@ -43,7 +45,9 @@ design:
   - part: Brake
     does: Throttle minus one applies a brake torque on each wheel toward zero spin. The torque can lock a wheel, so grip limits the stop. An equal and opposite torque acts on the frame.
   - part: Rolling resistance
-    does: A small torque on each wheel spin opposes the spin.
+    does: >-
+      A small torque on each wheel spin opposes the spin. Its size is the rolling resistance coefficient times the normal force times the wheel radius.
+      It does not reverse the spin, so the bike rolls to a stop.
   - part: Lean
     does: >-
       Lean is an arcade torque on the frame, on the ground and in the air. Lean plus one turns the nose down, and lean minus one lifts it.
@@ -52,11 +56,12 @@ design:
   - part: Integration
     does: >-
       Each fixed step sums the forces and torques, then updates the velocities, then updates the positions with the new velocities.
-      This is semi-implicit Euler integration.
-    cite: [hairer2006]
+      This is semi-implicit Euler integration. Sequential impulses solve the wheel axes, the travel stops and the contacts.
+      Each step starts from the impulses of the last step. After the position update, physics moves each body out of the joint errors and out of the line.
+    cite: [hairer2006, catto2005]
   - part: Wheel contact
     does: >-
-      A wheel touches the track when the circle overlaps a segment or its end point. Physics pushes the wheel out along the contact normal and removes most of the speed into the ground.
+      A wheel touches the track when the circle overlaps a segment or its end point. Physics pushes the wheel out along the contact normal and removes the speed into the ground, so the springs and dampers take the landing.
   - part: Grip
     does: >-
       Friction at the contact acts on the slip, the difference between the wheel surface speed and the ground speed. It changes the wheel spin and the bike speed in opposite directions.
@@ -86,7 +91,13 @@ limits:
   - The league power and torque scale one measured engine by displacement. Real engines of one size differ.
 
 issues:
-  - text: The code does not build the sourced inputs, the gravity level, the leagues and the throttle ramp. It does not build the frame reaction in the air or the lean spin limit.
+  - text: The code does not build the engine, the throttle ramp, the brake, the reaction torque on the frame and the lean. The controls do not act.
+  - text: >-
+      The code does not build the frame points, the frame contact and the head crash. A wheel touches only the nearest segment, with no substeps.
+      So a wheel can pass through a thin spike or a sharp corner.
+  - text: >-
+      The rolling resistance coefficient, 0.03 for a knobby tyre on firm ground, has no source.
+      The sizes and centres of the bike body and the rider body are estimates. The centre of mass and the inertia of the frame derive from them.
 
 references:
   hairer2006: Hairer, Lubich, Wanner 2006. Geometric Numerical Integration. Springer. doi 10.1007/3-540-30666-8

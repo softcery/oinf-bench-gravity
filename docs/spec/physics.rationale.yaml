@@ -50,6 +50,21 @@ decisions:
         reason: The frame bends, and stiff frame springs need very small steps and shake. That breaks the invariant that the frame shape never changes.
       - option: One rigid body for the whole bike
         reason: The bike has no suspension, so each landing gives a hard bounce. The wheelie and the landing lose their feel.
+  - decision: How each wheel joins the frame
+    chosen: >-
+      Each wheel slides on one axis of the frame, with a stop at each end of the travel. The spring and the damper act as forces.
+      Sequential impulses hold the wheel on its axis, and each step starts from the impulses of the last step.
+    rejected:
+      - option: Reduced coordinates, with the frame pose and the two travels as the only state
+        reason: Each contact then needs the coupled mass matrix of the whole bike. A wrong term moves the bike with no force, so a motion has no force.
+      - option: Sequential impulses that start from zero on each step
+        reason: At ten iterations the bike at rest creeps 0.1 mm per second at 1.5G. That motion comes from no force.
+    sources: [catto2005]
+  - decision: The bounce at the wheel contact
+    chosen: The contact removes all of the speed into the ground. The springs and the dampers take the landing.
+    rejected:
+      - option: A restitution or a spring at the tyre
+        reason: No source gives the tyre restitution or the tyre spring rate. An input with no source breaks the invariant on the physical inputs.
   - decision: The grip model
     chosen: Friction on the slip, limited by the friction coefficient times the normal impulse.
     rejected:
@@ -101,6 +116,14 @@ tests:
   - test: First gear speed of a Beta Evo 300 at the peak power speed of 9200 rpm of the TXT 300.
     found: An overall ratio of 37.3 and 31 km/h.
     sources: [beta2015, dirtrider2020]
+  - test: Headless drop of the bike from 0.5 m onto a flat line at each gravity level, with the frame level and tilted by 0.3 rad.
+    found: >-
+      The bike does not bounce and comes to rest at each level. The largest travel is 0.155 m at 1G and 0.171 m at 1.5G.
+      At 1.5G the travel stop takes up to 2 mm of overshoot during one step.
+  - test: Headless push of the bike to 5 m/s on a flat line.
+    found: >-
+      The bike rolls for 18.3 s at 1G, 36.6 s at 0.5G and 12.2 s at 1.5G, and stops with less than 1 mm of roll back.
+      At rest at 1G each spring sags one third of the travel within 0.1 percent.
 
 prior_art:
   - product: Gravity Defied, Codebrew Software, 2004
