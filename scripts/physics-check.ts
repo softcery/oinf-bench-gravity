@@ -1,4 +1,4 @@
-// Headless acceptance check of physics-01. Run: node scripts/physics-check.ts
+// Headless acceptance check of physics-01 and physics-02. Run: node scripts/physics-check.ts
 import { derived, derivations, leagues, sourced, type League } from '../src/inputs.ts';
 import { suspensionGap, World, type BikeState, type Controls, type TrackPoint } from '../src/physics.ts';
 
@@ -162,8 +162,142 @@ function checkRoll(): void {
   done(`roll: past 3 s at speed, stop at step ${stopStep}, distance ${distance.toFixed(1)} m`);
 }
 
+function liftBike(world: World, metres: number): void {
+  for (const body of [world.bike.frame, world.bike.front, world.bike.rear]) {
+    body.pos.y += metres;
+    body.vel.x = 0;
+    body.vel.y = 0;
+  }
+}
+
+function checkTopSpeed(): void {
+  for (const league of leagues) {
+    const world = new World(flatLine(), league, 1);
+    const gas: Controls = { throttle: 1, lean: 0 };
+    const topMps = league.topSpeedKmh / 3.6;
+    const steps = Math.round(20 / derived.stepS);
+    let maxSpeed = 0;
+    for (let i = 0; i < steps; i++) {
+      world.step(gas);
+      maxSpeed = Math.max(maxSpeed, world.bike.frame.vel.x);
+    }
+    check(
+      maxSpeed >= 0.95 * topMps,
+      `${league.name}: speed ${maxSpeed.toFixed(2)} m/s is under 95 percent of the top speed ${topMps.toFixed(2)}`,
+    );
+    check(maxSpeed <= topMps * 1.001, `${league.name}: speed ${maxSpeed.toFixed(2)} m/s passes the top speed ${topMps.toFixed(2)}`);
+  }
+  done('top speed: each league reaches its top speed within 5 percent and does not pass it');
+}
+
+function checkAirLean(): void {
+  const league = leagueAt(1);
+  const world = new World(flatLine(), league, 1);
+  liftBike(world, 200);
+  const leanBack: Controls = { throttle: 0, lean: -1 };
+  const limit = league.leanSpinLimitRadS;
+  const steps = Math.round(3 / derived.stepS);
+  let maxSpin = 0;
+  let endSpin = 0;
+  for (let i = 0; i < steps; i++) {
+    world.step(leanBack);
+    maxSpin = Math.max(maxSpin, world.bike.frame.angVel);
+    endSpin = world.bike.frame.angVel;
+  }
+  check(endSpin >= 0.95 * limit, `air lean reaches ${endSpin.toFixed(2)} rad/s, the limit is ${limit}`);
+  check(maxSpin <= limit * 1.001, `air lean passes the spin limit, ${maxSpin.toFixed(2)} rad/s`);
+  done('air lean: held lean back brings the frame spin to the lean spin limit and no more');
+}
+
+function checkAirReaction(): void {
+  const league = leagueAt(1);
+  const half = Math.round(0.5 / derived.stepS);
+  // Gas in the air lifts the nose.
+  const gasWorld = new World(flatLine(), league, 1);
+  liftBike(gasWorld, 200);
+  const gas: Controls = { throttle: 1, lean: 0 };
+  for (let i = 0; i < half; i++) gasWorld.step(gas);
+  check(
+    gasWorld.bike.frame.angVel > 0.05,
+    `gas in the air must lift the nose, the spin is ${gasWorld.bike.frame.angVel.toFixed(3)}`,
+  );
+  // Brake in air drops the nose from spinning wheels.
+  const brakeWorld = new World(flatLine(), league, 1);
+  liftBike(brakeWorld, 200);
+  brakeWorld.bike.front.spinRate = 10;
+  brakeWorld.bike.rear.spinRate = 10;
+  const brake: Controls = { throttle: -1, lean: 0 };
+  for (let i = 0; i < half; i++) brakeWorld.step(brake);
+  check(
+    brakeWorld.bike.frame.angVel < -0.05,
+    `brake in the air must drop the nose, the spin is ${brakeWorld.bike.frame.angVel.toFixed(3)}`,
+  );
+  done('air reaction: gas in the air lifts the nose and brake in the air drops it');
+}
+
+function checkWheelie(): void {
+  const league = leagueAt(3);
+  const steps = Math.round(3 / derived.stepS);
+  const liftHeight = sourced.wheelRadiusM + 0.05;
+  // Gas with lean back lifts the front wheel.
+  const back = new World(flatLine(), league, 1);
+  const leanBack: Controls = { throttle: 1, lean: -1 };
+  let lifted = false;
+  for (let i = 0; i < steps; i++) {
+    back.step(leanBack);
+    if (!back.bike.front.grounded || back.bike.front.pos.y > liftHeight) lifted = true;
+  }
+  check(lifted, 'gas with lean back must lift the front wheel');
+  // Gas with lean forward keeps the front wheel down.
+  const forward = new World(flatLine(), league, 1);
+  const leanFwd: Controls = { throttle: 1, lean: 1 };
+  let down = true;
+  for (let i = 0; i < steps; i++) {
+    forward.step(leanFwd);
+    if (!forward.bike.front.grounded || forward.bike.front.pos.y > liftHeight) down = false;
+  }
+  check(down, 'gas with lean forward must keep the front wheel down');
+  done('wheelie: gas with lean back lifts the front wheel at the 325cc league, lean forward keeps it down');
+}
+
+function checkBrake(): void {
+  const league = leagueAt(1);
+  const world = new World(flatLine(), league, 1);
+  const gas: Controls = { throttle: 1, lean: 0 };
+  const spinUp = Math.round(15 / derived.stepS);
+  for (let i = 0; i < spinUp; i++) world.step(gas);
+  const startSpeed = world.bike.frame.vel.x;
+  check(
+    startSpeed >= 0.95 * (league.topSpeedKmh / 3.6),
+    `the bike must reach its top speed before the brake check, it holds ${startSpeed.toFixed(2)} m/s`,
+  );
+  const startX = world.bike.frame.pos.x;
+  const brake: Controls = { throttle: -1, lean: 0 };
+  const stopSpeed = 0.02;
+  const maxSteps = Math.round(10 / derived.stepS);
+  let stopStep = -1;
+  for (let i = 1; i <= maxSteps; i++) {
+    world.step(brake);
+    if (stopStep < 0 && Math.abs(world.bike.frame.vel.x) < stopSpeed) stopStep = i;
+    if (stopStep > 0 && i > stopStep + 60) break;
+  }
+  check(stopStep > 0, 'the brake must stop the bike from its top speed');
+  const distance = world.bike.frame.pos.x - startX;
+  const gripMin = (startSpeed * startSpeed) / (2 * sourced.tyreFriction * sourced.gravityBaseMps2);
+  check(
+    distance >= 0.95 * gripMin,
+    `the stop must respect the grip limit, the distance is ${distance.toFixed(2)} m and the limit ${gripMin.toFixed(2)} m`,
+  );
+  done(`brake: the bike stops from its top speed in ${distance.toFixed(1)} m, the grip limit is ${gripMin.toFixed(1)} m`);
+}
+
 checkInputs();
 checkRest();
 checkDrop();
 checkRoll();
-console.log('physics-01: all checks pass');
+checkTopSpeed();
+checkAirLean();
+checkAirReaction();
+checkWheelie();
+checkBrake();
+console.log('physics: all checks pass');
