@@ -37,6 +37,6 @@ limits:
   - On Easy with a strong league, the track is far below what the bike can do.
 
 issues:
-  - text: The code has one difficulty curve and derives the range tops from one bike, not from each league and gravity.
+  - text: At 0.5G, gas alone flips the bike in the 220cc and 325cc leagues, so a full-gas ride crashes on any track.
 
 references: {}
