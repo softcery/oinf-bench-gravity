@@ -8,11 +8,22 @@
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; }
       canvas { display: block; width: 100vw; height: 100vh; }
+      #selector {
+        position: fixed; top: 1.2vh; right: 1.2vh;
+        display: flex; flex-direction: column; align-items: flex-end; gap: 0.6vh;
+        font: bold 2.4vh/1.2 sans-serif;
+      }
+      #selector div { display: flex; gap: 0.6vh; }
+      #selector button {
+        font: inherit; color: #000; background: #fff; border: max(1px, 0.2vh) solid #000;
+        padding: 0.3vh 0.8vh; cursor: pointer;
+      }
+      #selector button[aria-pressed='true'] { color: #fff; background: #000; }
     </style>
   </head>
   <body>
     <canvas id="game"></canvas>
-    <div id="menu"></div>
+    <div id="selector"></div>
     <script type="module">
       import { start } from '/src/shell.ts';
       start();

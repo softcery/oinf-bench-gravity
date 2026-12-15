@@ -49,7 +49,7 @@ limits:
 
 issues:
   - text: >-
-      The physics layer and the physical inputs are built in part. The shell has no selector.
+      The physics layer and the physical inputs are built in part.
 
 references:
   fiedler2004: Fiedler 2004. Fix Your Timestep. Gaffer On Games

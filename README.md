@@ -18,7 +18,7 @@ From the Softcery agentic coding template. Each harness gets `AGENTS.md` as its 
 - `scswarm.yaml`: one agent per model (`qwen4`, `qwen38`, `deepseek-1214`, `deepseek-1017` on pi, `opus` on Claude Code), the commit prompt, the step timeouts and the merge steps.
 - `scripts/swarm-agent.mjs`: runs one pi turn in JSON mode and prints `session_id` and `result`, as scswarm reads them.
 - `Containerfile.swarm`: Fedora 44 with Node 24, uv, Chromium and Claude Code. A slot runs `npm ci` before its first turn. The image has no git, so an agent cannot read the branches of another model.
-- `scripts/shot.mjs`: starts the Vite dev server, opens the game in the Chromium of the image with playwright-core, holds keys and saves a PNG. It exits 1 on a page error.
+- `scripts/shot.mjs`: starts the Vite dev server, opens the game in the Chromium of the image with playwright-core, clicks selector buttons, holds keys and saves a PNG. It exits 1 on a page error.
 
 ## Structure
 ```
