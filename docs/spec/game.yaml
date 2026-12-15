@@ -1,6 +1,6 @@
 domain: game
-purpose: Give one endless ride in which the player gets as far as possible before a crash.
-scope: Game reads the keys, the bike state and the crash cause of physics. It writes the controls, the distance, the best distance and the restart.
+purpose: Give one endless ride in which the player gets as far as possible before a crash, with the difficulty, league and gravity of their choice.
+scope: Game reads the keys, the selector clicks, the bike state and the crash cause of physics. It writes the controls, the settings, the distance, the best distance and the restart.
 
 design:
   - part: Keys
@@ -8,10 +8,24 @@ design:
       Arrow Up or W is gas, and Arrow Down or S is brake. Arrow Left or A is lean back, and Arrow Right or D is lean forward.
   - part: Controls
     does: The shell sums the held keys on each axis and keeps the sign. Opposite keys cancel. When the window loses focus, the shell releases each key.
+  - part: Settings
+    does: >-
+      Three settings. Difficulty has the levels Easy, Medium and Hard. League has the levels 100cc, 175cc, 220cc and 325cc.
+      Gravity has the levels 0.5G, 0.75G, 1G, 1.25G and 1.5G. The page opens on Medium, 175cc and 1G.
+    cite: [gd2004]
+  - part: Selector
+    does: >-
+      The shell shows one row of buttons per setting at the top right of the page, over the canvas. The current level of each row shows as selected.
+      The selector follows the style of render.yaml and stays clear of the distance display and the message.
+  - part: Change
+    does: >-
+      A click on a level starts a new ride at once with the new settings. The click does not keep the focus, so the ride keys go on to the ride.
   - part: Ride
     does: The page opens on a ride. The bike drops onto the flat run-in of the track and the ride starts.
   - part: Distance
-    does: The distance is the x of the front wheel past the start point, in whole metres. The best distance is the highest distance of the session.
+    does: >-
+      The distance is the x of the front wheel past the start point, in whole metres.
+      The best distance is the highest distance of the session for the current set of settings.
   - part: Crash and restart
     does: >-
       A head crash shows the message Crashed. The physics runs on for one second, then a new ride starts on the same track. R starts a new ride at each moment.
@@ -19,13 +33,15 @@ design:
     does: When the page is hidden, the shell stops the loop. When the page shows again, the loop starts with an empty accumulator.
 
 rules:
-  - A new ride keeps no state of the ride before, except the best distance.
-  - Only the shell reads keys. Physics gets the controls.
+  - A new ride keeps no state of the ride before, except the settings and the best distances.
+  - Only the shell reads keys and clicks. Physics gets the controls, the league values and the gravity.
 
 limits:
-  - The game has no menu, no levels, no leagues and no stored scores. The best distance ends with the session.
-  - The game supports a desktop keyboard only.
+  - The game has no menu screen, no fixed levels and no stored scores or settings. The best distances end with the session.
+  - The ride supports a desktop keyboard only. The selector takes mouse clicks.
 
-issues: []
+issues:
+  - text: The code has no selector and no settings. The best distance does not depend on the settings.
 
-references: {}
+references:
+  gd2004: Codebrew Software 2004. Gravity Defied. Java ME game. Android source, Zinoviev, github.com/evgenyzinoviev/gravitydefied

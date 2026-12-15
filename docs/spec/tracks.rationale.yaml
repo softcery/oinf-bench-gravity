@@ -25,6 +25,11 @@ decisions:
     rejected:
       - option: A headless driver that rides the track before the player
         reason: An endless track has no end to ride to. The driver adds code that the range tops make mostly unneeded.
+  - decision: The effect of the settings on the track
+    chosen: The difficulty setting sets the difficulty curve. The league and the gravity do not change the track.
+    rejected:
+      - option: Range tops per league and gravity
+        reason: A change of league or gravity then gives a different track, so the best distances of two leagues do not compare.
   - decision: The random number generator
     chosen: Mulberry32 with integer output, and points rounded to whole millimetres.
     rejected:

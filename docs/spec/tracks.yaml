@@ -1,6 +1,6 @@
 domain: tracks
 purpose: Generate one endless angular track that gets harder with distance, with no track drawn by hand.
-scope: Tracks reads the seed and the physical inputs of the bike. It writes the track line ahead of the bike.
+scope: Tracks reads the seed, the difficulty setting and the physical inputs of the bike. It writes the track line ahead of the bike.
 
 design:
   - part: Seed
@@ -8,14 +8,17 @@ design:
   - part: Growth
     does: The track starts with a flat run-in. The generator adds features ahead of the bike before it comes into view.
   - part: Difficulty
-    does: The difficulty rises with distance from easy at the start to a top level that it then keeps.
+    does: >-
+      The difficulty rises with distance from a start level to a top level that it then keeps. The difficulty setting sets the start level, the top level and the distance to the top.
+      Easy stays below Medium. Hard starts above Medium and gets to its top sooner. Each setting keeps the seed, so one setting always gives one track.
   - part: Feature table
     does: >-
       One table lists the feature kinds. They are rough ground, climb, descent, step up, step down, pit, ramp, drop and spike row.
       Each kind has a minimum difficulty, a weight and parameter ranges that grow with the difficulty.
   - part: Range tops
     does: >-
-      The generator derives the top of each range from what the bike can do, so each feature is passable alone.
+      The generator derives the top of each range from what the bike can do. Each top comes from the league and gravity pair that limits it most.
+      So each feature is passable alone with each league and gravity. The track does not depend on the league or the gravity.
   - part: Sequence
     does: The generator picks features by weight among the kinds that the difficulty allows. It does not pick one kind twice in a row.
   - part: Feature shape
@@ -31,7 +34,9 @@ rules:
 
 limits:
   - The range tops make each feature passable alone. A pair of hard features in a row can still stop the bike.
+  - On Easy with a strong league, the track is far below what the bike can do.
 
-issues: []
+issues:
+  - text: The code has one difficulty curve and derives the range tops from one bike, not from each league and gravity.
 
 references: {}

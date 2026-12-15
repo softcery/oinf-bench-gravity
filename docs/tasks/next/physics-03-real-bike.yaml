@@ -1,0 +1,35 @@
+id: physics-03
+title: real trials bike
+after: []
+purpose: Replace the calibrated bike with the real trials bike of physics.yaml, at the 175cc league and 1G.
+scope: >-
+  The task changes the physics, the physical inputs, tracks where the range tops need it, and the physics and tracks documents.
+  It does not add the selector or the other leagues and gravity levels.
+
+design:
+  - part: Inputs
+    does: >-
+      The sourced inputs of physics.yaml, the gravity at 1G and the 175cc league values. Physics gets the league values and the gravity as inputs, so a later task can switch them.
+  - part: Engine
+    does: The one gear engine, the throttle ramp, the brake and the frame reaction of physics.yaml, on the ground and in the air.
+  - part: Lean
+    does: The lean of physics.yaml, with the lean acceleration and the lean spin limit of the league.
+  - part: Range tops
+    does: The range tops derive from the new inputs, so each feature stays passable alone.
+
+acceptance:
+  - The physical inputs hold the sourced values of physics.yaml unchanged, and each derived input states its derivation in a comment.
+  - In a headless run with gas only, the bike reaches 27 km/h within 5 percent on flat ground and does not pass it.
+  - In a headless run in the air, held lean back reaches a frame spin of 2.1 rad/s within 5 percent and does not pass it.
+  - In headless runs, gas in the air lifts the nose and brake in the air drops it.
+  - The feel of physics.yaml holds in headless runs and screenshots, and a scripted rider passes each feature kind alone.
+  - At rest with the rider, each spring sags one third of the travel within 10 percent.
+
+steps: []
+
+limits:
+  - The selector and the other leagues and gravity levels come in game-03.
+
+results: []
+
+references: {}

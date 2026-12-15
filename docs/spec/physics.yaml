@@ -1,6 +1,6 @@
 domain: physics
-purpose: Move one bike with its rider over one track so that gas, brake and lean feel like a light trials bike.
-scope: Physics reads the track line and the controls of each step. It writes the bike state, the contact flags and the crash cause.
+purpose: Move one trials bike with its rider over one track, with real physical values and the arcade lean of Gravity Defied.
+scope: Physics reads the track line, the controls of each step, the league values and the gravity. It writes the bike state, the contact flags and the crash cause.
 
 design:
   - part: Units
@@ -11,27 +11,44 @@ design:
       Each wheel has a position, a velocity, a radius, a spin angle and a spin rate.
   - part: Physical inputs
     does: >-
-      One table holds the physical inputs of the bike, such as sizes, masses and spring and grip values. The code computes the forces from them.
-      The agent that builds the game chooses plausible values and calibrates them to the feel in headless runs.
+      One table holds the physical inputs of a trials bike and its rider. The bike has a dry mass of 68.5 kg and a wheelbase of 1.305 m.
+      The front tyre is 2.75-21 and the rear tyre is 4.00-18, so each wheel has a radius of 0.33 m.
+      The rider has a mass of 75 kg. The tyre friction coefficient is 1.0.
+      The agent derives each input that no source gives, such as the wheel mass, the inertias and the damping, from the sizes and masses.
+    cite: [beta2015, eu168, pacejka2012]
+  - part: Gravity
+    does: Gravity is 9.81 metres per second squared times the gravity level. It acts on each body at each moment.
+  - part: Leagues
+    does: >-
+      The league sets the peak power, the wheel torque, the top speed, the lean acceleration and the lean spin limit.
+      100cc has 4.1 kW, 236 N m, 27 km/h, 6.2 rad/s2 and 2.1 rad/s. 175cc has 7.1 kW, 413 N m, 27 km/h, 5.0 rad/s2 and 2.1 rad/s.
+      220cc has 9.0 kW, 519 N m, 32 km/h, 7.5 rad/s2 and 2.1 rad/s. 325cc has 13.3 kW, 766 N m, 35 km/h, 12.5 rad/s2 and 8.4 rad/s.
+    cite: [dirtrider2020, beta2015, gd2004]
   - part: Suspension
     does: >-
       Each wheel has an anchor point on the frame. The front anchor slides along the fork axis and the rear anchor along the swingarm axis.
-      A spring and a damper act between each wheel and its anchor.
+      A spring and a damper act between each wheel and its anchor. Each wheel has 0.17 m of travel. At rest with the rider, each spring sags one third of the travel.
+    cite: [montesa2026, foale2006]
   - part: Collision shapes
     does: Each wheel is a circle. The frame has a set of points fixed to its shape, among them the rider head point and points under the engine.
   - part: Track line
     does: The track is a polyline with x strictly increasing. Its solid side is below the line. Physics finds the near segments of a body from its x position.
   - part: Engine
     does: >-
-      Throttle plus one applies a drive torque to the rear wheel spin. While the rear wheel touches the ground, an equal and opposite torque acts on the frame.
+      The engine has one gear. Throttle plus one applies to the rear wheel spin the wheel torque of the league, capped by the peak power divided by the spin rate.
+      Above the top spin, the top speed divided by the wheel radius, the engine applies no torque. An equal and opposite torque acts on the frame.
+  - part: Throttle ramp
+    does: With gas held, the engine torque rises from zero to full in 0.2 s. With gas released, it falls to zero in 0.2 s.
+    cite: [gd2004]
   - part: Brake
-    does: Throttle minus one applies a brake torque on each wheel toward zero spin.
+    does: Throttle minus one applies a brake torque on each wheel toward zero spin. The torque can lock a wheel, so grip limits the stop. An equal and opposite torque acts on the frame.
   - part: Rolling resistance
     does: A small torque on each wheel spin opposes the spin.
   - part: Lean
     does: >-
-      Lean applies a torque to the frame. Lean plus one turns the nose down, and lean minus one lifts it. On the ground the wheels resist, so the frame turns a little only.
-      In the air the frame keeps its spin after the key is released.
+      Lean is an arcade torque on the frame, on the ground and in the air. Lean plus one turns the nose down, and lean minus one lifts it.
+      The torque gives the whole bike the lean acceleration of the league. It falls linearly to zero as the frame spin in its direction reaches the lean spin limit.
+    cite: [gd2004]
   - part: Integration
     does: >-
       Each fixed step sums the forces and torques, then updates the velocities, then updates the positions with the new velocities.
@@ -51,23 +68,33 @@ design:
     does: The ride ends with a head crash when the rider head point touches the track.
   - part: Feel
     does: >-
-      The bike feels light and slow to fall, so jumps last long. It bounces little on landing, and it rolls on for seconds when the gas is released.
-      On flat ground with gas held, the front wheel lifts and comes back down. Lean forward keeps the front wheel down, and gas with lean back flips the bike.
+      Gas from rest spins the rear wheel up to the grip limit. Gas with lean back lifts the front wheel, and held long enough it flips the bike.
+      Lean forward keeps the front wheel down. The bike bounces little on landing, and it rolls on for seconds when the gas is released.
 
 rules:
   - Do not move the frame shape. Only the two wheels move relative to the frame.
-  - In the air, only lean turns the frame. Gas and brake change the wheel spin only.
-  - Do not add a hidden force toward an upright frame, a target speed or a target angle.
-  - Gravity acts at each moment. A bike that lifts its front wheel comes down when the engine torque falls.
+  - Do not change a sourced input to fix the feel. Fix the model or a derived input.
+  - Do not add a hidden force toward an upright frame, a target speed or a target angle. The top spin and the lean spin limit only stop the push.
   - Only the rider head point ends a ride by contact.
   - A body never ends a step inside the solid side of the track.
+  - Physics reads no game setting. It gets the league values and the gravity as inputs.
 
 limits:
   - The track has no overhangs, loops or exactly vertical walls, because x strictly increases along the line.
   - The rider has no physics of its own. The rider is a part of the frame body.
+  - The engine has one gear, with no clutch and no gear change.
+  - The league power and torque scale one measured engine by displacement. Real engines of one size differ.
 
-issues: []
+issues:
+  - text: The code does not build the sourced inputs, the gravity level, the leagues and the throttle ramp. It does not build the frame reaction in the air or the lean spin limit.
 
 references:
   hairer2006: Hairer, Lubich, Wanner 2006. Geometric Numerical Integration. Springer. doi 10.1007/3-540-30666-8
   catto2005: Catto 2005. Iterative Dynamics with Temporal Coherence. Game Developers Conference
+  beta2015: Beta Motor 2015. Evo 2T 125, 200, 250, 300 owner manual, specifications and gear box. betausa.com
+  eu168: European Parliament and Council 2013. Regulation (EU) No 168/2013, approval of two- or three-wheel vehicles. Official Journal L 60. Mass of the rider 75 kg
+  pacejka2012: Pacejka 2012. Tire and Vehicle Dynamics. Third edition. Butterworth-Heinemann. doi 10.1016/C2010-0-68548-8
+  dirtrider2020: Dirt Rider 2020. 2020 GasGas TXT Racing 300 horsepower and torque. dirtrider.com. 16.1 hp at the rear wheel, 13.7 lb-ft
+  montesa2026: Honda Motor Europe 2026. Montesa Cota 4RT 260R specifications. honda.co.uk. Rear travel 170 mm
+  foale2006: Foale 2006. Motorcycle Handling and Chassis Design. Second edition. Tony Foale Designs
+  gd2004: Codebrew Software 2004. Gravity Defied. Java ME game. Android source, Zinoviev, github.com/evgenyzinoviev/gravitydefied

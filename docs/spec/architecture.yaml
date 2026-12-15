@@ -1,6 +1,6 @@
 domain: architecture
 purpose: Run one motorbike trials game in the browser, with a physics feel that stays the same on each machine and display.
-scope: The game reads the keyboard. It writes the canvas frames.
+scope: The game reads the keyboard and the selector clicks. It writes the canvas frames and the selector.
 
 design:
   - part: Layers
@@ -43,7 +43,7 @@ rules:
   - Do not add a runtime dependency.
 
 limits:
-  - The game supports a desktop keyboard only. Touch controls and gamepads are not built.
+  - The ride supports a desktop keyboard only, and the selector a mouse. Touch controls and gamepads are not built.
   - Floating point results can differ between browser engines, so a recorded control sequence replays exactly on one engine only.
   - The game has no sound.
 

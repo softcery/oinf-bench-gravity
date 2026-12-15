@@ -1,0 +1,33 @@
+id: game-03
+title: league and gravity settings
+after: [physics-03, game-02]
+purpose: Let the player choose the league and the gravity of game.yaml from the selector.
+scope: >-
+  The task changes the shell, the physical inputs, tracks and the game, physics and tracks documents.
+  It does not change the selector design, the ride keys, the loop, the feature kinds or the bike art.
+
+design:
+  - part: League
+    does: The league row of game.yaml. Each level passes its league values of physics.yaml to physics.
+  - part: Gravity
+    does: The gravity row of game.yaml. Each level passes 9.81 metres per second squared times the level to physics.
+  - part: Range tops
+    does: The range tops of tracks.yaml, each from the league and gravity pair that limits it most.
+
+acceptance:
+  - Screenshots show the league and gravity rows in the selector, with the current levels selected.
+  - In headless runs with gas only on flat ground, each league reaches its top speed of physics.yaml within 5 percent.
+  - In headless runs, a higher league climbs a steeper slope, and 325cc flips the bike with lean back sooner than 175cc.
+  - In headless runs, one ramp gives a longer jump at each lower gravity level.
+  - In headless runs, a scripted rider passes each feature kind alone on 100cc at 1.5G and at 0.5G.
+  - The track points do not change with the league or the gravity.
+  - The page logs no error.
+
+steps: []
+
+limits:
+  - The league power and torque scale one measured engine by displacement. Real engines of one size differ.
+
+results: []
+
+references: {}
