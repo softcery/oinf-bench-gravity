@@ -6,6 +6,13 @@ const inputs = PHYSICAL_INPUTS;
 const DOF = 5;
 const CONTACT_MARGIN = 0.001;
 const RESTITUTION_SPEED = 0.5;
+const THROTTLE_RAMP_TIME = 0.2;
+const BRAKE_TORQUE =
+  0.35 *
+  inputs.friction *
+  (inputs.frameMass + inputs.wheelMassFront + inputs.wheelMassRear) *
+  inputs.gravity *
+  inputs.wheelRadius;
 
 export interface Point {
   x: number;
@@ -293,6 +300,7 @@ export class PhysicsWorld {
   readonly gravity: number;
   readonly bike: Bike;
   crashCause: CrashCause = null;
+  throttleRamp = 0;
   time = 0;
 
   constructor(track: TrackLine, league: League, gravityLevel: number, options: WorldOptions = {}) {
@@ -327,7 +335,7 @@ export class PhysicsWorld {
     };
   }
 
-  step(_controls: Controls = { throttle: 0, lean: 0 }): void {
+  step(controls: Controls = { throttle: 0, lean: 0 }): void {
     const dt = FIXED_STEP;
     const frame = this.bike.frame;
     const front = this.bike.frontWheel;
@@ -358,6 +366,25 @@ export class PhysicsWorld {
     rhs[1] = -(totalFrameMass + required(masses[0]) + required(masses[1])) * g;
     rhs[2] = -(required(masses[0]) * wheels[0].r.x + required(masses[1]) * wheels[1].r.x) * g;
 
+    const throttleInput = Math.max(-1, Math.min(1, controls.throttle));
+    const leanInput = Math.max(-1, Math.min(1, controls.lean));
+    const rampTarget = throttleInput > 0 ? 1 : 0;
+    const rampStep = dt / THROTTLE_RAMP_TIME;
+    if (this.throttleRamp < rampTarget) this.throttleRamp = Math.min(rampTarget, this.throttleRamp + rampStep);
+    else if (this.throttleRamp > rampTarget) this.throttleRamp = Math.max(rampTarget, this.throttleRamp - rampStep);
+    const braking = throttleInput < 0;
+    let frameTorque = 0;
+    let rearDriveTorque = 0;
+    const topSpin = this.league.topSpeedKmh / 3.6 / inputs.wheelRadius;
+    const rearSpin = Math.abs(srd);
+    if (this.throttleRamp > 0 && rearSpin < topSpin) {
+      const powerCap = rearSpin > 1e-9 ? (this.league.peakPowerKw * 1000) / rearSpin : Number.POSITIVE_INFINITY;
+      const spinRoomTorque = ((topSpin - rearSpin) * inputs.wheelInertiaRear) / dt;
+      const torque = Math.min(this.throttleRamp * Math.min(this.league.wheelTorqueNm, powerCap), spinRoomTorque);
+      rearDriveTorque = -torque;
+      frameTorque += torque;
+    }
+
     for (let i = 0; i < 2; i += 1) {
       const wheel = required(wheels[i]);
       const massI = wheel.mass;
@@ -371,14 +398,37 @@ export class PhysicsWorld {
       rhs[3 + i] = spring + gravityAlong + massI * (bx * wheel.u.x + by * wheel.u.y);
     }
 
+    sfd += ((-Math.sign(sfd) * inputs.rollingResistanceTorque * this.gravityLevel) / inputs.wheelInertiaFront) * dt;
+    srd +=
+      ((rearDriveTorque - Math.sign(srd) * inputs.rollingResistanceTorque * this.gravityLevel) /
+        inputs.wheelInertiaRear) *
+      dt;
+    if (braking) {
+      const brakeImpulseLimit = BRAKE_TORQUE * dt;
+      const stopFront = Math.max(-brakeImpulseLimit, Math.min(brakeImpulseLimit, -sfd * inputs.wheelInertiaFront));
+      sfd += stopFront / inputs.wheelInertiaFront;
+      frameTorque -= stopFront / dt;
+      const stopRear = Math.max(-brakeImpulseLimit, Math.min(brakeImpulseLimit, -srd * inputs.wheelInertiaRear));
+      srd += stopRear / inputs.wheelInertiaRear;
+      frameTorque -= stopRear / dt;
+    }
+    if (leanInput !== 0) {
+      const direction = -leanInput;
+      const spinInDirection = omega * direction;
+      if (spinInDirection < this.league.leanSpinLimit) {
+        const factor = Math.min(1, 1 - spinInDirection / this.league.leanSpinLimit);
+        const inertia = 1 / matrixAt(invMass, 2, 2);
+        frameTorque += direction * this.league.leanAcceleration * factor * inertia;
+      }
+    }
+    rhs[2] = at(rhs, 2) + frameTorque;
+
     const acc = multiply(invMass, rhs);
     vx += at(acc, 0) * dt;
     vy += at(acc, 1) * dt;
     omega += at(acc, 2) * dt;
     qfd += at(acc, 3) * dt;
     qrd += at(acc, 4) * dt;
-    sfd += ((-Math.sign(sfd) * inputs.rollingResistanceTorque * this.gravityLevel) / inputs.wheelInertiaFront) * dt;
-    srd += ((-Math.sign(srd) * inputs.rollingResistanceTorque * this.gravityLevel) / inputs.wheelInertiaRear) * dt;
 
     const velocity = new Float64Array([vx, vy, omega, qfd, qrd]);
     const contacts = this.detectContacts(wheels);

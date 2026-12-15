@@ -24,11 +24,24 @@ acceptance:
   - The brake stops the bike from its top speed, and grip limits the stop.
   - The acceptance of physics-01 still holds.
 
-steps: []
+steps:
+  - Add the throttle ramp, the one gear engine, the brake and the frame reaction to the physics layer.
+  - Add the lean torque with the league lean acceleration and the lean spin limit.
+  - Verify the acceptance on flat ground and in the air and check the earlier bike acceptance.
 
 limits:
   - A wheel can pass through a thin spike or a sharp corner until physics-03.
 
-results: []
+results:
+  - text: The throttle ramp rises from zero to full in 0.2 s and falls back in 0.2 s with the gas.
+    evidence: src/physics.ts
+  - text: The engine applies the league wheel torque under the peak power cap and stops above the top spin.
+    evidence: src/physics.ts
+  - text: With gas alone each league reaches top speed within 1 percent and stays inside the 5 percent band.
+  - text: Held lean back in the air at 175cc brings the frame spin to 2.100 rad/s and holds it there.
+  - text: Gas in the air lifts the nose to 0.267 rad, and brake drops it to -0.122 rad.
+  - text: Gas with lean back lifts the front wheel, and lean forward keeps it in contact with the ground.
+  - text: The brake stops the bike from 27 km/h in 1.34 s, locks a wheel and keeps deceleration below grip.
+  - text: The acceptance of physics-01 still holds with the controls released.
 
 references: {}
