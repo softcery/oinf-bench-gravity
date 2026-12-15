@@ -91,6 +91,26 @@ export class TrackLine {
     for (const point of points) this.appendPoint(point.x, point.y);
   }
 
+  heightAt(x: number): number {
+    const points = this.#points;
+    const first = required(points[0]);
+    const last = required(points[points.length - 1]);
+    if (x <= first.x) return first.y;
+    if (x >= last.x) return last.y;
+    let low = 0;
+    let high = points.length - 1;
+    while (low < high - 1) {
+      const middle = Math.floor((low + high) / 2);
+      const point = points[middle];
+      if (point && point.x <= x) low = middle;
+      else high = middle;
+    }
+    const a = required(points[low]);
+    const b = required(points[low + 1]);
+    const fraction = (x - a.x) / (b.x - a.x);
+    return a.y + fraction * (b.y - a.y);
+  }
+
   nearSegments(x: number, reach: number): Segment[] {
     const points = this.#points;
     const low = x - reach;
@@ -111,6 +131,28 @@ export class TrackLine {
       if (!a || !b) continue;
       if (a.x > high) break;
       if (b.x >= low) out.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y });
+    }
+    return out;
+  }
+
+  nearVertices(x: number, reach: number): { x: number; y: number; index: number }[] {
+    const points = this.#points;
+    const low = x - reach;
+    const high = x + reach;
+    let left = 0;
+    let right = points.length;
+    while (left < right) {
+      const mid = Math.floor((left + right) / 2);
+      const point = points[mid];
+      if (point && point.x < low) left = mid + 1;
+      else right = mid;
+    }
+    const out: { x: number; y: number; index: number }[] = [];
+    for (let i = left; i < points.length; i += 1) {
+      const point = points[i];
+      if (!point) continue;
+      if (point.x > high) break;
+      out.push({ x: point.x, y: point.y, index: i });
     }
     return out;
   }
@@ -152,7 +194,8 @@ function shiftPose(state: PoseState, delta: Float64Array, scale = 1): void {
 }
 
 interface Contact {
-  wheel: number;
+  shape: 'wheel' | 'point';
+  index: number;
   nx: number;
   ny: number;
   tx: number;
@@ -162,10 +205,32 @@ interface Contact {
   tangentImpulse: number;
 }
 
+interface FramePoint {
+  x: number;
+  y: number;
+  head: boolean;
+}
+
+interface PointArm {
+  r: Point;
+  e: Point;
+}
+
 const FRONT_X = inputs.wheelbase / 2 - Math.sin(inputs.axisTilt) * (inputs.wheelRadius / Math.cos(inputs.axisTilt));
 const REAR_X = -FRONT_X;
 const AXIS_Y = -Math.cos(inputs.axisTilt);
 const AXIS_X = Math.sin(inputs.axisTilt);
+const MAX_SUBSTEP_TRAVEL = 0.002;
+const CONTACT_ITERATIONS = 8;
+const CORRECTION_ITERATIONS = 24;
+
+const FRAME_POINTS: readonly FramePoint[] = [
+  { x: 0.08, y: 0.56, head: true },
+  { x: -0.2, y: -0.17, head: false },
+  { x: 0, y: -0.19, head: false },
+  { x: 0.2, y: -0.17, head: false },
+];
+const HEAD_POINT_INDEX = FRAME_POINTS.findIndex((point) => point.head);
 
 function makeWheel(x: number, y: number, spin: number, spinRate: number, travel: number): WheelBody {
   return {
@@ -336,7 +401,46 @@ export class PhysicsWorld {
   }
 
   step(controls: Controls = { throttle: 0, lean: 0 }): void {
-    const dt = FIXED_STEP;
+    let input = this.crashCause === null ? controls : { throttle: 0, lean: 0 };
+    const count = this.substepCount();
+    const dt = FIXED_STEP / count;
+    for (let i = 0; i < count; i += 1) {
+      this.substep(dt, input);
+      if (this.crashCause !== null) input = { throttle: 0, lean: 0 };
+    }
+    this.time += FIXED_STEP;
+  }
+
+  private substepCount(): number {
+    const frame = this.bike.frame;
+    const front = this.bike.frontWheel;
+    const rear = this.bike.rearWheel;
+    let maxSpeed = Math.hypot(frame.vx, frame.vy);
+    for (const arm of framePointArms(frame.angle)) {
+      const vx = frame.vx - frame.angularVelocity * arm.r.y;
+      const vy = frame.vy + frame.angularVelocity * arm.r.x;
+      maxSpeed = Math.max(maxSpeed, Math.hypot(vx, vy));
+    }
+    const wheels = this.kinematics(
+      frame.x,
+      frame.y,
+      frame.angle,
+      front.travel,
+      rear.travel,
+      front.travelRate,
+      rear.travelRate,
+    );
+    for (const wheel of wheels) {
+      const vx = frame.vx + frame.angularVelocity * wheel.e.x - wheel.qdot * wheel.u.x;
+      const vy = frame.vy + frame.angularVelocity * wheel.e.y - wheel.qdot * wheel.u.y;
+      maxSpeed = Math.max(maxSpeed, Math.hypot(vx, vy));
+    }
+    const travel = maxSpeed * FIXED_STEP;
+    const steps = Number.isFinite(travel) ? Math.ceil(travel / MAX_SUBSTEP_TRAVEL) : 1;
+    return Math.max(1, Math.min(256, steps));
+  }
+
+  private substep(dt: number, controls: Controls): void {
     const frame = this.bike.frame;
     const front = this.bike.frontWheel;
     const rear = this.bike.rearWheel;
@@ -356,6 +460,7 @@ export class PhysicsWorld {
     const oldSpinRear = rear.spin;
 
     const wheels = this.kinematics(px, py, theta, qf, qr, qfd, qrd);
+    const pointArms = framePointArms(theta);
     const invMass = invert(this.massMatrix(wheels));
 
     const rhs = new Float64Array(DOF);
@@ -431,7 +536,7 @@ export class PhysicsWorld {
     qrd += at(acc, 4) * dt;
 
     const velocity = new Float64Array([vx, vy, omega, qfd, qrd]);
-    const contacts = this.detectContacts(wheels);
+    const contacts = this.detectContacts(wheels, px, py, theta);
 
     const deltaNormal: Float64Array[] = [];
     const deltaTangent: Float64Array[] = [];
@@ -440,34 +545,29 @@ export class PhysicsWorld {
     const spinArms: number[] = [];
 
     for (const contact of contacts) {
-      const wheel = required(wheels[contact.wheel]);
-      const arm = -inputs.wheelRadius * (contact.nx * contact.ty - contact.ny * contact.tx);
+      const nVec = contactRow(contact, wheels, pointArms, contact.nx, contact.ny);
+      const tVec = contactRow(contact, wheels, pointArms, contact.tx, contact.ty);
+      const arm =
+        contact.shape === 'wheel' ? -inputs.wheelRadius * (contact.nx * contact.ty - contact.ny * contact.tx) : 0;
       spinArms.push(arm);
-      const nVec = new Float64Array(DOF);
-      nVec[0] = contact.nx;
-      nVec[1] = contact.ny;
-      nVec[2] = wheel.e.x * contact.nx + wheel.e.y * contact.ny;
-      nVec[3 + contact.wheel] = -(wheel.u.x * contact.nx + wheel.u.y * contact.ny);
-      const tVec = new Float64Array(DOF);
-      tVec[0] = contact.tx;
-      tVec[1] = contact.ty;
-      tVec[2] = wheel.e.x * contact.tx + wheel.e.y * contact.ty;
-      tVec[3 + contact.wheel] = -(wheel.u.x * contact.tx + wheel.u.y * contact.ty);
       const dn = multiply(invMass, nVec);
       const dtv = multiply(invMass, tVec);
       deltaNormal.push(dn);
       deltaTangent.push(dtv);
       normalMob.push(dot(nVec, dn));
-      tangentMob.push(dot(tVec, dtv) + (arm * arm) / wheel.inertia);
+      if (contact.shape === 'wheel') {
+        const wheel = required(wheels[contact.index]);
+        tangentMob.push(dot(tVec, dtv) + (arm * arm) / wheel.inertia);
+      } else {
+        tangentMob.push(dot(tVec, dtv));
+      }
     }
 
-    for (let iteration = 0; iteration < 6; iteration += 1) {
+    for (let iteration = 0; iteration < CONTACT_ITERATIONS; iteration += 1) {
       for (let ci = 0; ci < contacts.length; ci += 1) {
         const contact = required(contacts[ci]);
-        const wheel = required(wheels[contact.wheel]);
-        const wvx = at(velocity, 0) + at(velocity, 2) * wheel.e.x - at(velocity, 3 + contact.wheel) * wheel.u.x;
-        const wvy = at(velocity, 1) + at(velocity, 2) * wheel.e.y - at(velocity, 3 + contact.wheel) * wheel.u.y;
-        const vn = wvx * contact.nx + wvy * contact.ny;
+        const pointVelocity = contactVelocity(velocity, contact, wheels, pointArms);
+        const vn = pointVelocity.vx * contact.nx + pointVelocity.vy * contact.ny;
         const gap = -contact.pen;
         const target = gap > 0 ? -gap / dt : -(-vn > RESTITUTION_SPEED ? inputs.contactRestitution * vn : 0);
         if (vn >= target) continue;
@@ -491,20 +591,21 @@ export class PhysicsWorld {
       }
       for (let ci = 0; ci < contacts.length; ci += 1) {
         const contact = required(contacts[ci]);
-        const wheel = required(wheels[contact.wheel]);
-        const wvx = at(velocity, 0) + at(velocity, 2) * wheel.e.x - at(velocity, 3 + contact.wheel) * wheel.u.x;
-        const wvy = at(velocity, 1) + at(velocity, 2) * wheel.e.y - at(velocity, 3 + contact.wheel) * wheel.u.y;
-        const spinRate = contact.wheel === 0 ? sfd : srd;
+        const pointVelocity = contactVelocity(velocity, contact, wheels, pointArms);
+        const spinRate = contact.shape === 'wheel' ? (contact.index === 0 ? sfd : srd) : 0;
         const arm = required(spinArms[ci]);
-        const slip = wvx * contact.tx + wvy * contact.ty + spinRate * arm;
+        const slip = pointVelocity.vx * contact.tx + pointVelocity.vy * contact.ty + spinRate * arm;
         const raw = -slip / required(tangentMob[ci]);
         const limit = inputs.friction * contact.normalImpulse;
         const total = Math.max(-limit, Math.min(limit, contact.tangentImpulse + raw));
         const delta = total - contact.tangentImpulse;
         contact.tangentImpulse = total;
         addScaled(velocity, required(deltaTangent[ci]), delta);
-        if (contact.wheel === 0) sfd += (arm * delta) / wheel.inertia;
-        else srd += (arm * delta) / wheel.inertia;
+        if (contact.shape === 'wheel') {
+          const wheel = required(wheels[contact.index]);
+          if (contact.index === 0) sfd += (arm * delta) / wheel.inertia;
+          else srd += (arm * delta) / wheel.inertia;
+        }
       }
     }
 
@@ -521,7 +622,7 @@ export class PhysicsWorld {
     qr += qrd * dt;
 
     const cornerState = { px, py, theta, qf, qr };
-    for (let iteration = 0; iteration < 16; iteration += 1) {
+    for (let iteration = 0; iteration < CORRECTION_ITERATIONS; iteration += 1) {
       let changed = false;
       for (let i = 0; i < 2; i += 1) {
         const q = i === 0 ? cornerState.qf : cornerState.qr;
@@ -541,21 +642,17 @@ export class PhysicsWorld {
         qfd,
         qrd,
       );
-      const currentContacts = this.detectContacts(correctionWheels);
+      const correctionArms = framePointArms(cornerState.theta);
+      const currentContacts = this.detectContacts(correctionWheels, cornerState.px, cornerState.py, cornerState.theta);
       for (const contact of currentContacts) {
-        if (contact.pen <= 0) continue;
-        const wheel = required(correctionWheels[contact.wheel]);
-        const nVec = new Float64Array(DOF);
-        nVec[0] = contact.nx;
-        nVec[1] = contact.ny;
-        nVec[2] = wheel.e.x * contact.nx + wheel.e.y * contact.ny;
-        nVec[3 + contact.wheel] = -(wheel.u.x * contact.nx + wheel.u.y * contact.ny);
+        if (contact.pen <= 1e-7) continue;
+        const nVec = contactRow(contact, correctionWheels, correctionArms, contact.nx, contact.ny);
         const locked: number[] = [];
         if (cornerState.qf >= inputs.travel - 1e-9 || cornerState.qf <= 1e-9) locked.push(3);
         if (cornerState.qr >= inputs.travel - 1e-9 || cornerState.qr <= 1e-9) locked.push(4);
         const count = 1 + locked.length;
         const gMat = new Float64Array(count * count);
-        const rhs = new Float64Array(count);
+        const rhsCorrection = new Float64Array(count);
         const vectors: Float64Array[] = [nVec];
         for (const index of locked) {
           const unit = new Float64Array(DOF);
@@ -564,14 +661,14 @@ export class PhysicsWorld {
         }
         for (let row = 0; row < count; row += 1) {
           const vecRow = required(vectors[row]);
-          rhs[row] = row === 0 ? contact.pen : 0;
+          rhsCorrection[row] = row === 0 ? contact.pen : 0;
           for (let col = 0; col < count; col += 1) {
             const vecCol = required(vectors[col]);
             const moved = multiply(invMass, vecCol);
             gMat[row * count + col] = dot(vecRow, moved);
           }
         }
-        const coeff = solveSmall(gMat, rhs, count);
+        const coeff = solveSmall(gMat, rhsCorrection, count);
         const forceVec = new Float64Array(DOF);
         for (let c = 0; c < count; c += 1) {
           const vec = required(vectors[c]);
@@ -593,7 +690,13 @@ export class PhysicsWorld {
       qfd,
       qrd,
     );
-    const finalContacts = this.detectContacts(finalWheels);
+    const finalContacts = this.detectContacts(finalWheels, cornerState.px, cornerState.py, cornerState.theta);
+    const headArm = required(framePointArms(cornerState.theta)[HEAD_POINT_INDEX]);
+    const headX = cornerState.px + headArm.r.x;
+    const headY = cornerState.py + headArm.r.y;
+    if (headY <= this.track.heightAt(headX) + 1e-6) {
+      this.crashCause = 'head';
+    }
 
     frame.x = cornerState.px;
     frame.y = cornerState.py;
@@ -609,7 +712,7 @@ export class PhysicsWorld {
     front.spinRate = sfd;
     front.travel = cornerState.qf;
     front.travelRate = qfd;
-    front.contact = finalContacts.some((contact) => contact.wheel === 0);
+    front.contact = finalContacts.some((contact) => contact.shape === 'wheel' && contact.index === 0);
     rear.x = finalWheels[1].position.x;
     rear.y = finalWheels[1].position.y;
     rear.vx = vx + omega * finalWheels[1].e.x - qrd * finalWheels[1].u.x;
@@ -618,8 +721,7 @@ export class PhysicsWorld {
     rear.spinRate = srd;
     rear.travel = cornerState.qr;
     rear.travelRate = qrd;
-    rear.contact = finalContacts.some((contact) => contact.wheel === 1);
-    this.time += dt;
+    rear.contact = finalContacts.some((contact) => contact.shape === 'wheel' && contact.index === 1);
   }
 
   private kinematics(
@@ -693,52 +795,180 @@ export class PhysicsWorld {
     return m;
   }
 
-  private detectContacts(wheels: WheelGeometry[]): Contact[] {
+  private detectContacts(wheels: WheelGeometry[], px: number, py: number, theta: number): Contact[] {
     const contacts: Contact[] = [];
     for (const wheel of wheels) {
-      const radius = inputs.wheelRadius;
-      const segments = this.track.nearSegments(wheel.position.x, radius * 2);
-      let best: Contact | null = null;
-      for (const segment of segments) {
-        const dx = segment.bx - segment.ax;
-        const dy = segment.by - segment.ay;
-        const length2 = dx * dx + dy * dy;
-        if (length2 === 0) continue;
-        const length = Math.sqrt(length2);
-        let t = ((wheel.position.x - segment.ax) * dx + (wheel.position.y - segment.ay) * dy) / length2;
-        t = Math.max(0, Math.min(1, t));
-        const cx = segment.ax + t * dx;
-        const cy = segment.ay + t * dy;
-        const ox = wheel.position.x - cx;
-        const oy = wheel.position.y - cy;
-        const distance = Math.sqrt(ox * ox + oy * oy);
-        if (distance > radius + CONTACT_MARGIN) continue;
-        const tx = dx / length;
-        const ty = dy / length;
-        let nx = -ty;
-        let ny = tx;
-        if (distance > 1e-9) {
-          nx = ox / distance;
-          ny = oy / distance;
-        }
-        const pen = radius - distance;
-        if (!best || pen > best.pen) {
-          best = {
-            wheel: wheel.index,
-            nx,
-            ny,
-            tx,
-            ty,
-            pen,
-            normalImpulse: 0,
-            tangentImpulse: 0,
-          };
-        }
-      }
-      if (best) contacts.push(best);
+      contacts.push(...this.collideShape(wheel.position.x, wheel.position.y, inputs.wheelRadius, 'wheel', wheel.index));
+    }
+    const arms = framePointArms(theta);
+    for (let i = 0; i < FRAME_POINTS.length; i += 1) {
+      const arm = required(arms[i]);
+      const x = px + arm.r.x;
+      const y = py + arm.r.y;
+      contacts.push(...this.collideShape(x, y, 0, 'point', i));
     }
     return contacts;
   }
+
+  private collideShape(x: number, y: number, radius: number, shape: 'wheel' | 'point', index: number): Contact[] {
+    const contacts: Contact[] = [];
+    const reach = radius + CONTACT_MARGIN + 1e-6;
+    const segments = this.track.nearSegments(x, reach);
+    for (const segment of segments) {
+      const dx = segment.bx - segment.ax;
+      const dy = segment.by - segment.ay;
+      const length = Math.hypot(dx, dy);
+      if (length === 0) continue;
+      const tx = dx / length;
+      const ty = dy / length;
+      const along = (x - segment.ax) * tx + (y - segment.ay) * ty;
+      if (along <= 0 || along >= length) continue;
+      const nx = -ty;
+      const ny = tx;
+      const d = (x - segment.ax) * nx + (y - segment.ay) * ny;
+      if (d < radius + CONTACT_MARGIN) {
+        contacts.push(makeContact(shape, index, nx, ny, radius - d));
+      }
+    }
+    const points = this.track.points;
+    const vertices = this.track.nearVertices(x, reach);
+    for (const vertex of vertices) {
+      const i = vertex.index;
+      const prev = i > 0 ? points[i - 1] : undefined;
+      const next = i < points.length - 1 ? points[i + 1] : undefined;
+      const prevDx = prev ? vertex.x - prev.x : 0;
+      const prevDy = prev ? vertex.y - prev.y : 0;
+      const prevLength = Math.hypot(prevDx, prevDy);
+      const nextDx = next ? next.x - vertex.x : 0;
+      const nextDy = next ? next.y - vertex.y : 0;
+      const nextLength = Math.hypot(nextDx, nextDy);
+      const prevOutside =
+        !prev || prevLength === 0 || ((x - prev.x) * prevDx + (y - prev.y) * prevDy) / prevLength >= prevLength;
+      const nextOutside =
+        !next || nextLength === 0 || ((x - vertex.x) * nextDx + (y - vertex.y) * nextDy) / nextLength <= 0;
+      const prevUx = prevLength > 0 ? prevDx / prevLength : 0;
+      const prevUy = prevLength > 0 ? prevDy / prevLength : 0;
+      const nextUx = nextLength > 0 ? nextDx / nextLength : 0;
+      const nextUy = nextLength > 0 ? nextDy / nextLength : 0;
+      const convex = prevLength > 0 && nextLength > 0 && prevUx * nextUy - prevUy * nextUx < -1e-6;
+      const vx = x - vertex.x;
+      const vy = y - vertex.y;
+      const distance = Math.hypot(vx, vy);
+      if (!prevOutside || !nextOutside) {
+        if (!convex || distance >= radius + CONTACT_MARGIN) continue;
+      }
+      let fnx = 0;
+      let fny = 0;
+      if (prevLength > 0) {
+        fnx += -prevUy;
+        fny += prevUx;
+      }
+      if (nextLength > 0) {
+        fnx += -nextUy;
+        fny += nextUx;
+      }
+      const fallbackLength = Math.hypot(fnx, fny);
+      if (fallbackLength > 1e-12) {
+        fnx /= fallbackLength;
+        fny /= fallbackLength;
+      } else {
+        fnx = 0;
+        fny = 1;
+      }
+      let nx = fnx;
+      let ny = fny;
+      if (distance > 1e-9) {
+        const cx = vx / distance;
+        const cy = vy / distance;
+        if (cx * fnx + cy * fny > 0) {
+          nx = cx;
+          ny = cy;
+        }
+      }
+      const d = vx * nx + vy * ny;
+      if (d < radius + CONTACT_MARGIN) {
+        contacts.push(makeContact(shape, index, nx, ny, radius - d));
+      }
+    }
+    if (y < this.track.heightAt(x) && contacts.length > 1) {
+      let keep = 0;
+      let bestPen = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < contacts.length; i += 1) {
+        const contact = required(contacts[i]);
+        if (contact.pen > 0 && contact.pen < bestPen) {
+          bestPen = contact.pen;
+          keep = i;
+        }
+      }
+      if (bestPen < Number.POSITIVE_INFINITY) return [required(contacts[keep])];
+    }
+    return contacts;
+  }
+}
+
+function makeContact(shape: 'wheel' | 'point', index: number, nx: number, ny: number, pen: number): Contact {
+  return {
+    shape,
+    index,
+    nx,
+    ny,
+    tx: ny,
+    ty: -nx,
+    pen,
+    normalImpulse: 0,
+    tangentImpulse: 0,
+  };
+}
+
+function framePointArms(theta: number): PointArm[] {
+  const cos = Math.cos(theta);
+  const sin = Math.sin(theta);
+  return FRAME_POINTS.map((point) => {
+    const rx = cos * point.x - sin * point.y;
+    const ry = sin * point.x + cos * point.y;
+    return { r: { x: rx, y: ry }, e: { x: -ry, y: rx } };
+  });
+}
+
+function contactRow(
+  contact: Contact,
+  wheels: readonly WheelGeometry[],
+  pointArms: readonly PointArm[],
+  nx: number,
+  ny: number,
+): Float64Array {
+  const row = new Float64Array(DOF);
+  row[0] = nx;
+  row[1] = ny;
+  if (contact.shape === 'wheel') {
+    const wheel = required(wheels[contact.index]);
+    row[2] = wheel.e.x * nx + wheel.e.y * ny;
+    row[3 + contact.index] = -(wheel.u.x * nx + wheel.u.y * ny);
+  } else {
+    const arm = required(pointArms[contact.index]);
+    row[2] = arm.e.x * nx + arm.e.y * ny;
+  }
+  return row;
+}
+
+function contactVelocity(
+  velocity: Float64Array,
+  contact: Contact,
+  wheels: readonly WheelGeometry[],
+  pointArms: readonly PointArm[],
+): { vx: number; vy: number } {
+  if (contact.shape === 'wheel') {
+    const wheel = required(wheels[contact.index]);
+    return {
+      vx: at(velocity, 0) + at(velocity, 2) * wheel.e.x - at(velocity, 3 + contact.index) * wheel.u.x,
+      vy: at(velocity, 1) + at(velocity, 2) * wheel.e.y - at(velocity, 3 + contact.index) * wheel.u.y,
+    };
+  }
+  const arm = required(pointArms[contact.index]);
+  return {
+    vx: at(velocity, 0) + at(velocity, 2) * arm.e.x,
+    vy: at(velocity, 1) + at(velocity, 2) * arm.e.y,
+  };
 }
 
 function column(matrix: Float64Array, col: number): Float64Array {

@@ -1,0 +1,52 @@
+id: physics-03
+title: angular terrain and crash
+after: [physics-02]
+purpose: Let the bike ride over steps, spikes and drops with no body inside the line, and end the ride on a head crash.
+scope: The task changes the physics layer. It does not change the physical inputs or the other layers.
+
+design:
+  - part: Substeps
+    does: The step divides into substeps short enough that no body passes through a thin part of the line.
+  - part: Corners
+    does: The contact handles segment end points and several segments at once, so the bike rolls over corners and spikes.
+  - part: Frame points
+    does: The frame points and their contact of physics.yaml, among them the rider head point.
+  - part: Crash
+    does: A head point contact sets the crash cause to head. The world steps on after the crash, and the controls no longer act.
+
+acceptance:
+  - The bike passes steps, spikes, drops and rough ground with no body inside the line.
+  - Gas with lean back flips the bike into a head crash, and a frame contact under the engine does not end the ride.
+  - The acceptance of physics-01 and physics-02 still holds.
+
+steps:
+  - Add speed-based substeps to each fixed physics step.
+  - Handle segment end points and several contacts at each corner.
+  - Add the frame points and their track contact.
+  - Set the head crash cause and stop controls after the crash.
+  - Verify the terrain, crash and earlier bike acceptance.
+
+limits:
+  - The track generator comes in tracks-01.
+
+results:
+  - text: Each fixed step divides into substeps below 2 mm of body travel.
+    evidence: src/physics.ts
+  - text: The contact handles segment end points and several segments at each corner.
+    evidence: src/physics.ts
+  - text: The frame has a rider head point and three points under the engine.
+    evidence: src/physics.ts
+  - text: A head contact sets the crash cause to head. The world steps on with the controls ignored.
+    evidence: src/physics.ts
+  - text: A dropped bike on a narrow spike keeps every body within 0.0001 m of the line.
+    evidence: src/physics.ts
+  - text: Gas with lean back at 220cc and 325cc flips the bike into a head crash.
+    evidence: src/physics.ts
+  - text: A spike contact under the engine moves the frame and does not end the ride.
+    evidence: src/physics.ts
+  - text: The physics-01 sag, drop and roll checks still hold.
+    evidence: src/physics.ts
+  - text: The physics-02 engine, brake and lean checks still hold. Gas with lean forward reaches each league top speed.
+    evidence: src/physics.ts
+
+references: {}
