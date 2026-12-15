@@ -22,6 +22,7 @@ export type RenderFrame = {
   readonly track: TrackLine;
   readonly time: number;
   readonly elapsed: number;
+  readonly lean: -1 | 0 | 1;
   readonly distance: number;
   readonly bestDistance: number;
   readonly message: string | null;
@@ -37,6 +38,11 @@ const FLAG_POLE = 2.1;
 const FLAG_LENGTH = 0.9;
 const FLAG_DROP = 0.5;
 const WHEEL_SPOKES = 5;
+const RIDER_EASE_SECONDS = 0.09;
+const SHADOW_LENGTH = 0.7;
+const SHADOW_WIDTH = 0.06;
+const SHADOW_DARK = 0.5;
+const SHADOW_FADE = 0.7;
 const FRONT_GREEN = '#00b050';
 const BACK_GREEN = '#00602e';
 const POLE_BLACK = '#111111';
@@ -44,8 +50,57 @@ const FRAME_RED = '#c81e1e';
 const TYRE_BLACK = '#111111';
 const HUB_GREY = '#888888';
 const SPOKE_GREY = '#777777';
+const ENGINE_GREY = '#8a8a8a';
+const ENGINE_DARK = '#4a4a4a';
+const FORK_GREY = '#555555';
+const EXHAUST_GREY = '#999999';
+const SUIT_BLUE = '#1e4fc8';
+const HELMET_YELLOW = '#f0c400';
+const VISOR_DARK = '#1b1b1b';
+const SEAT_BLACK = '#222222';
 
 type Point = { readonly x: number; readonly y: number };
+type Offset = readonly [number, number];
+
+type RiderPose = {
+  readonly hip: Point;
+  readonly shoulder: Point;
+  readonly head: Point;
+  readonly elbow: Point;
+  readonly hand: Point;
+  readonly knee: Point;
+  readonly foot: Point;
+};
+
+const NEUTRAL_RIDER: RiderPose = {
+  hip: { x: -0.2, y: 0.26 },
+  shoulder: { x: -0.08, y: 0.72 },
+  head: { x: 0, y: 0.9 },
+  elbow: { x: 0.16, y: 0.55 },
+  hand: { x: 0.47, y: 0.44 },
+  knee: { x: 0.06, y: 0.1 },
+  foot: { x: -0.1, y: -0.18 },
+};
+
+const FORWARD_RIDER: RiderPose = {
+  hip: { x: -0.1, y: 0.28 },
+  shoulder: { x: 0.1, y: 0.68 },
+  head: { x: 0.2, y: 0.82 },
+  elbow: { x: 0.32, y: 0.58 },
+  hand: { x: 0.47, y: 0.44 },
+  knee: { x: 0.13, y: 0.1 },
+  foot: { x: -0.1, y: -0.18 },
+};
+
+const BACK_RIDER: RiderPose = {
+  hip: { x: -0.28, y: 0.25 },
+  shoulder: { x: -0.26, y: 0.72 },
+  head: { x: -0.22, y: 0.9 },
+  elbow: { x: 0.11, y: 0.58 },
+  hand: { x: 0.47, y: 0.44 },
+  knee: { x: 0, y: 0.1 },
+  foot: { x: -0.1, y: -0.18 },
+};
 
 type Spring = { readonly value: number; readonly velocity: number };
 
@@ -117,6 +172,32 @@ function lowerBound(track: TrackLine, x: number): number {
   return low;
 }
 
+function trackHeightAt(track: TrackLine, x: number): number {
+  if (track.length === 0) return 0;
+  const index = lowerBound(track, x);
+  if (index <= 0) return track[0]?.y ?? 0;
+  if (index >= track.length) return track[track.length - 1]?.y ?? 0;
+  const start = track[index - 1];
+  const end = track[index];
+  if (!start || !end) return 0;
+  const span = end.x - start.x;
+  if (span === 0) return start.y;
+  return start.y + ((x - start.x) / span) * (end.y - start.y);
+}
+
+function blendRider(from: RiderPose, to: RiderPose, amount: number): RiderPose {
+  const mix = (a: Point, b: Point): Point => ({ x: blend(a.x, b.x, amount), y: blend(a.y, b.y, amount) });
+  return {
+    hip: mix(from.hip, to.hip),
+    shoulder: mix(from.shoulder, to.shoulder),
+    head: mix(from.head, to.head),
+    elbow: mix(from.elbow, to.elbow),
+    hand: mix(from.hand, to.hand),
+    knee: mix(from.knee, to.knee),
+    foot: mix(from.foot, to.foot),
+  };
+}
+
 function dampedStep(value: number, target: number, velocity: number, dt: number): Spring {
   const error = value - target;
   const decay = Math.exp(-CAMERA_FREQUENCY * dt);
@@ -132,6 +213,7 @@ export class Renderer {
   private camera: Point = { x: 0, y: 0 };
   private cameraVelocity: Point = { x: 0, y: 0 };
   private cameraReady = false;
+  private riderLean = 0;
 
   constructor(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
     this.canvas = canvas;
@@ -143,9 +225,10 @@ export class Renderer {
     this.canvas.height = Math.max(1, Math.round(height));
   }
 
-  resetCamera(): void {
+  reset(): void {
     this.cameraReady = false;
     this.cameraVelocity = { x: 0, y: 0 };
+    this.riderLean = 0;
   }
 
   draw(frame: RenderFrame): void {
@@ -155,14 +238,22 @@ export class Renderer {
     const current = capturePose(frame.world);
     const pose = blendPose(frame.previous, current, clamp(frame.alpha, 0, 1));
     this.follow(pose, frame.world.frame.velocity.x, frame.elapsed);
+    this.easeRider(frame.lean, frame.elapsed);
     const context = this.context;
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.fillStyle = '#ffffff';
     context.fillRect(0, 0, width, height);
     this.drawTerrain(frame.track);
+    this.drawShadow(frame.track, pose);
     this.drawStartFlag(frame.track, frame.time);
     this.drawBike(pose);
     this.drawHud(frame.distance, frame.bestDistance, frame.message);
+  }
+
+  private easeRider(target: -1 | 0 | 1, elapsed: number): void {
+    const dt = clamp(elapsed, 0, 0.05);
+    const ease = 1 - Math.exp(-dt / RIDER_EASE_SECONDS);
+    this.riderLean += (target - this.riderLean) * ease;
   }
 
   private scale(): number {
@@ -242,6 +333,32 @@ export class Renderer {
     context.stroke();
   }
 
+  private drawShadow(track: TrackLine, pose: BikePose): void {
+    const scale = this.scale();
+    let clearance = Number.POSITIVE_INFINITY;
+    for (const wheel of pose.wheels) {
+      clearance = Math.min(clearance, wheel.y - wheel.radius - trackHeightAt(track, wheel.x));
+    }
+    const height = Math.max(0, clearance);
+    const touching = pose.wheels.some((wheel) => wheel.contact);
+    const alpha = touching ? SHADOW_DARK : clamp(SHADOW_DARK * Math.exp(-height / SHADOW_FADE), 0.08, SHADOW_DARK);
+    const from = pose.x - SHADOW_LENGTH;
+    const to = pose.x + SHADOW_LENGTH;
+    const samples = 12;
+    const context = this.context;
+    context.strokeStyle = `rgba(70, 70, 70, ${alpha})`;
+    context.lineWidth = Math.max(1, SHADOW_WIDTH * scale);
+    context.lineCap = 'round';
+    context.beginPath();
+    for (let index = 0; index <= samples; index += 1) {
+      const x = from + ((to - from) * index) / samples;
+      const y = this.screenY(trackHeightAt(track, x));
+      if (index === 0) context.moveTo(this.screenX(x), y);
+      else context.lineTo(this.screenX(x), y);
+    }
+    context.stroke();
+  }
+
   private drawStartFlag(track: TrackLine, time: number): void {
     const start = track[0];
     if (!start) return;
@@ -292,17 +409,168 @@ export class Renderer {
     );
     const rear = this.toFrame(pose, pose.wheels[1], cos, sin);
     const front = this.toFrame(pose, pose.wheels[0], cos, sin);
-    context.strokeStyle = FRAME_RED;
-    context.lineWidth = 0.035;
+    this.drawFrameParts(rear, front);
+    this.drawRider();
+    context.restore();
+  }
+
+  private trace(points: readonly Offset[], closed = false): void {
+    const context = this.context;
+    points.forEach(([x, y], index) => {
+      if (index === 0) context.moveTo(x, y);
+      else context.lineTo(x, y);
+    });
+    if (closed) context.closePath();
+  }
+
+  private strokePath(points: readonly Offset[], closed = false): void {
+    this.context.beginPath();
+    this.trace(points, closed);
+    this.context.stroke();
+  }
+
+  private fillOutline(points: readonly Offset[]): void {
+    this.context.beginPath();
+    this.trace(points, true);
+    this.context.fill();
+    this.context.stroke();
+  }
+
+  private drawFrameParts(rear: Point, front: Point): void {
+    const context = this.context;
     context.lineCap = 'round';
     context.lineJoin = 'round';
+    context.strokeStyle = EXHAUST_GREY;
+    context.lineWidth = 0.035;
+    this.strokePath([
+      [0.14, -0.1],
+      [-0.24, -0.12],
+      [-0.54, -0.05],
+    ]);
+    context.fillStyle = ENGINE_GREY;
+    context.strokeStyle = ENGINE_DARK;
+    context.lineWidth = 0.02;
+    this.fillOutline([
+      [-0.15, -0.22],
+      [0.17, -0.2],
+      [0.18, -0.02],
+      [-0.08, 0.02],
+      [-0.16, -0.1],
+    ]);
+    this.strokePath([
+      [0.02, -0.12],
+      [0.1, 0.06],
+    ]);
+    context.strokeStyle = FORK_GREY;
+    context.lineWidth = 0.045;
+    this.strokePath([
+      [0.34, 0.28],
+      [front.x, front.y],
+    ]);
+    this.strokePath([
+      [-0.1, -0.1],
+      [rear.x, rear.y],
+    ]);
+    context.strokeStyle = ENGINE_DARK;
+    context.lineWidth = 0.015;
+    this.strokePath([
+      [-0.12, -0.18],
+      [rear.x, rear.y - 0.01],
+    ]);
+    context.fillStyle = FRAME_RED;
+    context.strokeStyle = FRAME_RED;
+    context.lineWidth = 0.03;
+    this.fillOutline([
+      [-0.01, 0.16],
+      [0.16, 0.3],
+      [0.34, 0.26],
+      [0.37, 0.13],
+      [0.14, 0.08],
+    ]);
+    this.strokePath([
+      [-0.42, 0.225],
+      [-0.62, 0.32],
+    ]);
+    context.strokeStyle = SEAT_BLACK;
+    context.lineWidth = 0.045;
+    this.strokePath([
+      [-0.42, 0.225],
+      [-0.04, 0.19],
+    ]);
+    context.strokeStyle = FRAME_RED;
+    context.lineWidth = 0.03;
+    this.strokePath([
+      [0.36, 0.14],
+      [0.1, -0.02],
+      [-0.16, -0.02],
+      [-0.3, 0.14],
+    ]);
     context.beginPath();
-    context.moveTo(rear.x, rear.y);
-    context.lineTo(-0.15, 0.16);
-    context.lineTo(0.18, 0.32);
-    context.lineTo(front.x, front.y);
+    context.arc(front.x, front.y, 0.42, (30 * Math.PI) / 180, (150 * Math.PI) / 180);
     context.stroke();
-    context.restore();
+    context.strokeStyle = SEAT_BLACK;
+    context.lineWidth = 0.035;
+    this.strokePath([
+      [0.34, 0.28],
+      [0.38, 0.42],
+      [0.5, 0.45],
+    ]);
+  }
+
+  private drawRider(): void {
+    const lean = clamp(this.riderLean, -1, 1);
+    const pose =
+      lean >= 0 ? blendRider(NEUTRAL_RIDER, FORWARD_RIDER, lean) : blendRider(NEUTRAL_RIDER, BACK_RIDER, -lean);
+    const context = this.context;
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    context.strokeStyle = SUIT_BLUE;
+    context.lineWidth = 0.1;
+    this.strokePath([
+      [pose.hip.x, pose.hip.y],
+      [pose.shoulder.x, pose.shoulder.y],
+    ]);
+    context.lineWidth = 0.055;
+    this.strokePath([
+      [pose.shoulder.x, pose.shoulder.y],
+      [pose.head.x, pose.head.y],
+    ]);
+    context.lineWidth = 0.06;
+    this.strokePath([
+      [pose.hip.x, pose.hip.y],
+      [pose.knee.x, pose.knee.y],
+      [pose.foot.x, pose.foot.y],
+    ]);
+    this.strokePath([
+      [pose.shoulder.x, pose.shoulder.y],
+      [pose.elbow.x, pose.elbow.y],
+      [pose.hand.x, pose.hand.y],
+    ]);
+    context.strokeStyle = SEAT_BLACK;
+    context.lineWidth = 0.07;
+    this.strokePath([
+      [pose.knee.x, pose.knee.y],
+      [pose.foot.x, pose.foot.y],
+    ]);
+    context.fillStyle = HELMET_YELLOW;
+    context.strokeStyle = SEAT_BLACK;
+    context.lineWidth = 0.015;
+    context.beginPath();
+    context.arc(pose.head.x, pose.head.y, 0.105, 0, 2 * Math.PI);
+    context.fill();
+    context.stroke();
+    context.fillStyle = VISOR_DARK;
+    context.beginPath();
+    this.trace(
+      [
+        [pose.head.x + 0.03, pose.head.y + 0.055],
+        [pose.head.x + 0.095, pose.head.y + 0.005],
+        [pose.head.x + 0.085, pose.head.y - 0.035],
+        [pose.head.x + 0.02, pose.head.y - 0.02],
+      ],
+      true,
+    );
+    context.fill();
   }
 
   private toFrame(pose: BikePose, wheel: WheelPose, cos: number, sin: number): Point {
