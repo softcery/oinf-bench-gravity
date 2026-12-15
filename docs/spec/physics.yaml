@@ -14,6 +14,7 @@ design:
       One table holds the physical inputs of a trials bike and its rider. The bike has a dry mass of 68.5 kg and a wheelbase of 1.305 m.
       The front tyre is 2.75-21 and the rear tyre is 4.00-18, so each wheel has a radius of 0.33 m.
       The rider has a mass of 75 kg. The tyre friction coefficient is 1.0. The fork has a caster angle of 23 degrees.
+      The bike has a ground clearance of 0.335 m with no rider.
       The agent derives each input that no source gives from the sizes and masses. Such inputs are the wheel mass, the inertias, the centre of mass, the damping and the brake torque.
       The input table states the derivation of each derived input.
     cite: [beta2015, eu168, pacejka2012, montesa2026]
@@ -32,7 +33,10 @@ design:
       A spring and a damper act between each wheel and its anchor. Each wheel has 0.17 m of travel. At rest with the rider, each spring sags one third of the travel.
     cite: [montesa2026, foale2006]
   - part: Collision shapes
-    does: Each wheel is a circle. The frame has a set of points fixed to its shape, among them the rider head point and points under the engine.
+    does: >-
+      Each wheel is a circle. The frame has a set of points fixed to its shape, each a small circle. The rider head point sits at the top of the standing rider.
+      A row of points under the engine is the skid plate. The points are one diameter apart, so no spike tip passes between them.
+      The skid plate is at the ground clearance, lowered by the sag that the rider adds.
   - part: Track line
     does: The track is a polyline with x strictly increasing. Its solid side is below the line. Physics finds the near segments of a body from its x position.
   - part: Engine
@@ -58,24 +62,37 @@ design:
       The torque is the lean acceleration of the league times the inertia of the whole bike at rest about its centre of mass.
       It falls linearly to zero as the frame spin in its direction reaches the lean spin limit.
     cite: [gd2004]
+  - part: Substeps
+    does: >-
+      Each fixed step divides into equal substeps. The count comes from the fastest body point, so that no body moves more than half of the smallest body radius in one substep.
+      The engine push of the step divides equally over the substeps.
   - part: Integration
     does: >-
-      Each fixed step sums the forces and torques, then updates the velocities, then updates the positions with the new velocities.
+      Each substep sums the forces and torques, then updates the velocities, then updates the positions with the new velocities.
       This is semi-implicit Euler integration. Sequential impulses solve the wheel axes, the travel stops and the contacts.
-      Each step starts from the impulses of the last step. After the position update, physics moves each body out of the joint errors and out of the line.
+      Each substep starts from the impulses of the last substep, scaled by the ratio of the substep lengths.
+      After the position update, physics moves each body out of the joint errors and out of the line.
     cite: [hairer2006, catto2005]
-  - part: Wheel contact
+  - part: Contact
     does: >-
-      A wheel touches the track when the circle overlaps a segment or its end point. Physics pushes the wheel out along the contact normal and removes the speed into the ground, so the springs and dampers take the landing.
+      A body circle touches the track at a segment or at a convex corner. A segment counts when the circle centre projects onto it from the open side.
+      A convex corner counts when the centre lies between the normals of its two segments. One body can touch several segments and corners at once.
+      A contact starts at a short reach above the line plus the travel of one substep. So a body stops at the line before it crosses it.
+      The contact removes the speed into the ground, so the springs and dampers take the landing.
+      After the position update, physics pushes each body out along the shortest way to the line.
   - part: Grip
     does: >-
       Friction at the contact acts on the slip, the difference between the wheel surface speed and the ground speed. It changes the wheel spin and the bike speed in opposite directions.
       Its size is limited by the friction coefficient times the normal impulse.
     cite: [catto2005]
   - part: Frame contact
-    does: The frame points collide with the track like the wheels, with no spin. A frame contact turns and slows the bike but does not end the ride.
+    does: >-
+      The frame points collide with the track like the wheels, with no spin. The contact impulse acts at the contact point on the frame.
+      Friction acts on the sliding speed of the point. A frame contact turns and slows the bike but does not end the ride.
   - part: Crash
-    does: The ride ends with a head crash when the rider head point touches the track.
+    does: >-
+      The ride ends with a head crash when the rider head point touches the track. Physics then sets the crash cause to head.
+      The world steps on after the crash with zero controls, so the engine ramps down and the bike falls.
   - part: Feel
     does: >-
       Gas from rest spins the rear wheel up to the grip limit. Gas with lean back lifts the front wheel, and held long enough it flips the bike.
@@ -92,6 +109,8 @@ rules:
 limits:
   - The track has no overhangs, loops or exactly vertical walls, because x strictly increases along the line.
   - The rider has no physics of its own. The rider is a part of the frame body.
+  - Only the head point and the skid plate points of the frame collide. A spike can pass through the rider body or the frame between them and the wheels.
+  - A step runs 32 substeps at most. Above 190 m/s, a substep is longer than the design allows.
   - The engine has one gear, with no clutch and no gear change.
   - The league power and torque scale one measured engine by displacement. Real engines of one size differ.
 
@@ -104,11 +123,9 @@ issues:
       At 100cc, gas with lean back does not lift the front wheel on flat ground.
       At 220cc, gas with lean forward lifts the front wheel by 3 cm for 0.4 s.
   - text: >-
-      The code does not build the frame points, the frame contact and the head crash. A wheel touches only the nearest segment, with no substeps.
-      So a wheel can pass through a thin spike or a sharp corner.
-  - text: >-
       The rolling resistance coefficient, 0.03 for a knobby tyre on firm ground, has no source.
       The sizes and centres of the bike body and the rider body are estimates. The centre of mass and the inertia of the frame derive from them.
+      The radius of the head point, the radius and the length of the skid plate are estimates too.
 
 references:
   hairer2006: Hairer, Lubich, Wanner 2006. Geometric Numerical Integration. Springer. doi 10.1007/3-540-30666-8
@@ -117,6 +134,6 @@ references:
   eu168: European Parliament and Council 2013. Regulation (EU) No 168/2013, approval of two- or three-wheel vehicles. Official Journal L 60. Mass of the rider 75 kg
   pacejka2012: Pacejka 2012. Tire and Vehicle Dynamics. Third edition. Butterworth-Heinemann. doi 10.1016/C2010-0-68548-8
   dirtrider2020: Dirt Rider 2020. 2020 GasGas TXT Racing 300 horsepower and torque. dirtrider.com. 16.1 hp at the rear wheel, 13.7 lb-ft
-  montesa2026: Honda Motor Europe 2026. Montesa Cota 4RT 260R specifications. honda.co.uk. Rear travel 170 mm
+  montesa2026: Honda Motor Europe 2026. Montesa Cota 4RT 260R specifications. honda.co.uk. Rear travel 170 mm, ground clearance 335 mm
   foale2006: Foale 2006. Motorcycle Handling and Chassis Design. Second edition. Tony Foale Designs
   gd2004: Codebrew Software 2004. Gravity Defied. Java ME game. Android source, Zinoviev, github.com/evgenyzinoviev/gravitydefied

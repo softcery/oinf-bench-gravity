@@ -4,13 +4,16 @@ import { test } from 'node:test';
 import {
   CASTER,
   DRY_MASS,
+  FRAME_POINTS,
   FRICTION,
   GRAVITY,
+  GROUND_CLEARANCE,
   LEAGUES,
   type League,
   RIDER_MASS,
   SAG,
   TRAVEL,
+  type Vec,
   WHEEL_INERTIA,
   WHEEL_RADIUS,
   WHEELBASE,
@@ -19,6 +22,7 @@ import {
   type Bike,
   type Controls,
   createWorld,
+  framePoint,
   groundHeight,
   STEP,
   step,
@@ -68,9 +72,34 @@ function atTopSpeed(league: LeagueName): World {
 
 const bodies = (b: Bike) => [b.frame, b.rear, b.front];
 
+// depth of circle inside solid side of line: centre below line, or circle over line
+function depth(track: readonly Vec[], c: Vec, radius: number): number {
+  let lo = 0;
+  while (lo < track.length - 2 && (track[lo + 1] as Vec).x < c.x - radius - 1) lo++;
+  let distance = Number.POSITIVE_INFINITY;
+  for (let i = lo; i < track.length - 1 && (track[i] as Vec).x <= c.x + radius + 1; i++) {
+    const a = track[i] as Vec;
+    const b = track[i + 1] as Vec;
+    const ex = b.x - a.x;
+    const ey = b.y - a.y;
+    const t = Math.min(1, Math.max(0, ((c.x - a.x) * ex + (c.y - a.y) * ey) / (ex * ex + ey * ey)));
+    distance = Math.min(distance, Math.hypot(c.x - a.x - t * ex, c.y - a.y - t * ey));
+  }
+  return c.y < groundHeight(track, c.x) ? distance + radius : Math.max(0, radius - distance);
+}
+
+function centres(b: Bike): { c: Vec; radius: number }[] {
+  return [
+    { c: b.rear, radius: b.rear.radius },
+    { c: b.front, radius: b.front.radius },
+    ...FRAME_POINTS.map((p) => ({ c: framePoint(b.frame, p), radius: p.radius })),
+  ];
+}
+
 function assertAboveLine(w: World): void {
-  for (const wheel of [w.bike.rear, w.bike.front]) {
-    assert.ok(wheel.y - wheel.radius >= groundHeight(w.track, wheel.x) - 1e-9, 'wheel inside the line');
+  for (const { c, radius } of centres(w.bike)) {
+    const d = depth(w.track, c, radius);
+    assert.ok(d < 1e-9, `body ${d} m inside the line at x ${c.x}`);
   }
 }
 
@@ -83,6 +112,7 @@ test('sourced inputs equal physics.yaml', () => {
     ['friction coefficient is 1.0', FRICTION],
     ['has 0.17 m of travel', TRAVEL],
     ['caster angle of 23 degrees', (CASTER * 180) / Math.PI],
+    ['ground clearance of 0.335 m', GROUND_CLEARANCE],
   ] as const) {
     assert.ok(SPEC.includes(text), `physics.yaml states ${text}`);
     assert.equal(Number(text.match(/[\d.]+/)?.[0]), Math.round(value * 1e9) / 1e9, text);
@@ -276,4 +306,169 @@ test('gas in the air lifts the nose, and brake in the air drops it', () => {
     brake.bike.frame.spin < -0.1 && brake.bike.frame.angle < angle - 0.05,
     `brake spin ${brake.bike.frame.spin}`,
   );
+});
+
+// x strictly increasing, from relative moves after 25 m run-in
+function track(moves: [number, number][]): Vec[] {
+  const points = [{ x: -20, y: 0 }];
+  let x = -20;
+  let y = 0;
+  for (const [dx, dy] of [[25, 0], ...moves, [30, 0]] as [number, number][]) {
+    x += dx;
+    y += dy;
+    points.push({ x, y });
+  }
+  return points;
+}
+
+let seed = 7;
+function random(): number {
+  seed = (seed * 1103515245 + 12345) % 2147483648;
+  return seed / 2147483648;
+}
+const TERRAIN: Record<string, Vec[]> = {
+  steps: track([
+    [0.02, 0.15],
+    [3, 0],
+    [0.02, 0.2],
+    [3, 0],
+    [0.02, -0.4],
+    [3, 0],
+    [0.02, -0.6],
+    [3, 0],
+    [0.02, 0.15],
+  ]),
+  spikes: track(
+    Array.from({ length: 8 }, (): [number, number][] => [
+      [0.03, 0.1],
+      [0.03, -0.1],
+      [0.24, 0],
+    ]).flat(),
+  ),
+  drops: track([
+    [0.02, -1],
+    [5, 0],
+    [0.02, -2],
+  ]),
+  rough: track(Array.from({ length: 120 }, (): [number, number] => [0.1 + 0.25 * random(), (random() - 0.5) * 0.12])),
+};
+
+// controls from state each step; each returns true to stop
+function ride(w: World, seconds: number, driver: (w: World) => Controls, each: () => unknown): void {
+  for (let i = 0; i < Math.round(seconds / STEP); i++) {
+    step(w, driver(w));
+    if (each() === true) return;
+  }
+}
+
+// holds speed, levels frame by lean
+const rider =
+  (speed: number) =>
+  (w: World): Controls => ({
+    throttle: w.bike.rear.vx < speed ? 1 : 0,
+    lean: w.bike.frame.angle > 0.1 ? 1 : w.bike.frame.angle < -0.1 ? -1 : 0,
+  });
+
+for (const [name, line] of Object.entries(TERRAIN)) {
+  test(`the bike rides over ${name} with no body inside the line, and passes them at 1G`, () => {
+    const end = (line.at(-1) as Vec).x - 10;
+    for (const league of NAMES) {
+      for (const gravity of [0.5, 1, 1.5]) {
+        const w = createWorld(line, LEAGUES[league], gravity, 0);
+        ride(w, 30, rider(4), () => {
+          assertAboveLine(w);
+          return w.bike.frame.x >= end;
+        });
+        if (gravity === 1) assert.ok(w.bike.frame.x >= end && !w.crash, `${league} stops at x ${w.bike.frame.x}`);
+      }
+    }
+  });
+}
+
+test('no body passes through a thin spike, up to 40 m/s', () => {
+  for (const speed of [5, 10, 20, 40]) {
+    for (const width of [0.002, 0.02]) {
+      for (const spin of [-3, 0, 3]) {
+        const height = 1;
+        const line = [
+          { x: -50, y: 0 },
+          { x: -width / 2, y: 0 },
+          { x: 0, y: height },
+          { x: width / 2, y: 0 },
+          { x: 50, y: 0 },
+        ];
+        const w = createWorld(line, LEAGUES['175cc'], 1, -3);
+        for (const body of bodies(w.bike)) body.vx = speed;
+        w.bike.rear.spin = w.bike.front.spin = -speed / WHEEL_RADIUS;
+        w.bike.frame.spin = spin;
+        let before = centres(w.bike);
+        run(w, 2, IDLE, () => {
+          const after = centres(w.bike);
+          after.forEach(({ c }, k) => {
+            const o = (before[k] as { c: Vec }).c;
+            if (o.x < 0 === c.x < 0) return;
+            const y = o.y + ((c.y - o.y) * -o.x) / (c.x - o.x);
+            assert.ok(y >= height, `body ${k} passes the spike at ${speed} m/s, ${y} m high`);
+          });
+          before = after;
+          assertAboveLine(w);
+        });
+      }
+    }
+  }
+});
+
+// 100cc gas with lean back does not lift the front wheel: physics.yaml issue
+for (const name of NAMES) {
+  test(`at 1G gas with lean back flips the ${name} bike into a head crash`, {
+    todo: name === '100cc' && 'the front wheel stays down',
+  }, () => {
+    const w = world(1, name);
+    let time = 0;
+    while (!w.crash && time < 3) {
+      step(w, { throttle: 1, lean: -1 });
+      assertAboveLine(w);
+      time += STEP;
+    }
+    assert.equal(w.crash, 'head', 'no crash in 3 s');
+    assert.ok(w.bike.frame.angle > Math.PI / 2, `frame angle ${w.bike.frame.angle}`);
+  });
+}
+
+test('after a head crash the world steps on and the controls no longer act', () => {
+  const w = world(1, '175cc');
+  while (!w.crash) step(w, { throttle: 1, lean: -1 });
+  const braked = structuredClone(w);
+  const idle = structuredClone(w);
+  const x = w.bike.frame.x;
+  run(w, 2, { throttle: 1, lean: -1 }, assertAboveLine);
+  run(braked, 2, { throttle: -1, lean: 1 });
+  run(idle, 2);
+  assert.deepEqual(w.bike, idle.bike);
+  assert.deepEqual(braked.bike, idle.bike);
+  assert.equal(w.engine, 0);
+  assert.notEqual(w.bike.frame.x, x, 'the world does not step on');
+});
+
+// skid plate lands on 0.4 m spike tip between the wheels
+test('a frame contact under the engine does not end the ride', () => {
+  for (const gravity of LEVELS) {
+    const line = [
+      { x: -50, y: 0 },
+      { x: -0.1, y: 0 },
+      { x: 0, y: 0.4 },
+      { x: 0.1, y: 0 },
+      { x: 50, y: 0 },
+    ];
+    const w = createWorld(line, LEAGUES['175cc'], gravity, 0);
+    for (const body of bodies(w.bike)) body.y += 0.9;
+    let touched = 0;
+    run(w, 5, IDLE, () => {
+      if (w.bike.frame.contact) touched += STEP;
+      assertAboveLine(w);
+    });
+    assert.ok(touched > 1, `frame contact ${touched} s at ${gravity}G`);
+    assert.equal(w.crash, null);
+    for (const body of bodies(w.bike)) assert.ok(Math.hypot(body.vx, body.vy) < 1e-2);
+  }
 });

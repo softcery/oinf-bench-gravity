@@ -1,0 +1,68 @@
+id: physics-03
+title: angular terrain and crash
+after: [physics-02]
+purpose: Let the bike ride over steps, spikes and drops with no body inside the line, and end the ride on a head crash.
+scope: The task changes the physics layer. It does not change the physical inputs or the other layers.
+
+design:
+  - part: Substeps
+    does: The step divides into substeps short enough that no body passes through a thin part of the line.
+  - part: Corners
+    does: The contact handles segment end points and several segments at once, so the bike rolls over corners and spikes.
+  - part: Frame points
+    does: The frame points and their contact of physics.yaml, among them the rider head point.
+  - part: Crash
+    does: A head point contact sets the crash cause to head. The world steps on after the crash, and the controls no longer act.
+
+acceptance:
+  - The bike passes steps, spikes, drops and rough ground with no body inside the line.
+  - Gas with lean back flips the bike into a head crash, and a frame contact under the engine does not end the ride.
+  - The acceptance of physics-01 and physics-02 still holds.
+
+steps:
+  - Add the ground clearance as a sourced input, and the head and skid plate points as derived inputs.
+  - Divide each step into substeps from the fastest body point, with the engine push of the step shared over them.
+  - Build the contacts of each body with open side segments and convex corners, warm started by feature.
+  - Build the frame point contact with friction, the exact position push out of the line, and the head crash.
+  - Run the headless terrain, thin spike, crash and skid plate checks, and the checks of physics-01 and physics-02.
+
+limits:
+  - The track generator comes in tracks-01.
+
+results:
+  - text: >-
+      The bike rides over steps, spikes, drops and rough ground at each league and at 0.5G, 1G and 1.5G.
+      No wheel and no frame point ends a step inside the line.
+      At 1G each league passes each feature with a rider that holds 4 m/s.
+    evidence: test/physics.test.ts
+  - text: >-
+      At 5 to 40 m/s into a spike 1 m high and 2 mm wide, no body path crosses the spike. A step runs 1 substep at rest and 2 at top speed.
+      With contacts from both sides of each segment, a body passed the 2 mm spike at 5 m/s. Physics now takes a segment from its open side only.
+    evidence: docs/spec/physics.rationale.yaml
+  - text: >-
+      At 1G, gas with lean back flips the 175cc, 220cc and 325cc bikes into a head crash in 1.0 to 1.2 s.
+      At 100cc the front wheel does not lift, as the physics.yaml issue states, so this case runs as a todo test.
+    evidence: test/physics.test.ts
+  - text: >-
+      After the head crash the world steps on, and gas, brake and lean give the same bike state as no controls. The engine ramps to zero.
+    evidence: test/physics.test.ts
+  - text: >-
+      Dropped onto a spike 0.4 m high, the skid plate holds the bike on the tip for more than 1 s.
+      The bike then comes to rest with no crash, at each gravity level.
+    evidence: test/physics.test.ts
+  - text: >-
+      With two skid plate points, a spike 0.8 m high passed between them into the frame. The skid plate is now a row of 7 points one diameter apart.
+    evidence: src/bike.ts
+  - text: >-
+      The ground clearance of 0.335 m is a new sourced input. The head radius and the skid plate radius and length are estimates, and physics.yaml records them as an issue.
+    evidence: docs/spec/physics.yaml
+  - text: >-
+      An engine push in each substep let the bike pass its top speed by 0.5 percent at 2 substeps. The push of one step now divides over the substeps.
+      Roll, drop, sag and top speed values equal those of physics-01 and physics-02.
+    evidence: docs/spec/physics.rationale.yaml
+  - text: >-
+      The acceptance of physics-01 holds. The acceptance of physics-02 holds as far as before, and its open cases stay as todo tests under the physics.yaml issues.
+    evidence: test/physics.test.ts
+  - text: Render is not built, so no screenshot shows the terrain. The headless runs confirm the behaviour.
+
+references: {}
