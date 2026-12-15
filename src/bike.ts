@@ -13,6 +13,12 @@ export interface League {
   leanSpinLimit: number;
 }
 
+// centre from frame centre of mass
+export interface FramePoint {
+  at: Vec;
+  radius: number;
+}
+
 export interface Mount {
   anchor: Vec;
   axis: Vec;
@@ -33,6 +39,7 @@ export const FRICTION = 1.0; // pacejka2012
 export const TRAVEL = 0.17; // montesa2026
 export const SAG = TRAVEL / 3; // foale2006
 export const CASTER = 23 * DEG; // montesa2026
+export const GROUND_CLEARANCE = 0.335; // montesa2026, unladen
 
 // dirtrider2020, gd2004
 export const LEAGUES: Readonly<Record<'100cc' | '175cc' | '220cc' | '325cc', League>> = {
@@ -86,3 +93,22 @@ function mount(side: -1 | 1, axis: Vec): Mount {
 
 export const REAR_MOUNT = mount(-1, { x: 0, y: 1 });
 export const FRONT_MOUNT = mount(1, { x: -Math.sin(CASTER), y: Math.cos(CASTER) });
+
+const HEAD_RADIUS = 0.12; // estimate: helmet
+const PLATE_RADIUS = 0.05; // estimate: skid plate edge
+const PLATE_HALF_LENGTH = 0.3; // estimate
+const LADEN_DROP = SAG * (1 - BODY_MASS / FRAME_MASS);
+export const HEAD: FramePoint = {
+  at: { x: 0, y: RIDER_CENTRE + RIDER_LENGTH / 2 - HEAD_RADIUS - FRAME_HEIGHT },
+  radius: HEAD_RADIUS,
+};
+// one diameter apart
+const PLATE_POINTS = Math.ceil(PLATE_HALF_LENGTH / PLATE_RADIUS) + 1;
+const plate = Array.from({ length: PLATE_POINTS }, (_, i) => ({
+  at: {
+    x: PLATE_HALF_LENGTH * ((2 * i) / (PLATE_POINTS - 1) - 1),
+    y: GROUND_CLEARANCE - LADEN_DROP + PLATE_RADIUS - FRAME_HEIGHT,
+  },
+  radius: PLATE_RADIUS,
+}));
+export const FRAME_POINTS: readonly FramePoint[] = [HEAD, ...plate];

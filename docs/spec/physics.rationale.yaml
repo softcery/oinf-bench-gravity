@@ -92,12 +92,37 @@ decisions:
         reason: The keys give on or off only. Full torque at once flips the bike on a tap, and the original game ramps the torque.
     sources: [gd2004]
   - decision: The protection against tunnelling
-    chosen: Substeps short enough that no body passes through a thin part of the track.
+    chosen: >-
+      Substeps short enough that no body moves more than half of the smallest body radius, and contacts that start a short reach above the line.
     rejected:
       - option: A continuous collision test along the path of each body
         reason: It is more code for the same result, because the speeds of the bike are low and the substep count stays small.
       - option: No protection
         reason: A fast fall onto a thin spike passes through it. That breaks the invariant that no body passes through the track.
+  - decision: The contact at corners and thin spikes
+    chosen: >-
+      One contact per segment that the circle centre sees from the open side, and one per convex corner between the normals of its two segments.
+      The position push takes the shortest way to the line, with the side from the line height.
+    rejected:
+      - option: The nearest segment only
+        reason: In a valley narrower than the wheel, one contact holds the wheel against one side only. So the wheel can move into the other side.
+      - option: Each segment that the circle centre projects onto, from either side
+        reason: The far side of a thin spike then pushes a body on the near side through the spike. That breaks the invariant that no body passes through the track.
+  - decision: The engine push with substeps
+    chosen: The engine push of one step, stopped at the top spin, divides equally over the substeps.
+    rejected:
+      - option: A push in each substep that stops at the top spin
+        reason: >-
+          The engine then refills the wheel spin after each grip loss in a substep. With lean forward the bike passes its top speed.
+          It passes by 0.5 percent at 2 substeps and by 1.2 percent at 8, so the top speed depends on the substep count.
+  - decision: The frame points
+    chosen: >-
+      One head point at the top of the standing rider and a row of skid plate points one diameter apart, between the wheels.
+    rejected:
+      - option: Two skid plate points at the ends of the engine
+        reason: A spike 0.8 m high then passes up between the two points into the frame. That breaks the invariant that no body passes through the track.
+      - option: A frame outline of segments
+        reason: Segment to line contact needs edge cases at each corner of both lines. Small circles reuse the wheel contact.
   - decision: The integrator
     chosen: Semi-implicit Euler at a fixed step.
     rejected:
@@ -138,6 +163,19 @@ tests:
     found: >-
       Under half of the weight, the rear wheel locks and the bike stops at 0.6 g with the frame pitch above -0.11 rad.
       Under all of the weight, the bike turns over the front wheel.
+
+  - test: Headless rides over steps, spikes, drops and rough ground at each league and at 0.5G, 1G and 1.5G, with a rider that holds 4 m/s and levels the frame.
+    found: >-
+      No wheel and no frame point ends a step inside the line, also after a crash. At 1G each league passes each feature.
+      At 0.5G the 175cc bike flips on its start. At 1.5G the 100cc, 175cc and 220cc rides end in a head crash after the 2 m drop.
+  - test: Headless rides at 5 to 40 m/s into a spike 1 m high and 2 mm or 20 mm wide.
+    found: No body path crosses the spike below its tip. With contacts from both sides of each segment, a body passes the 2 mm spike at 5 m/s.
+  - test: Headless gas with lean back from rest on a flat line at each league and gravity level.
+    found: >-
+      At 1G, 175cc, 220cc and 325cc flip backwards into a head crash in 1.0 to 1.2 s. 100cc does not lift the front wheel.
+      At 1.25G and 1.5G, 175cc does not flip either.
+  - test: Headless drop of the bike onto a spike 0.4 m high under the engine, at each gravity level.
+    found: The skid plate holds the bike on the spike tip for more than 1 s. The bike then comes to rest with no crash.
 
 prior_art:
   - product: Gravity Defied, Codebrew Software, 2004
