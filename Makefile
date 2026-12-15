@@ -6,6 +6,7 @@ lint:
 	uv run --with pyyaml python scripts/doc-lint.py
 	npm run --silent lint
 
-# headless physics acceptance checks, no build step.
+# headless acceptance checks, no build step.
 check:
 	node scripts/physics-check.ts
+	node scripts/tracks-check.ts

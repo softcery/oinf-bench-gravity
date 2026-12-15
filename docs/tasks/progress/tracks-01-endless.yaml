@@ -1,0 +1,57 @@
+id: tracks-01
+title: endless track generator
+after: [physics-03]
+purpose: Generate one endless angular track from a seed that gets harder with distance, on the curve of the difficulty setting.
+scope: The task builds the tracks layer. It reads the physical inputs and changes no other layer.
+
+design:
+  - part: Generator
+    does: The generator starts from a seed and a difficulty setting with the run-in. It adds features ahead of a given x.
+  - part: Random numbers
+    does: Mulberry32 from the seed, with integer output and points rounded to whole millimetres.
+  - part: Features
+    does: The feature table, the difficulty curves of Easy, Medium and Hard, and the angular shapes of tracks.yaml.
+  - part: Range tops
+    does: The range tops of tracks.yaml, each from the league and gravity pair that limits it most.
+
+acceptance:
+  - Two tracks from one seed and one difficulty setting give the same points.
+  - The track is angular and grows harder with distance. Hard gives larger features earlier than Easy.
+  - Each feature kind is passable alone on 100cc at 0.5G and at 1.5G.
+
+steps:
+  - Add the random numbers, the difficulty settings and the feature table to the tracks layer.
+  - Derive each range top from the league and gravity pair that limits the feature most.
+  - Build the angular shapes of each feature kind and the short rough joining piece.
+  - Build the generator that adds features ahead of a given x from one seed.
+  - Build a headless check of each acceptance check.
+  - Run the check and the lint, and fix every finding.
+
+limits:
+  - A pair of hard features in a row can still stop the bike.
+
+results:
+  - text: The generator gives one endless track from one seed and one difficulty setting, with a flat run-in.
+    evidence: src/tracks.ts
+  - text: Mulberry32 gives integer random numbers, and each point sits on the whole millimetre grid.
+    evidence: src/tracks.ts
+  - text: The feature table holds nine kinds, each with a minimum difficulty, a weight and ranges that grow with the level.
+    evidence: src/tracks.ts
+  - text: The range tops come from the 100cc league at 1.5G, and each derivation states its rule.
+    evidence: src/tracks.ts
+  - text: The determinism check passes, one seed and one setting give the same points and repeated calls give the same points.
+    evidence: scripts/tracks-check.ts
+  - text: The angular check passes, every 10 m window past the run-in holds a sudden slope change and a smooth control line fails.
+    evidence: scripts/tracks-check.ts
+  - text: The growth check passes, the curve rises and keeps order, and hard features rise 0.90 m early while easy features rise 0.47 m late.
+    evidence: scripts/tracks-check.ts
+  - text: The passability check passes, each feature kind is passable alone on 100cc at 0.5G and at 1.5G, three seeds each.
+    evidence: scripts/tracks-check.ts
+  - text: Two controls prove the checks discriminate, a smooth line fails the angular test and a 2 m step fails the ride.
+    evidence: scripts/tracks-check.ts
+  - text: At 0.5G, gas alone flips the bike in the 220cc and 325cc leagues on any line, recorded as a tracks issue.
+    evidence: docs/spec/tracks.yaml
+  - text: The acceptance of physics-03 still holds; all physics checks pass.
+    evidence: scripts/physics-check.ts
+
+references: {}
