@@ -1,0 +1,64 @@
+id: tracks-01
+title: endless track generator
+after: [physics-03]
+purpose: Generate one endless angular track from a seed that gets harder with distance, on the curve of the difficulty setting.
+scope: The task builds the tracks layer. It reads the physical inputs and changes no other layer.
+
+design:
+  - part: Generator
+    does: The generator starts from a seed and a difficulty setting with the run-in. It adds features ahead of a given x.
+  - part: Random numbers
+    does: Mulberry32 from the seed, with integer output and points rounded to whole millimetres.
+  - part: Features
+    does: The feature table, the difficulty curves of Easy, Medium and Hard, and the angular shapes of tracks.yaml.
+  - part: Range tops
+    does: The range tops of tracks.yaml, each from the league and gravity pair that limits it most.
+
+acceptance:
+  - Two tracks from one seed and one difficulty setting give the same points.
+  - The track is angular and grows harder with distance. Hard gives larger features earlier than Easy.
+  - Each feature kind is passable alone on 100cc at 0.5G and at 1.5G.
+
+steps:
+  - Build the seeded generator with the run-in, the joining piece and the extension ahead of a given x.
+  - Build the feature table, the difficulty curves of Easy, Medium and Hard, and the angular shape of each kind.
+  - Derive each range top from the physical inputs at the league and gravity pair that limits it most.
+  - Ride each kind alone at its range tops in headless runs, and set the shapes that stop the bike.
+
+limits:
+  - A pair of hard features in a row can still stop the bike.
+
+results:
+  - text: >-
+      Two tracks from one seed and one setting give the same points to 3000 m. The points stay the same when the line grows in steps of 37 m.
+      The random numbers equal mulberry32 as integers. Each point is in whole millimetres and x strictly increases.
+    evidence: test/tracks.test.ts
+  - text: >-
+      On each setting, more than 99 percent of the points are corners with a change of slope. No three segments in a row have equal length.
+      An image of the line confirms straight runs, sharp faces, pits, ramps and spike rows.
+    evidence: test/tracks.test.ts
+  - text: >-
+      The height change per metre grows from 0.079 to 0.135 on Easy, 0.084 to 0.153 on Medium and 0.108 to 0.175 on Hard.
+      The first value is for 0 to 300 m and the second for 1500 to 2000 m. Hard starts above Medium and gets to its top level at 600 m.
+    evidence: docs/spec/tracks.rationale.yaml
+  - text: >-
+      Each kind at its range tops passes alone with each league and gravity level, at 3, 5 or 7 m/s. Among them are 100cc at 0.5G and at 1.5G.
+      In 2880 cases with seeded draws, each case passes at 5 m/s and at 7 m/s.
+    evidence: test/tracks.test.ts
+  - text: >-
+      The range tops come from formulas on the physical inputs. Each top uses the league and gravity pair that limits it most, mostly a slow league at 1.5G.
+      At 1.5 times the step top, step ups stop the 100cc and 175cc bikes at 1.5G at each speed. At 0.5G each league passes them.
+    evidence: docs/spec/tracks.rationale.yaml
+  - text: >-
+      Stairs down at the drop top stopped the bike in 3 of 320 cases. Spike gaps up to 0.4 m held the 100cc rear wheel at 1.5G.
+      The step down and the spike spacing now have their own tops.
+    evidence: docs/spec/tracks.rationale.yaml
+  - text: >-
+      On Hard, 36 of 40 headless rides get past 1000 m. Each crash comes after two hard features in a row, as the task limit states.
+    evidence: docs/spec/tracks.rationale.yaml
+  - text: The track falls with distance, because the descent top is steeper than the climb top. The tracks document records it as a limit.
+    evidence: docs/spec/tracks.yaml
+  - text: >-
+      The shell does not grow the line yet, and render does not draw it. The render-01 task joins the generator to the ride.
+
+references: {}

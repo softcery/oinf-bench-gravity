@@ -14,18 +14,25 @@ design:
   - part: Feature table
     does: >-
       One table lists the feature kinds. They are rough ground, climb, descent, step up, step down, pit, ramp, drop and spike row.
-      Each kind has a minimum difficulty, a weight and parameter ranges that grow with the difficulty.
+      Each kind has a minimum difficulty, a weight and parameter ranges that grow with the difficulty. At the top difficulty, each range reaches its range top.
   - part: Range tops
     does: >-
       The generator derives the top of each range from what the bike can do. Each top comes from the league and gravity pair that limits it most.
-      So each feature is passable alone with each league and gravity. The track does not depend on the league or the gravity.
+      The climb top is the slope on which the wheel torque holds the bike, capped by the grip of the rear wheel. The descent top keeps the centre of mass behind the front wheel.
+      The step top is the height that the bike rises from its top speed, less the speed that it loses into the corner. A spike is a step for one wheel.
+      The step down top tilts the bike no more than the descent top. The drop top is the fall that lands the bike no faster than its top speed.
+      The spike spacing keeps a wheel between two tips no deeper than the step that the wheel climbs from rest.
+      Each range top is a fixed share of its limit, so each feature is passable alone with each league and gravity. The track does not depend on the league or the gravity.
   - part: Sequence
     does: The generator picks features by weight among the kinds that the difficulty allows. It does not pick one kind twice in a row.
   - part: Feature shape
     does: >-
-      Each feature is built from straight segments of uneven length with sudden changes of slope. A short rough piece joins two features.
+      Each feature is built from straight segments of uneven length with sudden changes of slope. Rough ground goes above and below its base in turn.
+      A drop and a ramp end in a flat landing. A short rough piece joins two features.
   - part: Rounding
-    does: The generator uses integer random numbers and rounds each point to whole millimetres. The same seed gives the same points on each browser engine.
+    does: >-
+      The generator uses integer random numbers and rounds each point to whole millimetres. It gives each slope as a whole grade in thousandths.
+      The range tops use only the four basic operations and the square root, which each engine rounds the same way. So the same seed gives the same points on each browser engine.
 
 rules:
   - Do not draw, edit or store the points of a track. The generator gives them.
@@ -35,8 +42,8 @@ rules:
 limits:
   - The range tops make each feature passable alone. A pair of hard features in a row can still stop the bike.
   - On Easy with a strong league, the track is far below what the bike can do.
+  - The track does not keep a mean height. It falls with distance, because the descent top is steeper than the climb top.
 
-issues:
-  - text: The code has one difficulty curve and derives the range tops from one bike, not from each league and gravity.
+issues: []
 
 references: {}
