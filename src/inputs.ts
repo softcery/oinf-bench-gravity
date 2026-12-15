@@ -67,6 +67,27 @@ export const ROLLING_TORQUE = ROLLING_RESISTANCE * WHEEL_LOAD * WHEEL_RADIUS;
 
 export const FIXED_STEP = 1 / 240;
 
+export type FramePoint = {
+  readonly local: { readonly x: number; readonly y: number };
+  readonly head: boolean;
+};
+
+export const HEAD_X = WHEELBASE / 10;
+export const HEAD_Y = (3 * WHEELBASE) / 4;
+export const ENGINE_X = WHEELBASE / 5;
+export const ENGINE_Y = -CENTRE_HEIGHT;
+
+export const FRAME_POINTS: readonly FramePoint[] = [
+  { local: { x: HEAD_X, y: HEAD_Y }, head: true },
+  { local: { x: 0, y: ENGINE_Y }, head: false },
+  { local: { x: ENGINE_X, y: ENGINE_Y }, head: false },
+  { local: { x: -ENGINE_X, y: ENGINE_Y }, head: false },
+];
+
+export const MAX_BODY_SPEED = LEAGUES['325cc'].topSpeed;
+export const SUBSTEP_DISTANCE = WHEEL_RADIUS / 32;
+export const SUBSTEPS = Math.ceil((MAX_BODY_SPEED * FIXED_STEP) / SUBSTEP_DISTANCE);
+
 export type SuspensionInput = {
   readonly anchor: { readonly x: number; readonly y: number };
   readonly axis: { readonly x: number; readonly y: number };
@@ -111,4 +132,12 @@ export const DERIVATIONS = {
   ROLLING_RESISTANCE: '0.015, the rolling resistance of a tyre on a hard line',
   ROLLING_TORQUE: 'rolling resistance 0.015 times half the wheel load times the radius',
   FIXED_STEP: '1/240 s, short enough for semi-implicit Euler with the stiffest spring',
+  HEAD_X: 'the rider head point at one tenth of the wheelbase forward of the frame centre',
+  HEAD_Y: 'the rider head point at three quarters of the wheelbase above the frame centre',
+  ENGINE_X: 'one fifth of the wheelbase on each side of the frame centre',
+  ENGINE_Y: 'minus the centre height, the axle line that holds the engine bottom one wheel radius above the ground',
+  FRAME_POINTS: 'the rider head point and three engine points, fixed to the frame shape',
+  MAX_BODY_SPEED: 'the top speed of the fastest league, 35 km/h, the fastest body speed of the bike',
+  SUBSTEP_DISTANCE: 'one thirty-second of the wheel radius, the thinnest part of the line that a body detects',
+  SUBSTEPS: 'the distance a body moves in one fixed step divided by the substep distance, rounded up',
 } as const;
