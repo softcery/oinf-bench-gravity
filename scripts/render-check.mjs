@@ -1,8 +1,15 @@
 // Render acceptance in the browser: gas and lean back held, burst shots of the airborne phase,
 // then the Crashed message, then the new ride with the best distance kept. Page errors fail the run.
+// Air windows and the crash deadline come from a headless probe of the same timeline.
+// The crash poll can miss on a key alignment that never crashes; the physics is chaotic.
 // Usage: node scripts/render-check.mjs
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
+import { KEY_STEP, probe } from './air-probe.ts';
+
+const { airWindows, crashStep } = probe();
+if (crashStep < 0) process.stderr.write('the probe finds no crash in the hold\n');
+console.log(`probe: air windows ${airWindows.join(', ')}, crash step ${crashStep}`);
 
 const server = await createServer({ logLevel: 'error', server: { port: 0 } });
 await server.listen();
@@ -24,12 +31,12 @@ try {
     await page.screenshot({ path: `/tmp/${name}.png` });
     console.log(`${name} at ${((Date.now() - start) / 1000).toFixed(1)}s`);
   };
-  // Airborne bursts around the backflip windows of the seed 4 medium track.
-  await at(131500, 'air-a');
-  await at(131800, 'air-b');
-  await at(156600, 'air-c');
-  await at(156900, 'air-d');
-  await at(157200, 'air-e');
+  // Airborne bursts at the probe windows of the seed 4 medium track.
+  let n = 0;
+  for (const step of airWindows) {
+    await at(((step - KEY_STEP) / 120) * 1000, `air-${String.fromCharCode(97 + n)}`);
+    n += 1;
+  }
   // Poll the message band for the Crashed text.
   const darkOf = () =>
     page.evaluate(() => {
@@ -48,7 +55,8 @@ try {
       }
       return count;
     });
-  const deadline = start + 240000;
+  // The poll runs past the crash step of the probe, with a margin for the restart.
+  const deadline = start + ((crashStep + 1200) / 120) * 1000;
   while (Date.now() < deadline && !shown) {
     await page.waitForTimeout(150);
     if ((await darkOf()) > 30) shown = true;
