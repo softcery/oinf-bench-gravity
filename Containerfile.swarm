@@ -1,11 +1,38 @@
 FROM registry.fedoraproject.org/fedora:44@sha256:c96e0cfbbc8d1b1b6822c593382f870d9f76abc98c88d60d16a5a7ec1af7658e
 
-# Node 24 runs the TypeScript sources and pi. uv runs the doc lint. Chromium takes the screenshots.
+# Node 24 runs the TypeScript sources, pi and Claude Code. uv runs the doc lint. Chromium takes the screenshots.
 RUN dnf -y install git make python3 uv ripgrep nodejs24 nodejs24-npm chromium \
  && dnf clean all \
  && node --version && npm --version
+
+# Pinned: the build cache keeps an unpinned install at its first version.
+ARG CLAUDE_CODE_VERSION=2.1.346
+RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
+ && npm cache clean --force
 
 RUN useradd --uid 1001 --create-home dev
 USER dev
 
 ENV CHROME_PATH=/usr/bin/chromium-browser
+
+# Project name and slot count of the host file. The swarm passes no build argument.
+ARG PROJECT=oinf-bench-gravity
+ARG WORKERS=4
+
+# Agent runs unattended: no trust prompt, no onboarding prompt. Trusted paths are
+# the bare repo and the worktree of each slot.
+RUN set -eu; \
+    trust() { printf '"%s":{"hasTrustDialogAccepted":true}' "$1"; }; \
+    projects=$(trust "/home/dev/swarm/${PROJECT}.git"); \
+    slot=0; \
+    while [ "$slot" -lt "$WORKERS" ]; do \
+      projects="$projects,$(trust "/home/dev/swarm/slot/${slot}/tree")"; \
+      slot=$((slot + 1)); \
+    done; \
+    printf '{"hasCompletedOnboarding":true,"bypassPermissionsModeAccepted":true,"projects":{%s}}' \
+      "$projects" > /home/dev/.claude.json
+
+# Host writes every commit, so the agent must add no trailer of its own.
+RUN mkdir -p /home/dev/.claude \
+ && printf '%s' '{"attribution":{"commit":"","pr":"","sessionUrl":true}}' \
+      > /home/dev/.claude/settings.json

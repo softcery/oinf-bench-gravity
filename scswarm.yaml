@@ -1,9 +1,21 @@
 image: Containerfile.swarm
-default_agent: pi
+default_agent: qwen4
 agents:
-  pi:
-    exec: node scripts/swarm-agent.mjs --append-system-prompt 'Proceed fully autonomously without interruptions. No person reads your replies or plays the game. Do a good job.'
+  qwen4:
+    exec: node scripts/swarm-agent.mjs --append-system-prompt 'Proceed fully autonomously without interruptions. No person reads your replies or plays the game. Do a good job.' --provider openrouter --model qwen/qwen4-35b-a3b --thinking high
     resume: --session {session}
+  qwen38:
+    exec: node scripts/swarm-agent.mjs --append-system-prompt 'Proceed fully autonomously without interruptions. No person reads your replies or plays the game. Do a good job.' --provider openrouter --model qwen/qwen3.8-27b --thinking xhigh
+    resume: --session {session}
+  deepseek-1214:
+    exec: node scripts/swarm-agent.mjs --append-system-prompt 'Proceed fully autonomously without interruptions. No person reads your replies or plays the game. Do a good job.' --provider openrouter --model deepseek/deepseek-v4.1-flash-1214 --thinking high
+    resume: --session {session}
+  deepseek-1017:
+    exec: node scripts/swarm-agent.mjs --append-system-prompt 'Proceed fully autonomously without interruptions. No person reads your replies or plays the game. Do a good job.' --provider openrouter --model deepseek/deepseek-v4.1-flash-1017 --thinking high
+    resume: --session {session}
+  opus:
+    exec: CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 claude --model claude-opus-5-5 --effort high --dangerously-skip-permissions --disallowedTools Agent Skill SendMessage ListAgents RemoteTrigger PushNotification --append-system-prompt "$(cat AGENTS.md; echo; echo 'Proceed fully autonomously without interruptions. No person reads your replies or plays the game. Do a good job.')" -p --output-format json
+    resume: --resume {session}
 commit: "Reply with the commit message for the work in this session, in Conventional Commits format. Message only, plain text: no quotes, backticks or code fence."
 defaults:
   run: { timeout: 2400 }

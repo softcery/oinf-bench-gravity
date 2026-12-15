@@ -10,14 +10,14 @@ From the Softcery agentic coding template. Each harness gets `AGENTS.md` as its 
 - Set `OPENROUTER_API_KEY`, then run `npm run agent -- [pi args]`. It starts pi 1.10.0 from `node_modules`.
 - pi uses `.pi/agent` as its config directory and does not read `~/.pi`. Sessions, auth and caches stay in `.pi/agent`, ignored by git.
 - The script appends `AGENTS.md` of this folder to the system prompt and loads no other context file.
-- `.pi/agent/settings.json`: model `openrouter/qwen/qwen4-35b-a3b`, thinking `high`, tools grep, find and ls, and `.claude/commands` as `/design`, `/execute`, `/audit`, `/ref`, `/deslop`.
-- `.pi/agent/models.json`: OpenRouter routes this model to bf16 providers only, with no fallback.
+- `.pi/agent/settings.json`: provider OpenRouter, tools grep, find and ls, and `.claude/commands` as `/design`, `/execute`, `/audit`, `/ref`, `/deslop`. The swarm agent sets the model and the thinking level.
+- `.pi/agent/models.json`: the DeepSeek V4.1 Flash 1214 entry, and Alibaba-only routing for the Qwen models, with no fallback.
 
 ## Swarm
-- `scswarm` runs the tracks of this repo with no person at the keyboard. Each row is one pi session.
-- `scswarm.yaml`: the agent `pi`, the commit prompt, the step timeouts and the merge steps.
+- `scswarm` runs the tracks of this repo with no person at the keyboard. One track per model, `track/<model>`, writes `impl/<model>`. Each row is one agent session of that model.
+- `scswarm.yaml`: one agent per model (`qwen4`, `qwen38`, `deepseek-1214`, `deepseek-1017` on pi, `opus` on Claude Code), the commit prompt, the step timeouts and the merge steps.
 - `scripts/swarm-agent.mjs`: runs one pi turn in JSON mode and prints `session_id` and `result`, as scswarm reads them.
-- `Containerfile.swarm`: Fedora 44 with Node 24, uv and Chromium. A slot runs `npm ci` before its first turn.
+- `Containerfile.swarm`: Fedora 44 with Node 24, uv, Chromium and Claude Code. A slot runs `npm ci` before its first turn.
 - `scripts/shot.mjs`: starts the Vite dev server, opens the game in the Chromium of the image with playwright-core, holds keys and saves a PNG. It exits 1 on a page error.
 
 ## Structure

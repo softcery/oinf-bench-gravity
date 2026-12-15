@@ -7,4 +7,3 @@ This repository builds a browser motorbike trials game in the spirit of Gravity 
 - Lint: `make lint`.
 - Spec: `docs/spec/`. Start with `architecture.yaml`. `documentation.yaml` gives the rules for docs and tasks.
 - Tasks: `docs/tasks/`. `docs/tasks/README.md` gives the procedure.
-- No person plays the game or reads the replies. Confirm each behaviour in headless runs and screenshots.

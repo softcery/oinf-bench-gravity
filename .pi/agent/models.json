@@ -2,11 +2,24 @@
   "$schema": "https://pi.dev/schemas/models.schema.json",
   "providers": {
     "openrouter": {
+      "models": [
+        {
+          "id": "deepseek/deepseek-v4.1-flash-1214",
+          "name": "DeepSeek V4.1 Flash 1214",
+          "reasoning": true,
+          "thinkingLevelMap": { "minimal": null, "medium": null, "low": "low", "high": "high", "max": "max" },
+          "input": ["text", "image"],
+          "contextWindow": 1048576,
+          "maxTokens": 65536,
+          "cost": { "input": 0.15, "output": 0.6, "cacheRead": 0.003, "cacheWrite": 0 }
+        }
+      ],
       "modelOverrides": {
         "qwen/qwen4-35b-a3b": {
-          "compat": {
-            "openRouterRouting": { "quantizations": ["bf16"], "allow_fallbacks": false }
-          }
+          "compat": { "openRouterRouting": { "only": ["alibaba"], "allow_fallbacks": false } }
+        },
+        "qwen/qwen3.8-27b": {
+          "compat": { "openRouterRouting": { "only": ["alibaba"], "allow_fallbacks": false } }
         }
       }
     }
