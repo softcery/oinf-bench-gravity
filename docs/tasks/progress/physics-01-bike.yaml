@@ -34,6 +34,14 @@ limits:
   - The controls do not act until physics-02.
   - A wheel can pass through a thin spike or a sharp corner until physics-03.
 
-results: []
+results:
+  - text: The physical inputs table holds the sourced values and each derived value states its derivation.
+    evidence: src/physical-inputs.ts
+  - text: The physics world builds the track line, bike, suspension, contact, grip and fixed-step integration at 480 steps per second.
+    evidence: src/physics.ts
+  - text: At rest each spring sags 0.0566 m, within 1 percent of one third of travel.
+  - text: Dropped from 0.5 m, the bike settles to rest with at most one bounce.
+  - text: Pushed to 5 m/s, the bike rolls for 10.7 s and stops.
+  - text: The controls do not act, and a wheel can still pass a thin spike or sharp corner.
 
 references: {}
