@@ -8,6 +8,7 @@ invariants:
   - The same seed gives the same track on each machine.
   - No person draws or edits the track.
   - Difficulty rises with distance.
+  - Each feature kind is passable alone with each league and gravity.
 
 decisions:
   - decision: The track set
@@ -35,7 +36,74 @@ decisions:
     rejected:
       - option: The random function of the browser
         reason: It takes no seed. That breaks the invariant that the same seed gives the same track.
+  - decision: The arithmetic of the generator
+    chosen: >-
+      Whole millimetres and whole grades in thousandths. The range tops use only the four basic operations and the square root.
+    rejected:
+      - option: Slopes from angles through the sine and the tangent
+        reason: >-
+          The standard does not fix how an engine rounds the sine or the tangent. One point can then differ by one millimetre between engines,
+          which breaks the invariant that the same seed gives the same track.
+  - decision: The method of the range tops
+    chosen: >-
+      One formula per top from the physical inputs, at the league and gravity pair that limits it most, times a fixed share of 0.8.
+      Headless rides of each kind at its range tops check each league and gravity.
+    rejected:
+      - option: A headless search for each top when the game loads
+        reason: >-
+          The search runs the physics, and floating point results differ between engines. The tops can then differ between engines,
+          which breaks the invariant that the same seed gives the same track.
+      - option: Fixed tops from one headless search during the build
+        reason: >-
+          A change of a physical input then leaves the tops as they were. A feature can then stop the bike,
+          which breaks the invariant that each feature kind is passable alone.
+  - decision: The step down top
+    chosen: The height that tilts the bike no more than the descent top, while the front wheel rolls off.
+    rejected:
+      - option: The drop top for each step
+        reason: >-
+          Stairs of up to three such steps stopped the bike at each test speed in 3 of 320 headless rides.
+          That breaks the invariant that each feature kind is passable alone.
+  - decision: The space between spikes
+    chosen: A tip spacing that keeps a wheel between two tips no deeper than the step that the wheel climbs from rest.
+    rejected:
+      - option: Free gaps of up to 0.4 m between spikes
+        reason: >-
+          The 100cc rear wheel sat between two tips at 1.5G and did not climb out.
+          That breaks the invariant that each feature kind is passable alone.
+  - decision: The shape of the difficulty curve
+    chosen: A straight rise from the start level to the top level at a set distance. The top level then stays.
+    rejected:
+      - option: A rise with no end
+        reason: Past the top level each range passes its range top, which breaks the invariant that each feature kind is passable alone.
+
+tests:
+  - test: >-
+      Headless rides of each kind alone at the top difficulty, each league and gravity level, with the top of each range and 15 seeded draws.
+      The rider holds 3, 5 or 7 m/s, levels the frame to the ground under the wheels in contact, and brakes out of a wheelie.
+    found: >-
+      Each of the 2880 cases passes at 5 m/s and at 7 m/s. At 3 m/s, 319 of 320 pits, 288 of 320 ramps and 207 of 320 drops pass.
+      So a drop of more than 0.9 m at 1.5G needs speed.
+  - test: Headless rides of one feature at 1.25 and 1.5 times its range top, at 0.5G and 1.5G with each league.
+    found: >-
+      At 1.5 times the step top, step ups stop the 100cc and 175cc bikes at 1.5G at each speed. Each league passes them at 0.5G.
+      At 1.5 times the top, climbs and descents still pass, as the rider takes the steep runs with speed.
+  - test: >-
+      Headless search for the steepest climb at 100cc and 1.5G, and the steepest descent, with each run at the full grade.
+    found: >-
+      The climb stops the bike between grades of 0.30 and 0.35, against 0.32 from the torque formula.
+      The descent turns the bike over between grades of 0.8 and 1.0, against 0.83 from the centre of mass.
+  - test: >-
+      Headless rides of four seeds on each setting, with five league and gravity pairs and the rider at 5 and 7 m/s, for 250 s each.
+    found: >-
+      On Easy each ride gets past 1340 m, and on Medium past 1150 m. On Hard 36 of 40 rides get past 1000 m, and the shortest ends at 461 m.
+      Each crash on Hard comes after two hard features in a row, such as a pit exit into a drop.
+  - test: Height change per metre of track, mean of eight seeds, from 0 to 300 m and from 1500 to 2000 m.
+    found: >-
+      From 0 to 300 m, Easy gives 0.079, Medium 0.084 and Hard 0.108. From 1500 to 2000 m, Easy gives 0.135, Medium 0.153 and Hard 0.175.
 
 risks:
   - risk: Two hard features in a row stop the bike.
     effect: The player crashes at a place that cannot be passed. Lower range tops or a longer joining piece fix it.
+  - risk: The headless rider is simpler than a person.
+    effect: A feature that the rider passes can still feel hard for a person. The range tops can also stay below what a good player can do.
