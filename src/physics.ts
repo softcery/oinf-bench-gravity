@@ -4,11 +4,13 @@ import {
   FIXED_STEP,
   FRAME_INERTIA,
   FRAME_MASS,
+  FRAME_POINTS,
   FRICTION_COEFFICIENT,
   type LeagueName,
   physicsSettings,
   REST_SAG,
   ROLLING_TORQUE,
+  SUBSTEPS,
   SUSPENSION_TRAVEL,
   SUSPENSIONS,
   WHEEL_INERTIA,
@@ -30,6 +32,10 @@ export type CrashCause = 'none' | 'head';
 
 const THROTTLE_RAMP = 0.2;
 const CONTACT_TOLERANCE = 1e-6;
+const CONTACT_ITERATIONS = 8;
+const SUBSTEP_SECONDS = FIXED_STEP / SUBSTEPS;
+const WHEELS = [0, 1] as const;
+const NEUTRAL: Controls = { throttle: 0, lean: 0 };
 
 type Drive = {
   readonly frame: number;
@@ -61,9 +67,27 @@ type WheelGeometry = {
   position: Vec2;
 };
 
+type Surface = {
+  readonly point: Vec2;
+  readonly normal: Vec2;
+  readonly penetration: number;
+};
+
+type ContactBody =
+  | { readonly wheel: 0 | 1; readonly rho: Vec2; readonly axis: Vec2 }
+  | { readonly wheel: null; readonly rho: Vec2; readonly head: boolean };
+
 type Contact = {
-  normal: Vec2;
-  penetration: number;
+  readonly body: ContactBody;
+  readonly penetration: number;
+  readonly normalJacobian: readonly number[];
+  readonly tangentJacobian: readonly number[];
+  readonly normalResponse: readonly number[];
+  readonly tangentResponse: readonly number[];
+  readonly normalMass: number;
+  readonly tangentMass: number;
+  normalImpulse: number;
+  tangentImpulse: number;
 };
 
 class Matrix {
@@ -203,18 +227,18 @@ function massMatrix(geometry: readonly [WheelGeometry, WheelGeometry]): Matrix {
   return matrix;
 }
 
-function resistTorque(rate: number, limit: number): number {
+function resistTorque(rate: number, limit: number, dt: number): number {
   if (rate === 0) return 0;
-  const stop = (WHEEL_INERTIA * Math.abs(rate)) / FIXED_STEP;
+  const stop = (WHEEL_INERTIA * Math.abs(rate)) / dt;
   return -Math.sign(rate) * Math.min(limit, stop);
 }
 
-function engineTorque(settings: PhysicsSettings, rate: number, throttle: number): number {
+function engineTorque(settings: PhysicsSettings, rate: number, throttle: number, dt: number): number {
   const topSpin = settings.league.topSpeed / WHEEL_RADIUS;
   if (-rate >= topSpin) return 0;
   const spin = Math.abs(rate);
   const powerCap = spin > 0 ? settings.league.power / spin : Number.POSITIVE_INFINITY;
-  const torqueToTop = (WHEEL_INERTIA * (topSpin + rate)) / FIXED_STEP;
+  const torqueToTop = (WHEEL_INERTIA * (topSpin + rate)) / dt;
   return -Math.min(settings.league.torque, powerCap, torqueToTop) * throttle;
 }
 
@@ -239,6 +263,7 @@ function forceVector(
   wheels: readonly [WheelState, WheelState],
   geometry: readonly [WheelGeometry, WheelGeometry],
   drive: Drive,
+  dt: number,
 ): number[] {
   const force = new Array<number>(7).fill(0);
   force[1] = -(FRAME_MASS + 2 * WHEEL_MASS) * settings.gravity;
@@ -251,8 +276,8 @@ function forceVector(
     -SUSPENSIONS[1].springRate * wheels[1].travel -
     SUSPENSIONS[1].damping * wheels[1].travelRate +
     WHEEL_MASS * settings.gravity * geometry[1].axis.y;
-  force[5] = resistTorque(wheels[0].spinRate, ROLLING_TORQUE) + drive.frontSpin;
-  force[6] = resistTorque(wheels[1].spinRate, ROLLING_TORQUE) + drive.rearSpin;
+  force[5] = resistTorque(wheels[0].spinRate, ROLLING_TORQUE, dt) + drive.frontSpin;
+  force[6] = resistTorque(wheels[1].spinRate, ROLLING_TORQUE, dt) + drive.rearSpin;
   return force;
 }
 
@@ -268,11 +293,12 @@ function firstSegmentAt(track: TrackLine, x: number): number {
   return low;
 }
 
-function findContact(position: Vec2, radius: number, track: TrackLine, margin = 0): Contact | null {
-  let best: Contact | null = null;
+function findContacts(position: Vec2, radius: number, track: TrackLine, margin: number): Surface[] {
+  const contacts: Surface[] = [];
   const reach = radius + margin;
   const low = position.x - reach;
   const high = position.x + reach;
+  const lastSegment = track.length - 2;
   for (let index = Math.max(0, firstSegmentAt(track, low) - 1); index < track.length - 1; index += 1) {
     const start = track[index];
     const end = track[index + 1];
@@ -282,26 +308,54 @@ function findContact(position: Vec2, radius: number, track: TrackLine, margin = 
     const delta = { x: end.x - start.x, y: end.y - start.y };
     const lengthSquared = dot(delta, delta);
     if (lengthSquared === 0) continue;
-    const projection = clamp(dot({ x: position.x - start.x, y: position.y - start.y }, delta) / lengthSquared, 0, 1);
-    const closest = { x: start.x + delta.x * projection, y: start.y + delta.y * projection };
-    const away = { x: position.x - closest.x, y: position.y - closest.y };
-    if (dot(away, away) > reach * reach) continue;
     const length = Math.sqrt(lengthSquared);
-    const normal = { x: -delta.y / length, y: delta.x / length };
-    const signed = dot({ x: position.x - start.x, y: position.y - start.y }, normal);
-    const penetration = radius - signed;
-    if (penetration < -margin - 1e-9) continue;
-    if (!best || penetration > best.penetration) best = { normal, penetration };
+    const outward = { x: -delta.y / length, y: delta.x / length };
+    const offset = { x: position.x - start.x, y: position.y - start.y };
+    const open = index === 0 ? -Number.POSITIVE_INFINITY : 0;
+    const close = index === lastSegment ? Number.POSITIVE_INFINITY : 1;
+    const raw = dot(offset, delta) / lengthSquared;
+    const projection = clamp(raw, open, close);
+    const point = { x: start.x + delta.x * projection, y: start.y + delta.y * projection };
+    const away = { x: position.x - point.x, y: position.y - point.y };
+    const distance = Math.sqrt(dot(away, away));
+    const signed = dot(offset, outward);
+    const inside = raw >= open && raw <= close && signed < 0;
+    if (!inside && distance > reach) continue;
+    if (contacts.some((other) => other.point.x === point.x && other.point.y === point.y)) continue;
+    const normal = inside || distance === 0 ? outward : scale(away, 1 / distance);
+    const penetration = radius - (inside ? signed : distance);
+    contacts.push({ point, normal, penetration });
   }
-  return best;
+  return contacts;
 }
 
-function contactJacobian(geometry: WheelGeometry, wheelIndex: 0 | 1, normal: Vec2, direction: Vec2): number[] {
-  const jacobian = [direction.x, direction.y, cross(geometry.rho, direction), 0, 0, 0, 0];
-  jacobian[3 + wheelIndex] = -dot(direction, geometry.axis);
-  const contactPoint = scale(normal, -WHEEL_RADIUS);
-  jacobian[5 + wheelIndex] = cross(contactPoint, direction);
+function contactJacobian(body: ContactBody, normal: Vec2, along: Vec2): number[] {
+  const jacobian = [along.x, along.y, cross(body.rho, along), 0, 0, 0, 0];
+  if (body.wheel !== null) {
+    jacobian[3 + body.wheel] = -dot(along, body.axis);
+    jacobian[5 + body.wheel] = cross(scale(normal, -WHEEL_RADIUS), along);
+  }
   return jacobian;
+}
+
+function buildContact(matrix: Matrix, body: ContactBody, surface: Surface): Contact {
+  const tangent = { x: surface.normal.y, y: -surface.normal.x };
+  const normalJacobian = contactJacobian(body, surface.normal, surface.normal);
+  const tangentJacobian = contactJacobian(body, surface.normal, tangent);
+  const normalResponse = solve(matrix, normalJacobian);
+  const tangentResponse = solve(matrix, tangentJacobian);
+  return {
+    body,
+    penetration: surface.penetration,
+    normalJacobian,
+    tangentJacobian,
+    normalResponse,
+    tangentResponse,
+    normalMass: dotProduct(normalJacobian, normalResponse),
+    tangentMass: dotProduct(tangentJacobian, tangentResponse),
+    normalImpulse: 0,
+    tangentImpulse: 0,
+  };
 }
 
 function dotProduct(a: readonly number[], b: readonly number[]): number {
@@ -360,6 +414,7 @@ export class World {
   readonly frame: FrameState;
   readonly wheels: readonly [WheelState, WheelState];
   crash: CrashCause = 'none';
+  frameContact = false;
   private throttle = 0;
 
   constructor(track: TrackLine, leagueName: LeagueName, gravityLevel: number) {
@@ -382,11 +437,18 @@ export class World {
   }
 
   step(controls: Controls): void {
-    this.throttle = this.rampThrottle(controls.throttle === 1);
+    const active = this.crash === 'none' ? controls : NEUTRAL;
+    this.throttle = this.rampThrottle(active.throttle === 1);
+    this.frameContact = false;
+    for (let substep = 0; substep < SUBSTEPS; substep += 1) this.substep(active, SUBSTEP_SECONDS);
+    this.updateWheels();
+  }
+
+  private substep(controls: Controls, dt: number): void {
     const geometry = this.geometry();
     const matrix = massMatrix(geometry);
-    const drive = this.drive(controls, geometry);
-    const acceleration = solve(matrix, forceVector(this.settings, this.wheels, geometry, drive));
+    const drive = this.drive(controls, geometry, dt);
+    const acceleration = solve(matrix, forceVector(this.settings, this.wheels, geometry, drive, dt));
     const velocity = [
       this.frame.velocity.x,
       this.frame.velocity.y,
@@ -397,12 +459,43 @@ export class World {
       this.wheels[1].spinRate,
     ];
     for (let index = 0; index < velocity.length; index += 1) {
-      velocity[index] = (velocity[index] ?? 0) + (acceleration[index] ?? 0) * FIXED_STEP;
+      velocity[index] = (velocity[index] ?? 0) + (acceleration[index] ?? 0) * dt;
     }
-    this.resolveContacts(matrix, geometry, velocity, WHEEL_RADIUS);
+    const contacts = this.contacts(matrix, geometry);
+    for (const contact of contacts) {
+      if (contact.body.wheel !== null) continue;
+      this.frameContact = true;
+      if (contact.body.head) this.crash = 'head';
+    }
+    this.resolveContacts(contacts, velocity, dt);
     this.writeVelocity(velocity);
-    this.integratePose();
-    this.updateWheels();
+    this.integratePose(dt);
+    this.correctPenetration();
+  }
+
+  private correctPenetration(): void {
+    for (let iteration = 0; iteration < CONTACT_ITERATIONS; iteration += 1) {
+      let deepest: Surface | null = null;
+      for (const surface of this.surfaces()) {
+        if (surface.penetration <= 0) continue;
+        if (!deepest || surface.penetration > deepest.penetration) deepest = surface;
+      }
+      if (!deepest) return;
+      this.frame.position = add(this.frame.position, scale(deepest.normal, deepest.penetration));
+    }
+  }
+
+  private surfaces(): Surface[] {
+    const surfaces: Surface[] = [];
+    const geometry = this.geometry();
+    for (const index of WHEELS) {
+      surfaces.push(...findContacts(geometry[index].position, WHEEL_RADIUS, this.track, 0));
+    }
+    for (const point of FRAME_POINTS) {
+      const position = add(this.frame.position, rotate(point.local, this.frame.angle));
+      surfaces.push(...findContacts(position, 0, this.track, 0));
+    }
+    return surfaces;
   }
 
   private rampThrottle(on: boolean): number {
@@ -410,12 +503,12 @@ export class World {
     return on ? Math.min(1, this.throttle + change) : Math.max(0, this.throttle - change);
   }
 
-  private drive(controls: Controls, geometry: readonly [WheelGeometry, WheelGeometry]): Drive {
+  private drive(controls: Controls, geometry: readonly [WheelGeometry, WheelGeometry], dt: number): Drive {
     const load = (FRAME_MASS / 2 + WHEEL_MASS) * this.settings.gravity;
     const brakeLimit = FRICTION_COEFFICIENT * load * WHEEL_RADIUS;
-    const frontSpin = controls.throttle === -1 ? resistTorque(this.wheels[0].spinRate, brakeLimit) : 0;
-    const rearBrake = controls.throttle === -1 ? resistTorque(this.wheels[1].spinRate, brakeLimit) : 0;
-    const rearSpin = rearBrake + engineTorque(this.settings, this.wheels[1].spinRate, this.throttle);
+    const frontSpin = controls.throttle === -1 ? resistTorque(this.wheels[0].spinRate, brakeLimit, dt) : 0;
+    const rearBrake = controls.throttle === -1 ? resistTorque(this.wheels[1].spinRate, brakeLimit, dt) : 0;
+    const rearSpin = rearBrake + engineTorque(this.settings, this.wheels[1].spinRate, this.throttle, dt);
     const frame = -frontSpin - rearSpin + leanTorque(this.settings, controls, this.frame.angularVelocity, geometry);
     return { frame, frontSpin, rearSpin };
   }
@@ -441,42 +534,45 @@ export class World {
     this.updateWheels();
   }
 
-  private resolveContacts(
-    matrix: Matrix,
-    geometry: readonly [WheelGeometry, WheelGeometry],
-    velocity: number[],
-    margin: number,
-  ): void {
-    const normalImpulses: [number, number] = [0, 0];
-    const wheels = [
-      { index: 0 as const, geometry: geometry[0] },
-      { index: 1 as const, geometry: geometry[1] },
-    ];
-    for (let iteration = 0; iteration < 8; iteration += 1) {
-      for (const wheel of wheels) {
-        const contact = findContact(wheel.geometry.position, WHEEL_RADIUS, this.track, margin);
-        if (!contact) continue;
-        const normal = contactJacobian(wheel.geometry, wheel.index, contact.normal, contact.normal);
-        const normalResponse = solve(matrix, normal);
-        const normalSpeed = dotProduct(normal, velocity);
+  private contacts(matrix: Matrix, geometry: readonly [WheelGeometry, WheelGeometry]): Contact[] {
+    const contacts: Contact[] = [];
+    for (const index of WHEELS) {
+      const wheel = geometry[index];
+      const body: ContactBody = { wheel: index, rho: wheel.rho, axis: wheel.axis };
+      for (const surface of findContacts(wheel.position, WHEEL_RADIUS, this.track, CONTACT_TOLERANCE)) {
+        contacts.push(buildContact(matrix, body, surface));
+      }
+    }
+    for (let index = 0; index < FRAME_POINTS.length; index += 1) {
+      const point = FRAME_POINTS[index];
+      if (!point) continue;
+      const rho = rotate(point.local, this.frame.angle);
+      const body: ContactBody = { wheel: null, head: point.head, rho };
+      const position = add(this.frame.position, rho);
+      for (const surface of findContacts(position, 0, this.track, CONTACT_TOLERANCE)) {
+        contacts.push(buildContact(matrix, body, surface));
+      }
+    }
+    return contacts;
+  }
+
+  private resolveContacts(contacts: readonly Contact[], velocity: number[], dt: number): void {
+    for (let iteration = 0; iteration < CONTACT_ITERATIONS; iteration += 1) {
+      for (const contact of contacts) {
+        if (contact.normalMass <= 0) continue;
         const gap = -contact.penetration;
-        const targetSpeed = gap > 0 ? -gap / FIXED_STEP : Math.min(-gap / FIXED_STEP, 1);
-        const normalMass = dotProduct(normal, normalResponse);
-        if (normalSpeed < targetSpeed && normalMass > 0) {
-          const impulse = (targetSpeed - normalSpeed) / normalMass;
-          applyImpulse(velocity, normalResponse, impulse);
-          normalImpulses[wheel.index] += impulse;
-        }
-        const tangent = { x: contact.normal.y, y: -contact.normal.x };
-        const tangentJacobian = contactJacobian(wheel.geometry, wheel.index, contact.normal, tangent);
-        const tangentResponse = solve(matrix, tangentJacobian);
-        const tangentSpeed = dotProduct(tangentJacobian, velocity);
-        const tangentMass = dotProduct(tangentJacobian, tangentResponse);
-        if (gap <= CONTACT_TOLERANCE && tangentMass > 0) {
-          const limit = FRICTION_COEFFICIENT * normalImpulses[wheel.index];
-          const impulse = clamp(-tangentSpeed / tangentMass, -limit, limit);
-          applyImpulse(velocity, tangentResponse, impulse);
-        }
+        const target = gap > 0 ? -gap / dt : Math.min(contact.penetration / dt, 1);
+        const speed = dotProduct(contact.normalJacobian, velocity);
+        const normalChange = (target - speed) / contact.normalMass;
+        const normalPrevious = contact.normalImpulse;
+        contact.normalImpulse = Math.max(0, normalPrevious + normalChange);
+        applyImpulse(velocity, contact.normalResponse, contact.normalImpulse - normalPrevious);
+        if (gap > CONTACT_TOLERANCE || contact.tangentMass <= 0) continue;
+        const limit = FRICTION_COEFFICIENT * contact.normalImpulse;
+        const slip = dotProduct(contact.tangentJacobian, velocity);
+        const tangentPrevious = contact.tangentImpulse;
+        contact.tangentImpulse = clamp(tangentPrevious - slip / contact.tangentMass, -limit, limit);
+        applyImpulse(velocity, contact.tangentResponse, contact.tangentImpulse - tangentPrevious);
       }
     }
   }
@@ -491,13 +587,13 @@ export class World {
     this.wheels[1].spinRate = velocity[6] ?? 0;
   }
 
-  private integratePose(): void {
-    this.frame.position.x += this.frame.velocity.x * FIXED_STEP;
-    this.frame.position.y += this.frame.velocity.y * FIXED_STEP;
-    this.frame.angle += this.frame.angularVelocity * FIXED_STEP;
+  private integratePose(dt: number): void {
+    this.frame.position.x += this.frame.velocity.x * dt;
+    this.frame.position.y += this.frame.velocity.y * dt;
+    this.frame.angle += this.frame.angularVelocity * dt;
     for (const wheel of this.wheels) {
-      wheel.travel += wheel.travelRate * FIXED_STEP;
-      wheel.spinAngle += wheel.spinRate * FIXED_STEP;
+      wheel.travel += wheel.travelRate * dt;
+      wheel.spinAngle += wheel.spinRate * dt;
       clampTravel(wheel);
     }
   }
@@ -517,7 +613,7 @@ export class World {
           scale(wheel.geometry.axis, -wheel.state.travelRate),
         ),
       );
-      wheel.state.contact = findContact(wheel.state.position, WHEEL_RADIUS, this.track, CONTACT_TOLERANCE) !== null;
+      wheel.state.contact = findContacts(wheel.state.position, WHEEL_RADIUS, this.track, CONTACT_TOLERANCE).length > 0;
     }
   }
 }

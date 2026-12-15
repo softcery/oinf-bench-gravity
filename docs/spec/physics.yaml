@@ -32,7 +32,9 @@ design:
   - part: Collision shapes
     does: Each wheel is a circle. The frame has a set of points fixed to its shape, among them the rider head point and points under the engine.
   - part: Track line
-    does: The track is a polyline with x strictly increasing. Its solid side is below the line. Physics finds the near segments of a body from its x position.
+    does: >-
+      The track is a polyline with x strictly increasing. Its solid side is below the line, and the solid side continues past the first and last point.
+      Physics finds the near segments of a body from its x position.
   - part: Engine
     does: >-
       The engine has one gear. Throttle plus one applies to the rear wheel spin the wheel torque of the league, capped by the peak power divided by the spin rate.
@@ -51,12 +53,17 @@ design:
     cite: [gd2004]
   - part: Integration
     does: >-
-      Each fixed step sums the forces and torques, then updates the velocities, then updates the positions with the new velocities.
+      Each substep sums the forces and torques, then updates the velocities, then updates the positions with the new velocities.
       This is semi-implicit Euler integration.
     cite: [hairer2006]
+  - part: Substeps
+    does: >-
+      The fixed step divides into equal substeps. The count keeps the distance a body moves at the top speed of the fastest league below one thirty-second of the wheel radius.
+      Each substep integrates the bodies and resolves their contacts.
   - part: Wheel contact
     does: >-
-      A wheel touches the track when the circle overlaps a segment or its end point. Physics pushes the wheel out along the contact normal and removes most of the speed into the ground.
+      A wheel touches the track when the circle overlaps a segment or its end point. The contact normal leaves the nearest point of the line, on the solid side.
+      Physics pushes the wheel out along the normal and removes most of the speed into the ground. Several segments can touch at once.
   - part: Grip
     does: >-
       Friction at the contact acts on the slip, the difference between the wheel surface speed and the ground speed. It changes the wheel spin and the bike speed in opposite directions.
@@ -64,6 +71,9 @@ design:
     cite: [catto2005]
   - part: Frame contact
     does: The frame points collide with the track like the wheels, with no spin. A frame contact turns and slows the bike but does not end the ride.
+  - part: Penetration
+    does: >-
+      After each substep physics moves the frame out of the overlap that remains. The pass repeats until no overlap remains, and it changes no velocity.
   - part: Crash
     does: The ride ends with a head crash when the rider head point touches the track.
   - part: Feel
@@ -85,8 +95,7 @@ limits:
   - The engine has one gear, with no clutch and no gear change.
   - The league power and torque scale one measured engine by displacement. Real engines of one size differ.
 
-issues:
-  - text: The code does not build the frame points, the corner contact or the crash.
+issues: []
 
 references:
   hairer2006: Hairer, Lubich, Wanner 2006. Geometric Numerical Integration. Springer. doi 10.1007/3-540-30666-8

@@ -1,0 +1,57 @@
+id: physics-03
+title: angular terrain and crash
+after: [physics-02]
+purpose: Let the bike ride over steps, spikes and drops with no body inside the line, and end the ride on a head crash.
+scope: The task changes the physics layer and the derived physical inputs. It does not change the sourced inputs or the other layers.
+
+design:
+  - part: Substeps
+    does: The step divides into substeps short enough that no body passes through a thin part of the line.
+  - part: Corners
+    does: The contact handles segment end points and several segments at once, so the bike rolls over corners and spikes.
+  - part: Frame points
+    does: The frame points and their contact of physics.yaml, among them the rider head point.
+  - part: Penetration
+    does: A pass after each substep moves a body out of the overlap that remains, so no body ends a substep inside the line.
+  - part: Track ends
+    does: The solid side continues past the first and the last point, so a bike at the start rests on flat ground.
+  - part: Crash
+    does: A head point contact sets the crash cause to head. The world steps on after the crash, and the controls no longer act.
+
+acceptance:
+  - The bike passes steps, spikes, drops and rough ground with no body inside the line.
+  - Gas with lean back flips the bike into a head crash, and a frame contact under the engine does not end the ride.
+  - The acceptance of physics-01 and physics-02 still holds.
+
+steps:
+  - Divide each fixed step into substeps that are short enough for a thin part of the line.
+  - Add the frame points and their contact with the track.
+  - Find the contact at segment end points and at several segments at once.
+  - Move each body out of the overlap that remains at the end of a substep.
+  - End the ride on a head contact and stop the controls after the crash.
+  - Check the terrain, the flip and the engine contact in headless runs.
+
+limits:
+  - The track generator comes in tracks-01.
+
+results:
+  - text: The fixed step divides into four substeps, which keep the travel at the top speed within one thirty-second of the wheel radius.
+    evidence: src/inputs.ts
+  - text: The frame holds a rider head point and three engine points, and a frame contact does not end the ride.
+    evidence: src/inputs.ts
+  - text: The contact takes the segment end points and several segments at once, so the bike rolls over steps, spikes and drops.
+    evidence: src/physics.ts
+  - text: A head point contact sets the crash cause to head, and the controls no longer act after the crash.
+    evidence: src/physics.ts
+  - text: A pass after each substep moves the frame out of the remaining overlap, so no body ends a step inside the line.
+    evidence: src/physics.ts
+  - text: The bike clears a step, a spike, a drop and rough ground at 175cc and 325cc, and no body enters the line.
+    evidence: scripts/verify-physics.mjs
+  - text: At 220cc, gas with lean back flips the bike into a head crash after 1.86 s.
+    evidence: scripts/verify-physics.mjs
+  - text: A frame point under the engine touches the line on a spike, and the ride goes on.
+    evidence: scripts/verify-physics.mjs
+  - text: The acceptance of physics-01 and physics-02 still holds, and the lint passes.
+    evidence: scripts/verify-physics.mjs
+
+references: {}
