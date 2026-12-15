@@ -67,5 +67,35 @@ results:
       A browser frame that comes 5 s late during gas runs 0.1 s of physics and the bike stays at 0 m.
       With no step cap the same frame takes the bike to 34 m.
   - text: Open checks. A device pixel ratio above 1 has no browser run, and the headless browser runs at 60 frames per second only.
+  - text: >-
+      Audit A2. Render owns the start point, but the run-in of tracks and the distance of the shell depend on it. Declare the start point in tracks.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit F1. Render copies the segment search and the frame transform of physics. Export them from physics and reuse them.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit F5. The shell deep copies the whole bike at each step only to keep the pose. Copy the pose fields into one object.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit F6. The best distance lives in the ride and in the map of the selector, and they sync only on a change of settings. Keep one owner.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit N6. The canvas size changes only on a window resize. A change of pixel ratio with no resize leaves the canvas blurred.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit A6. The page title is the name of the original game. Give the game its own title.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit B5. The camera spring lags a moving target by two times the speed divided by the spring rate. At 7 to 8 m/s this lag cancels the look-ahead.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit B5. At steady speed the bike sits 0.3 to 0.4 m ahead of the screen centre. Lead the spring target by the lag, and test the camera position.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit check. At a pixel ratio of 2 the canvas is 1920 by 1080 pixels for a 960 by 540 page, so this open check closes.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit check. A main thread stall of 5 s during gas leaves the bike near the start, so the frame drop holds in the browser.
+    evidence: docs/issues/game.audit.md
 
 references: {}

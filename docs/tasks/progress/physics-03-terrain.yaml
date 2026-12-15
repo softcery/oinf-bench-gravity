@@ -64,5 +64,20 @@ results:
       The acceptance of physics-01 holds. The acceptance of physics-02 holds as far as before, and its open cases stay as todo tests under the physics.yaml issues.
     evidence: test/physics.test.ts
   - text: Render is not built, so no screenshot shows the terrain. The headless runs confirm the behaviour.
+  - text: >-
+      Audit N3. The position push stops after 8 passes. A body that still overlaps the line then ends the step inside it, and no check reports it.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit N4. The corner contact normal divides by the distance to the corner. A circle centre exactly on a corner point gives no valid normal.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit F8. Only the head and the skid plate collide, so the tail and the body pass through flat ground on each backflip. Add a frame point at the tail end.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit A1. The architecture issue states that physics is built in part, but it names no gap. Replace it with the open physics issues.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit check. On generated tracks, 36 rides of 150 s at each difficulty, league and three gravity levels end no step with a body inside the line.
+    evidence: docs/issues/game.audit.md
 
 references: {}

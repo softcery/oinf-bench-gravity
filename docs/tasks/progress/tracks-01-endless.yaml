@@ -60,5 +60,32 @@ results:
     evidence: docs/spec/tracks.yaml
   - text: >-
       The shell does not grow the line yet, and render does not draw it. The render-01 task joins the generator to the ride.
+  - text: >-
+      Audit B3. The spike spacing top uses the drive to weight ratio, a tangent, as the sine of the contact angle. The correct sine gives 296 mm, not 357 mm.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit B4. The gap between spikes subtracts the rise of the current spike, not of the next one. Over 2000 seeded rows the tip spacing reaches 393 mm.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit A5. The descent top uses the frame centre of mass height without the wheels and gives 0.78. The rationale states 0.83 from the whole bike.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit A5. The tracks document has no issue for the spike spacing faults. Record them until the fix.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit F7. The cited test runs 3 draws, not 15, and passes a case at any one of three speeds. The 2880 cases and the Hard rides have no script.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit F2 and A3. The tracks layer copies the bike and rider mass, and it holds the gravity levels of the game. Move both into the physical inputs.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit F9. The tracks source is over the comment budget, at 15.3 percent prose.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit check. A rebuild of the Hard rides gives 37 of 40 rides past 1000 m, and the shortest ends at 520 m. No script in the repository gives the stated values.
+    evidence: docs/issues/game.audit.md
+  - text: >-
+      Audit check. The height change per metre on each setting equals the values of these results.
+    evidence: docs/issues/game.audit.md
 
 references: {}
