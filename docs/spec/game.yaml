@@ -38,6 +38,7 @@ rules:
 
 limits:
   - The game has no menu screen, no fixed levels and no stored scores or settings. The best distances end with the session.
+  - A one-step shift of the held-key timeline can move or remove a crash, so no run predicts a crash time.
   - The ride supports a desktop keyboard only. The selector takes mouse clicks.
 
 issues:

@@ -163,6 +163,8 @@ function frame(nowMs: number): void {
     distanceM: ride.distanceM,
     bestDistanceM: sessionBestM,
     message: ride.message,
+    // After crash physics runs neutral controls, so pose follows no lean.
+    lean: ride.world.crashCause !== null ? 0 : controlsNow.lean,
   };
   renderer.draw(view, prevBike, ride.world.bike, accumulatorS / stepS, dtS, viewSize());
 }
