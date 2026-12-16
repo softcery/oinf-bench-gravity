@@ -42,12 +42,13 @@ const CRASH_WAIT = 1; // s of physics after the crash
 const canvas = document.querySelector<HTMLCanvasElement>('#game');
 if (!canvas) throw new Error('canvas #game is missing');
 const renderer = new Renderer(canvas);
-renderer.resize();
-window.addEventListener('resize', () => renderer.resize());
+renderer.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio);
+window.addEventListener('resize', () =>
+  renderer.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio),
+);
 
 let track = new Track(SEED, settings.difficulty);
 let world = new World(LEAGUES[settings.league], settings.gravity);
-let lineIdx = world.track.points.length;
 // Best distance per settings set, for the session.
 const bests = new Map<string, number>();
 
@@ -65,18 +66,14 @@ let after: Pose = before;
 // Extend track ahead of bike, copy new points to world line.
 function extend(): void {
   track.extendTo(world.bike.front.x + AHEAD);
-  const pts = track.line.points;
-  while (lineIdx < pts.length) {
-    const p = pts[lineIdx] as Vec2;
-    lineIdx++;
-    world.track.addPoint(p.x, p.y);
-  }
+  const last = world.track.points[world.track.points.length - 1] as Vec2;
+  for (const p of track.pointsAfter(last.x)) world.track.addPoint(p.x, p.y);
 }
 
 // New ride on same track. Keeps no ride state but settings and best distance.
 function newRide(): void {
   world = new World(LEAGUES[settings.league], settings.gravity);
-  lineIdx = world.track.points.length;
+  renderer.resetRiderPose();
   before = poseOf(world.bike);
   after = before;
   crashTime = null;

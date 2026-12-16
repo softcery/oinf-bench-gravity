@@ -8,7 +8,7 @@ export interface League {
 
 export type LeagueId = '100cc' | '175cc' | '220cc' | '325cc';
 
-// W, N m, m/s, rad/s2, rad/s
+// W, Nm, m/s, rad/s2, rad/s
 export const LEAGUES: Record<LeagueId, League> = {
   '100cc': { power: 4100, torque: 236, topSpeed: 27 / 3.6, leanAccel: 6.2, leanSpinLimit: 2.1 },
   '175cc': { power: 7100, torque: 413, topSpeed: 27 / 3.6, leanAccel: 5.0, leanSpinLimit: 2.1 },
@@ -24,19 +24,19 @@ const wheelbase = 1.305;
 const wheelRadius = 0.33;
 const friction = 1.0;
 const travel = 0.17;
-const sag = travel / 3; // third travel
+const sag = travel / 3; // 1/3 travel
 const wheelMass = 0.05 * dryMass; // 5% dry mass
 const frameMass = dryMass + riderMass - 2 * wheelMass; // wheels excluded
 const wheelInertia = 0.75 * wheelMass * wheelRadius ** 2; // disc rim, hoop tyre
 const frameInertia = (frameMass * (wheelbase ** 2 + 0.5 ** 2)) / 12; // plate, 0.5 m
-const anchorHeight = 0.25; // above wheel
+const anchorHeight = 0.25; // 0.25 m above the frame centre
 const springRate = ((frameMass / 2) * GRAVITY) / sag; // half frame over sag
 const damping = 1.1 * Math.sqrt(2 * springRate * frameMass); // 1.1 critical
 const rolling = 0.02; // rolling c
-const ramp = 0.2; // s (gd2004)
-const step = 1 / 120; // 12 per suspension period
+const ramp = 0.2; // s; gd2004
+const step = 1 / 120; // 12 per period
 const restitution = 0.1; // keeps 10%
-const bounceSlop = 0.1; // kill impact under 1 m/s
+const bounceSlop = 0.1; // kill impact < 1 m/s
 const subTravel = wheelRadius / 100; // 1% wheel radius
 const subMax = 16; // substep cap
 

@@ -66,15 +66,19 @@ results:
     evidence: src/shell.ts
   - text: The headless check passes the acceptance. The scenes show at rest, on gas, in the air and after the crash. The page logs no error.
     evidence: scripts/render-check.mjs
-  - text: "Audit: the game document states the bike drops onto the run-in. The code starts the bike at rest on the line. Fix: drop the bike at the new ride, or reword the document."
+  - text: The game document states the bike starts at rest on the flat run-in, as the code does.
+    evidence: docs/spec/game.yaml
+  - text: The shell passes the window size and the pixel ratio to the render resize.
+    evidence: src/shell.ts
+  - text: The render document states a new ride snaps the camera to the bike.
+    evidence: docs/spec/render.yaml
+  - text: The task is built and reviewed. The branch chain holds the merge of the task, so the file is in done.
     evidence: docs/issues/game.audit.md
-  - text: "Audit: the render reads the window size and the ratio in its resize. The architecture allows the render only the canvas calls. Fix: pass the size from the shell, or widen the exception."
-    evidence: docs/issues/game.audit.md
-  - text: "Audit: the camera snaps to the bike at a new ride. The render document states only the critically damped spring. Fix: state the snap in the camera part."
-    evidence: docs/issues/game.audit.md
-  - text: "Audit: the task file holds complete results and passing checks, but the folder is progress. Fix: move the file to done when the task merges."
-    evidence: docs/issues/game.audit.md
-  - text: "Audit: the scope list of the render document omits the frame time the render reads for the camera, the flag and the rider pose. Fix: add the frame time to the scope list."
-    evidence: docs/issues/game.audit.md
+  - text: The render document scope lists the frame time the render reads for the camera, the flag and the pose.
+    evidence: docs/spec/render.yaml
+  - text: The screenshot tool waits for the ride hook before its timer starts.
+    evidence: scripts/shot.mjs
+  - text: The shell copies the new points past the world line end, with no index state.
+    evidence: src/shell.ts
 
 references: {}

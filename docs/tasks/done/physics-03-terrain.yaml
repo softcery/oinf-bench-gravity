@@ -42,7 +42,7 @@ results:
     evidence: src/physics.ts
   - text: The headless check passes the acceptance. The bike passes steps, spikes, drops and rough ground with no body inside the line. The flip ends in a head crash. An engine frame contact does not end the ride. The prior physics acceptance still holds.
     evidence: scripts/physics-check.ts
-  - text: "Audit: the near segment scan of the line runs to the end of the line when no contact is near the body. The step cost grows with distance ridden. Fix: break the scan at the first segment past the reach, with or without a found contact."
-    evidence: docs/issues/game.audit.md
+  - text: The near segment scan breaks at the first segment past the reach of the body, with or without a found contact.
+    evidence: src/physics.ts
 
 references: {}

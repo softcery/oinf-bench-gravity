@@ -1,6 +1,6 @@
 // Tracks layer. Builds endless angular track line from seed and difficulty.
 import { BIKE, GRAVITY, LEAGUES } from './inputs.ts';
-import { TrackLine, type Vec2 } from './physics.ts';
+import { runIn, TrackLine, type Vec2 } from './physics.ts';
 
 export type Difficulty = 'easy' | 'medium' | 'hard';
 
@@ -247,9 +247,7 @@ function connector(rng: Rng, t: number): P[] {
   return pts;
 }
 
-// Flat run-in end, matching physics world run-in.
-const RUN_IN_END = 190;
-// First feature after 20 m flat gap past run-in.
+// First feature after 20 m flat gap past the run-in.
 const FIRST_FEATURE = 210;
 
 export class Track {
@@ -264,11 +262,11 @@ export class Track {
   constructor(seed: number, difficulty: Difficulty) {
     this.rng = rngFor(seed);
     this.curve = CURVES[difficulty];
-    const pts: Vec2[] = [];
-    for (let x = -10; x <= RUN_IN_END; x++) pts.push({ x, y: 0 });
+    const pts = runIn();
     this.line = new TrackLine(pts);
-    this.xEnd = RUN_IN_END;
-    this.yEnd = 0;
+    const last = pts[pts.length - 1] as Vec2;
+    this.xEnd = last.x;
+    this.yEnd = last.y;
   }
 
   // Difficulty at x: start to top over curve distance, then top.
@@ -294,7 +292,7 @@ export class Track {
 
   // Add features until line reaches at least x.
   extendTo(x: number): void {
-    if (this.features.length === 0 && this.xEnd < FIRST_FEATURE) this.pointAt(FIRST_FEATURE, this.yEnd);
+    if (this.xEnd < FIRST_FEATURE) this.pointAt(FIRST_FEATURE, this.yEnd);
     let guard = 0;
     while (this.xEnd < x && guard++ < 20000) {
       const d = this.difficultyAt(this.xEnd);

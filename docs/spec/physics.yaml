@@ -26,7 +26,7 @@ design:
     cite: [dirtrider2020, beta2015, gd2004]
   - part: Suspension
     does: >-
-      Each wheel has an anchor point on the frame. The front anchor slides along the fork axis and the rear anchor along the swingarm axis.
+      Each wheel has an anchor point on the frame. The front wheel slides along the fork axis and the rear wheel along the swingarm axis.
       A spring and a damper act between each wheel and its anchor. Each wheel has 0.17 m of travel. At rest with the rider, each spring sags one third of the travel.
     cite: [montesa2026, foale2006]
   - part: Collision shapes
@@ -43,7 +43,7 @@ design:
   - part: Brake
     does: Throttle minus one applies a brake torque on each wheel toward zero spin. The torque can lock a wheel, so grip limits the stop. An equal and opposite torque acts on the frame.
   - part: Rolling resistance
-    does: A small torque on each wheel spin opposes the spin.
+    does: A small torque on each wheel spin opposes the spin when the wheel is on the ground.
   - part: Lean
     does: >-
       Lean is an arcade torque on the frame, on the ground and in the air. Lean plus one turns the nose down, and lean minus one lifts it.

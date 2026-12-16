@@ -25,9 +25,30 @@ From the Softcery agentic coding template. Each harness gets `AGENTS.md` as its 
 - README.md
 - AGENTS.md            project instructions
 - Makefile
+- index.html           the game page
+- package.json
+- tsconfig.json
+- biome.json
+- scswarm.yaml
+- Containerfile.swarm
+- src
+    - inputs.ts        physical inputs
+    - physics.ts       physics layer and the run-in
+    - tracks.ts        tracks layer
+    - render.ts        render layer
+    - shell.ts         shell layer
 - scripts
+    - shot.mjs         screenshot tool
+    - physics-check.ts
+    - physics-sweep.ts
+    - tracks-check.ts
+    - tracks-sweep.ts
+    - render-check.mjs
+    - bike-check.mjs
+    - game-check.mjs
     - comment-budget.py
     - doc-lint.py
+    - swarm-agent.mjs
 - .claude
     - settings.json
     - commands/
@@ -40,9 +61,15 @@ From the Softcery agentic coding template. Each harness gets `AGENTS.md` as its 
     - README.md
     - issues/
     - spec/
+        - architecture.yaml
+        - physics.yaml
+        - tracks.yaml
+        - render.yaml
+        - game.yaml
+        - documentation.yaml
+        - <domain>.rationale.yaml
         - _example-api.yaml
         - _example-returns.yaml
-        - documentation.yaml
     - tasks/
         - README.md
         - _example.yaml
@@ -76,14 +103,6 @@ Split a large task into phases in one file, or into several files linked by `aft
 - Document lint: schema, key order, sentence length, banned modals, citation keys, rationale keys, repeated YAML keys.
 - `--strict` fails on a warning. The repository ships no pre-commit hook. Add one that runs `make lint`.
 - `/deslop` rewrites docs to the style. Facts, numbers, sources and code stay unchanged.
-
-## Setup
-1. Write AGENTS.md for the project.
-2. Run Claude Code with `--system-prompt "-"` to drop the default prompt.
-3. Add the project linters to `make lint`, for example ruff, eslint, clippy. One target serves the hook and the agents.
-4. Write one system document per domain into `docs/spec/`. Use `/ref` on an existing product or on existing code.
-5. Write `docs/spec/architecture.yaml`. It spans the domains and names the seams.
-6. Work through the flow above.
 
 ## Notes
 - After `/audit`, ask the model whether it reviewed the whole scope. It stops early.

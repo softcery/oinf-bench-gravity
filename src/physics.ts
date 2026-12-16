@@ -120,11 +120,9 @@ export class TrackLine {
   // Body below line uses segment free normal.
   features(x: number, y: number, r: number): Feature[] {
     const out: Feature[] = [];
-    let found = false;
     for (let i = Math.max(0, this.lo(x, r + SLOP) - 1); i < this.points.length - 1; i++) {
       const a = this.points[i];
-      if (a === undefined) break;
-      if (found && a.x > x + r + SLOP) break;
+      if (a === undefined || a.x > x + r + SLOP) break;
       const s = this.seg(x, y, i);
       if (s === null || s.d > r + SLOP) continue;
       // One contact per line point: a shared end point is one feature.
@@ -140,7 +138,6 @@ export class TrackLine {
       const dy = y - s.qy;
       const n = s.d < 1e-9 || dx * s.gx + dy * s.gy < 0 ? { nx: s.gx, ny: s.gy } : { nx: dx / s.d, ny: dy / s.d };
       out.push({ px: s.qx, py: s.qy, nx: n.nx, ny: n.ny, d: s.d });
-      found = true;
     }
     return out;
   }
@@ -170,11 +167,9 @@ export class TrackLine {
   nearest(x: number, y: number, reach: number): Feature | null {
     let out: Feature | null = null;
     let best = Infinity;
-    let found = false;
     for (let i = Math.max(0, this.lo(x, reach) - 1); i < this.points.length - 1; i++) {
       const a = this.points[i];
-      if (a === undefined) break;
-      if (found && a.x > x + reach) break;
+      if (a === undefined || a.x > x + reach) break;
       const s = this.seg(x, y, i);
       if (s === null || s.d > reach) continue;
       if (s.d < best) {
@@ -184,7 +179,6 @@ export class TrackLine {
         const n = s.d < 1e-9 || dx * s.gx + dy * s.gy < 0 ? { nx: s.gx, ny: s.gy } : { nx: dx / s.d, ny: dy / s.d };
         out = { px: s.qx, py: s.qy, nx: n.nx, ny: n.ny, d: s.d };
       }
-      found = true;
     }
     return out;
   }
@@ -277,6 +271,13 @@ const SLOP = 1e-4;
 // must cover the max per-substep crossing (subTravel up to subMax).
 const FRAME_EPS = 0.01;
 
+// Flat run-in, one source for world, track.
+export function runIn(): Vec2[] {
+  const pts: Vec2[] = [];
+  for (let x = -10; x <= 190; x++) pts.push({ x, y: 0 });
+  return pts;
+}
+
 export class World {
   readonly league: League;
   readonly gravity: number;
@@ -290,16 +291,9 @@ export class World {
   constructor(league: League, gravityLevel: number) {
     this.league = league;
     this.gravity = GRAVITY * gravityLevel;
-    this.track = new TrackLine(World.runIn());
+    this.track = new TrackLine(runIn());
     this.bike = new Bike();
     this.restBike();
-  }
-
-  // Flat run-in the world starts on.
-  private static runIn(): Vec2[] {
-    const pts: Vec2[] = [];
-    for (let x = -10; x <= 190; x++) pts.push({ x, y: 0 });
-    return pts;
   }
 
   // Bike at rest on line, wheels on line, springs at sag.
@@ -467,7 +461,8 @@ export class World {
     const topSpin = lg.topSpeed / BIKE.wheelRadius;
     if (this.ramp > 0 && Math.abs(b.rear.spinRate) < topSpin) {
       let cap = lg.torque;
-      if (b.rear.spinRate < 0) cap = Math.min(cap, lg.power / -b.rear.spinRate);
+      const spin = Math.abs(b.rear.spinRate);
+      if (spin > 1e-6) cap = Math.min(cap, lg.power / spin);
       const tau = Math.min(lg.torque * this.ramp, cap);
       rear -= (tau * dt) / BIKE.wheelInertia; // forward spin is negative
       ft += tau;

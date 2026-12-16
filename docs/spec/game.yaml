@@ -1,6 +1,6 @@
 domain: game
 purpose: Give one endless ride in which the player gets as far as possible before a crash, with the difficulty, league and gravity of their choice.
-scope: Game reads the keys, the selector clicks, the bike state and the crash cause of physics. It writes the controls, the settings, the distance, the best distance and the restart.
+scope: Game reads the keys, the selector clicks, the bike state, the crash cause of physics and the page visibility. It writes the controls, the settings, the distance, the best distance and the restart.
 
 design:
   - part: Keys
@@ -21,7 +21,7 @@ design:
     does: >-
       A click on a level starts a new ride at once with the new settings. The click does not keep the focus, so the ride keys go on to the ride.
   - part: Ride
-    does: The page opens on a ride. The bike drops onto the flat run-in of the track and the ride starts.
+    does: The page opens on a ride. The bike starts at rest on the flat run-in of the track and the ride starts.
   - part: Distance
     does: >-
       The distance is the x of the front wheel past the start point, in whole metres.
