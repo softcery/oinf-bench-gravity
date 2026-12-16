@@ -48,7 +48,7 @@ limits:
   - The game has no sound.
 
 issues:
-  - text: The code has no bike body art, rider, selector or settings.
+  - text: The code has no bike body art and no rider.
 
 references:
   fiedler2004: Fiedler 2004. Fix Your Timestep. Gaffer On Games
