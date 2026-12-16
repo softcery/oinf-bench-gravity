@@ -77,3 +77,13 @@ rows:
       - "/execute docs/issues/game.audit.md. Proceed autonomously, do not wait for operator or ask questions. Get it done. Go ahead - thank you!"
       - "Solid, simple, clean, each finding resolved? If not, fix it up. Thx!"
       - commit:
+  - id: tracks-02-trials
+    agent: deepseek-1214
+    after: [game-fix]
+    steps:
+      - merge: main
+      - commit: "Merge main: the levels of Gravity Defied"
+      - *install
+      - "The maps do not look like those in Gravity Defied. Look at the maps from gravity defied and rebuild the procedural noise-based map generation that matches how Gravity Defied maps look and feel. This is a trials game, not a racing game. And rework difficulty tiers to be a slider, not select."
+      - *verify
+      - commit:
