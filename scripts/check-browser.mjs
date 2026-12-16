@@ -35,7 +35,7 @@ try {
     page.$$eval('.setting-row', (rows) =>
       rows.map((row) => [
         row.querySelector('.setting-title')?.textContent ?? '',
-        row.querySelector('.setting-button.selected')?.textContent ?? row.querySelector('.setting-slider')?.value ?? '',
+        row.querySelector('.setting-button.selected')?.textContent ?? '',
       ]),
     );
   const clickSetting = async (title, label) => {
@@ -44,42 +44,19 @@ try {
     await page.waitForTimeout(60);
   };
   const selectedMap = async () => Object.fromEntries(await selected());
-  const setDifficulty = async (value) => {
-    await page.locator('.setting-slider').evaluate((element, next) => {
-      element.value = String(next);
-      element.dispatchEvent(new Event('input', { bubbles: true }));
-      element.dispatchEvent(new Event('change', { bubbles: true }));
-    }, value);
-    await page.waitForTimeout(60);
-  };
 
   let levels = await selectedMap();
-  let data = await readData();
   record(
-    'the selector opens on difficulty 50, 175cc and 1G',
-    levels.Difficulty === '50' && levels.League === '175cc' && levels.Gravity === '1G' && data.difficulty === '50',
+    'the selector opens on Medium, 175cc and 1G',
+    levels.Difficulty === 'Medium' && levels.League === '175cc' && levels.Gravity === '1G',
     JSON.stringify(levels),
   );
 
-  data = await waitFor((state) => state.distance === '0' && state.best === '0');
+  let data = await waitFor((state) => state.distance === '0' && state.best === '0');
   record(
     'the ride opens with distance 0 and best 0',
     data.distance === '0' && data.best === '0',
     `distance ${data.distance}, best ${data.best}`,
-  );
-
-  await setDifficulty(80);
-  levels = await selectedMap();
-  const activeAfterSlider = await page.evaluate(() => document.activeElement?.tagName ?? '');
-  data = await readData();
-  record(
-    'the difficulty slider selects 80 and starts a new ride without keeping focus',
-    levels.Difficulty === '80' &&
-      data.difficulty === '80' &&
-      data.distance === '0' &&
-      data.best === '0' &&
-      activeAfterSlider !== 'INPUT',
-    `difficulty ${levels.Difficulty}, focus ${activeAfterSlider}`,
   );
 
   await clickSetting('Gravity', '0.75G');
@@ -138,17 +115,6 @@ try {
     `175cc ${data.best}, 220cc ${secondBest}`,
   );
 
-  await setDifficulty(50);
-  data = await waitFor((state) => Number(state.best) === 0 && state.difficulty === '50');
-  await setDifficulty(80);
-  data = await waitFor((state) => Number(state.best) === firstBest && state.difficulty === '80');
-  record(
-    'each difficulty slider value keeps its own best distance',
-    Number(data.best) === firstBest,
-    `difficulty ${data.difficulty}, best ${data.best}`,
-  );
-
-  await setDifficulty(50);
   await clickSetting('Gravity', '1G');
   await page.keyboard.down('ArrowUp');
   await page.keyboard.down('ArrowLeft');
@@ -169,7 +135,7 @@ try {
   record(
     'the ride restarts on the same track with the best distance and the selected levels',
     Number(data.best) >= bestBeforeRestart &&
-      levels.Difficulty === '50' &&
+      levels.Difficulty === 'Medium' &&
       levels.League === '175cc' &&
       levels.Gravity === '1G',
     `best ${data.best}, levels ${JSON.stringify(levels)}`,

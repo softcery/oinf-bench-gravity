@@ -1,51 +1,43 @@
 id: tracks-01
 title: endless track generator
 after: [physics-03]
-purpose: Generate one endless noise-based angular track from a seed that gets harder with distance, on the curve of the difficulty slider.
+purpose: Generate one endless angular track from a seed that gets harder with distance, on the curve of the difficulty setting.
 scope: The task builds the tracks layer. It reads the physical inputs and changes no other layer.
 
 design:
   - part: Generator
-    does: The generator starts from a seed and a slider value with the run-in. It adds noise terrain and obstacle features ahead of a given x.
+    does: The generator starts from a seed and a difficulty setting with the run-in. It adds features ahead of a given x.
   - part: Random numbers
-    does: Mulberry32 gives feature rolls, seeded lattice noise gives terrain heights, and points round to whole millimetres.
-  - part: Terrain
-    does: Broad, middle, fine and ridged noise octaves form rolling hills, crags and teeth whose amplitude grows with the slider value.
+    does: Mulberry32 from the seed, with integer output and points rounded to whole millimetres.
   - part: Features
-    does: The feature table, the continuous difficulty curve and the angular shapes of tracks.yaml.
+    does: The feature table, the difficulty curves of Easy, Medium and Hard, and the angular shapes of tracks.yaml.
   - part: Range tops
     does: The range tops of tracks.yaml, each from the league and gravity pair that limits it most.
 
 acceptance:
-  - Two tracks from one seed and one slider value give the same points.
-  - The noise terrain is angular and grows rougher and taller with the slider value.
+  - Two tracks from one seed and one difficulty setting give the same points.
+  - The track is angular and grows harder with distance. Hard gives larger features earlier than Easy.
   - Each feature kind is passable alone on 100cc at 0.5G and at 1.5G.
 
 steps:
-  - Add the seeded integer random generator, lattice noise functions and millimetre rounding to the tracks layer.
-  - Add the noise terrain with broad, middle, fine and ridged octaves and a continuous slider curve.
-  - Add the nine angular feature shapes and the feature table on top of the noise terrain.
+  - Add the seeded integer random generator and millimetre rounding to the tracks layer.
+  - Add the nine angular feature shapes, the feature table and the three difficulty curves.
   - Derive each range top from the limiting league and gravity pair.
   - Add the generator with the run-in and the extension ahead of a given point.
-  - Verify determinism, slider growth, noise shape and feature passability in headless runs.
+  - Verify determinism, harder growth and feature passability in headless runs.
 
 limits:
   - A pair of hard features in a row can still stop the bike.
-  - A steep noise rise can stop a weak league at high gravity.
 
 results:
-  - text: Mulberry32, seeded lattice noise and millimetre rounding give equal tracks from one seed and slider value.
+  - text: Mulberry32 with integer output and millimetre rounding gives equal tracks from one seed and setting.
     evidence: docs/evidence/check.txt
   - text: The generator starts with a flat run-in from 16 m behind to 16 m ahead of the start flag.
     evidence: src/tracks.ts
-  - text: The terrain mixes broad, middle, fine and ridged value noise octaves with difficulty-scaled amplitude.
+  - text: The feature table holds nine angular kinds with minimum difficulty, weight and growing ranges.
     evidence: src/tracks.ts
-  - text: The difficulty slider runs from 0 to 100 and sets a continuous curve of start level, top level and distance.
-    evidence: src/tracks.ts
-  - text: Higher slider values give larger average slope, maximum slope and terrain relief in headless runs.
+  - text: Easy, Medium and Hard curves stay ordered, and Hard starts higher and reaches its top sooner.
     evidence: docs/evidence/check.txt
-  - text: The feature table holds nine angular kinds with minimum level, weight and growing ranges.
-    evidence: src/tracks.ts
   - text: Each range top comes from the minimum over the four leagues and five gravity levels.
     evidence: src/tracks.ts
   - text: Headless runs pass every feature kind alone on 100cc at 0.5G and at 1.5G.
@@ -53,6 +45,8 @@ results:
   - text: Headless runs pass every feature kind alone for all 20 league and gravity pairs with controls.
     evidence: docs/evidence/check.txt
   - text: The track line keeps x strictly increasing in whole millimetres.
+    evidence: docs/evidence/check.txt
+  - text: Hard tracks show larger average and maximum slopes than Easy over the first 120 m for 200 seeds.
     evidence: docs/evidence/check.txt
   - text: The spike row has a base point before each apex and flat gaps between the spikes.
     evidence: docs/evidence/check.txt

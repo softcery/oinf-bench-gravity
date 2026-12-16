@@ -1,10 +1,10 @@
 import { GRAVITY_LEVELS, type GravityLevel, LEAGUES, type LeagueId } from './physical-inputs.ts';
 import { type Axis, type Bike, type Controls, FIXED_STEP, PhysicsWorld, TrackLine } from './physics.ts';
 import { Renderer, type Ride } from './render.ts';
-import { DIFFICULTY_DEFAULT, DIFFICULTY_MAX, DIFFICULTY_MIN, TrackGenerator } from './tracks.ts';
+import { type DifficultyId, TrackGenerator } from './tracks.ts';
 
 interface Settings {
-  difficulty: number;
+  difficulty: DifficultyId;
   league: LeagueId;
   gravity: GravityLevel;
 }
@@ -15,7 +15,12 @@ interface SettingOption<T> {
 }
 
 const SEED = 1;
-const DEFAULT_SETTINGS: Settings = { difficulty: DIFFICULTY_DEFAULT, league: '175cc', gravity: 1 };
+const DEFAULT_SETTINGS: Settings = { difficulty: 'medium', league: '175cc', gravity: 1 };
+const DIFFICULTY_OPTIONS: readonly SettingOption<DifficultyId>[] = [
+  { value: 'easy', label: 'Easy' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'hard', label: 'Hard' },
+];
 const LEAGUE_OPTIONS: readonly SettingOption<LeagueId>[] = [
   { value: '100cc', label: '100cc' },
   { value: '175cc', label: '175cc' },
@@ -154,43 +159,18 @@ function addSettingRow<T>(
   menu.append(row);
 }
 
-function addDifficultySlider(): void {
-  const row = document.createElement('div');
-  row.className = 'setting-row';
-  const label = document.createElement('span');
-  label.className = 'setting-title';
-  label.textContent = 'Difficulty';
-  const input = document.createElement('input');
-  input.type = 'range';
-  input.className = 'setting-slider';
-  input.min = String(DIFFICULTY_MIN);
-  input.max = String(DIFFICULTY_MAX);
-  input.step = '1';
-  input.setAttribute('aria-label', 'Difficulty');
-  const value = document.createElement('span');
-  value.className = 'setting-value';
-  input.addEventListener('input', () => {
-    applySettings({ ...settings, difficulty: Number(input.value) });
-  });
-  input.addEventListener('change', () => input.blur());
-  input.addEventListener('pointerup', () => input.blur());
-  row.append(label, input, value);
-  selectorRefreshers.push(() => {
-    const current = Math.round(settings.difficulty);
-    input.value = String(current);
-    value.textContent = String(current);
-    input.setAttribute('aria-valuetext', String(current));
-  });
-  menu.append(row);
-}
-
 function applySettings(next: Settings): void {
   settings = next;
   startNewRide();
   syncSelector();
 }
 
-addDifficultySlider();
+addSettingRow(
+  'Difficulty',
+  DIFFICULTY_OPTIONS,
+  () => settings.difficulty,
+  (difficulty) => applySettings({ ...settings, difficulty }),
+);
 addSettingRow(
   'League',
   LEAGUE_OPTIONS,
@@ -315,7 +295,6 @@ function frame(timestamp: number): void {
   }
   extendTrack();
   const message = session.world.crashCause === 'head' ? 'Crashed' : '';
-  canvas.dataset.difficulty = String(settings.difficulty);
   canvas.dataset.distance = String(session.distance);
   canvas.dataset.best = String(bestDistance);
   canvas.dataset.message = message;
