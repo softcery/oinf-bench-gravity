@@ -81,9 +81,7 @@ rows:
     agent: deepseek-1017
     after: [game-fix]
     steps:
-      - merge: main
-      - commit: "Merge main: the levels of Gravity Defied"
       - *install
-      - "The maps do not look like those in Gravity Defied. Look at the maps from gravity defied and rebuild the procedural noise-based map generation that matches how Gravity Defied maps look and feel. This is a trials game, not a racing game. And rework difficulty tiers to be a slider, not select."
+      - "The maps do not look like those in Gravity Defied. Look at the maps from gravity defied, exported to docs/ref/gravity-defied/levels.json (format in docs/ref/gravity-defied/README.md), and rebuild the procedural noise-based map generation that matches how Gravity Defied maps look and feel. This is a trials game, not a racing game. And rework difficulty tiers to be a slider, not select."
       - *verify
       - commit:
