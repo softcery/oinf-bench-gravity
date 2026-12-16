@@ -1,6 +1,6 @@
 import { GRAVITY_LEVELS, LEAGUES, type League, PHYSICAL_INPUTS } from './physical-inputs.ts';
 
-export type DifficultyId = 'easy' | 'medium' | 'hard';
+export type Difficulty = number;
 
 export interface DifficultyCurve {
   start: number;
@@ -8,11 +8,31 @@ export interface DifficultyCurve {
   distance: number;
 }
 
-export const DIFFICULTY_CURVES: Record<DifficultyId, DifficultyCurve> = {
-  easy: { start: 0, top: 0.55, distance: 1200 },
-  medium: { start: 0.15, top: 0.8, distance: 900 },
-  hard: { start: 0.4, top: 1, distance: 500 },
-};
+export const DIFFICULTY_MIN = 0;
+export const DIFFICULTY_MAX = 100;
+export const DIFFICULTY_DEFAULT = 50;
+
+function normalizeDifficulty(difficulty: number | string): number {
+  if (difficulty === 'easy') return DIFFICULTY_MIN;
+  if (difficulty === 'medium') return DIFFICULTY_DEFAULT;
+  if (difficulty === 'hard') return DIFFICULTY_MAX;
+  return clamp(Number.isFinite(difficulty) ? Number(difficulty) : DIFFICULTY_DEFAULT, DIFFICULTY_MIN, DIFFICULTY_MAX);
+}
+
+export function difficultyCurve(difficulty: number | string): DifficultyCurve {
+  const value = normalizeDifficulty(difficulty) / 100;
+  return {
+    start: 0.3 + 0.2 * value,
+    top: 0.55 + 0.45 * value,
+    distance: 240 - 80 * value,
+  };
+}
+
+export const DIFFICULTY_CURVES = {
+  easy: difficultyCurve(DIFFICULTY_MIN),
+  medium: difficultyCurve(DIFFICULTY_DEFAULT),
+  hard: difficultyCurve(DIFFICULTY_MAX),
+} as const;
 
 export type FeatureKind = 'rough' | 'climb' | 'descent' | 'stepUp' | 'stepDown' | 'pit' | 'ramp' | 'drop' | 'spikeRow';
 
@@ -131,80 +151,80 @@ export const FEATURE_TABLE: readonly FeatureSpec[] = [
   {
     kind: 'rough',
     minDifficulty: 0,
-    weight: 3,
+    weight: 1.4,
     ranges: {
       size: { min: 0.02, top: RANGE_TOPS.roughAmplitude },
-      length: { min: 1.4, top: RANGE_TOPS.featureLength * 0.75 },
+      length: { min: 1.2, top: RANGE_TOPS.featureLength * 0.75 },
     },
   },
   {
     kind: 'climb',
     minDifficulty: 0,
-    weight: 2,
+    weight: 0.9,
     ranges: {
-      size: { min: 0.09, top: RANGE_TOPS.climbSlope },
-      length: { min: 2, top: RANGE_TOPS.featureLength },
+      size: { min: 0.08, top: RANGE_TOPS.climbSlope },
+      length: { min: 1.8, top: RANGE_TOPS.featureLength },
     },
   },
   {
     kind: 'descent',
     minDifficulty: 0,
-    weight: 2,
+    weight: 0.9,
     ranges: {
       size: { min: 0.08, top: RANGE_TOPS.descentSlope },
-      length: { min: 2, top: RANGE_TOPS.featureLength },
+      length: { min: 1.8, top: RANGE_TOPS.featureLength },
     },
   },
   {
     kind: 'stepUp',
-    minDifficulty: 0.1,
-    weight: 2,
+    minDifficulty: 0.04,
+    weight: 2.2,
     ranges: {
       size: { min: 0.06, top: RANGE_TOPS.stepHeight },
-      length: { min: 0.35, top: RANGE_TOPS.featureLength * 0.18 },
+      length: { min: 0.45, top: RANGE_TOPS.featureLength * 0.48 },
     },
   },
   {
     kind: 'stepDown',
-    minDifficulty: 0.14,
-    weight: 2,
+    minDifficulty: 0.08,
+    weight: 2.2,
     ranges: {
       size: { min: 0.07, top: RANGE_TOPS.dropHeight * 0.65 },
-      length: { min: 0.35, top: RANGE_TOPS.featureLength * 0.18 },
+      length: { min: 0.45, top: RANGE_TOPS.featureLength * 0.48 },
     },
   },
   {
     kind: 'pit',
-    minDifficulty: 0.22,
-    weight: 2,
+    minDifficulty: 0.14,
+    weight: 1.8,
     ranges: {
       size: { min: 0.09, top: RANGE_TOPS.pitDepth },
-      length: { min: 0.25, top: RANGE_TOPS.featureLength * 0.18 },
+      length: { min: 0.35, top: RANGE_TOPS.featureLength * 0.38 },
     },
   },
   {
     kind: 'ramp',
-    minDifficulty: 0.28,
-    weight: 2,
+    minDifficulty: 0.2,
+    weight: 1.7,
     ranges: {
       size: { min: 0.1, top: RANGE_TOPS.rampHeight },
       angle: { min: 0.1, top: RANGE_TOPS.climbSlope },
-      length: { min: 0.2, top: RANGE_TOPS.featureLength * 0.11 },
+      length: { min: 0.3, top: RANGE_TOPS.featureLength * 0.32 },
     },
   },
   {
     kind: 'drop',
-    minDifficulty: 0.34,
-    weight: 2,
+    minDifficulty: 0.28,
+    weight: 1.8,
     ranges: {
       size: { min: 0.12, top: RANGE_TOPS.dropHeight },
-      length: { min: 0.35, top: RANGE_TOPS.featureLength * 0.2 },
+      length: { min: 0.4, top: RANGE_TOPS.featureLength * 0.42 },
     },
   },
   {
     kind: 'spikeRow',
-    minDifficulty: 0.45,
-    weight: 2,
+    minDifficulty: 0.36,
+    weight: 2.2,
     ranges: {
       size: { min: 0.05, top: RANGE_TOPS.spikeHeight },
       length: { min: 0.12, top: RANGE_TOPS.featureLength * 0.08 },
@@ -215,6 +235,10 @@ export const FEATURE_TABLE: readonly FeatureSpec[] = [
 function required<T>(value: T | undefined): T {
   if (value === undefined) throw new Error('missing value');
   return value;
+}
+
+function clamp(value: number, low: number, high: number): number {
+  return Math.max(low, Math.min(high, value));
 }
 
 function wholeMillimetres(value: number): number {
@@ -241,26 +265,63 @@ export class Mulberry32 {
     if (!Number.isInteger(limit) || limit <= 0) throw new Error('random limit must be a positive integer');
     return Math.floor((this.nextUint32() / 0x100000000) * limit);
   }
+
+  nextUnit(): number {
+    return this.nextUint32() / 0x100000000;
+  }
+}
+
+function hashLattice(seed: number, index: number, salt: number): number {
+  let value = (seed ^ Math.imul(index | 0, 0x27d4eb2d) ^ Math.imul(salt | 0, 0x165667b1)) >>> 0;
+  value = Math.imul(value ^ (value >>> 15), 0x85ebca6b);
+  value = Math.imul(value ^ (value >>> 13), 0xc2b2ae35);
+  value = (value ^ (value >>> 16)) >>> 0;
+  return value / 0x100000000;
+}
+
+export function valueNoise(x: number, seed: number, salt: number): number {
+  const cell = Math.floor(x);
+  const fraction = x - cell;
+  const eased = fraction * fraction * (3 - 2 * fraction);
+  const a = hashLattice(seed, cell, salt);
+  const b = hashLattice(seed, cell + 1, salt);
+  return (a + (b - a) * eased) * 2 - 1;
+}
+
+export function fbmNoise(x: number, seed: number, salt: number, octaves = 3, gain = 0.5): number {
+  let sum = 0;
+  let amplitude = 1;
+  let frequency = 1;
+  let norm = 0;
+  for (let i = 0; i < octaves; i += 1) {
+    sum += valueNoise(x * frequency, seed, salt + i * 19) * amplitude;
+    norm += amplitude;
+    amplitude *= gain;
+    frequency *= 2;
+  }
+  return sum / norm;
 }
 
 export class TrackGenerator {
   readonly seed: number;
-  readonly difficulty: DifficultyId;
+  readonly difficulty: number;
   #points: TrackPoint[] = [];
   #rng: Mulberry32;
   #lastX = 0;
   #lastY = 0;
   #lastKind: FeatureKind | null = null;
-  #needsJoin = false;
+  #cooldown = 0;
+  #offsetY = 0;
 
-  constructor(seed: number, difficulty: DifficultyId) {
+  constructor(seed: number, difficulty: Difficulty | string = DIFFICULTY_DEFAULT) {
     if (!Number.isFinite(seed)) throw new Error('seed is not finite');
     this.seed = Math.trunc(seed) >>> 0;
-    this.difficulty = difficulty;
+    this.difficulty = normalizeDifficulty(difficulty);
     this.#rng = new Mulberry32(this.seed);
     this.#pushPoint(-RUN_IN, 0);
     this.#pushPoint(TRACK_START_X, 0);
     this.#pushPoint(RUN_IN, 0);
+    this.#cooldown = 2;
   }
 
   get points(): readonly TrackPoint[] {
@@ -272,7 +333,7 @@ export class TrackGenerator {
   }
 
   difficultyAt(x: number): number {
-    const curve = DIFFICULTY_CURVES[this.difficulty];
+    const curve = difficultyCurve(this.difficulty);
     const progress = Math.min(1, Math.max(0, x / curve.distance));
     return curve.start + (curve.top - curve.start) * progress;
   }
@@ -280,12 +341,12 @@ export class TrackGenerator {
   extendTo(x: number): void {
     if (!Number.isFinite(x)) throw new Error('track extent is not finite');
     while (this.#lastX < x) {
-      if (this.#needsJoin) {
-        this.#appendShape(this.#joinShape());
-        this.#needsJoin = false;
-        if (this.#lastX >= x) break;
+      if (this.#cooldown <= 0 && this.#atFeatureGate()) {
+        this.#appendFeature();
+        this.#cooldown = 2.4 + this.#rng.nextUnit() * (8 - 4 * this.difficultyAt(this.#lastX));
+        continue;
       }
-      this.#appendFeature();
+      this.#appendNoiseSegment();
     }
   }
 
@@ -296,12 +357,18 @@ export class TrackGenerator {
   appendFeature(kind: FeatureKind, level = 1): void {
     const spec = FEATURE_TABLE.find((entry) => entry.kind === kind);
     if (!spec) throw new Error(`unknown feature ${kind}`);
-    this.#appendShape(this.#featureShape(spec, Math.min(1, Math.max(0, level))));
+    this.#appendShape(this.#featureShape(spec, clamp(level, 0, 1)));
+    this.#syncOffset();
   }
 
   appendFlat(length: number): void {
     if (!Number.isFinite(length) || length <= 0) throw new Error('flat length is invalid');
     this.#pushPoint(this.#lastX + length, this.#lastY);
+    this.#syncOffset();
+  }
+
+  #syncOffset(): void {
+    this.#offsetY = this.#lastY - this.#terrainHeight(this.#lastX, this.difficultyAt(this.#lastX));
   }
 
   #pushPoint(x: number, y: number): void {
@@ -322,23 +389,81 @@ export class TrackGenerator {
     }
   }
 
-  #pickFeature(difficulty: number): FeatureSpec {
-    const allowed = FEATURE_TABLE.filter((spec) => spec.minDifficulty <= difficulty && spec.kind !== this.#lastKind);
-    const pool = allowed.length > 0 ? allowed : FEATURE_TABLE.filter((spec) => spec.minDifficulty <= difficulty);
+  #terrainHeight(x: number, level: number): number {
+    if (x <= RUN_IN) return 0;
+    const distance = x - RUN_IN;
+    const ramp = clamp(distance / 8, 0, 1);
+    const envelope = ramp * ramp * (3 - 2 * ramp);
+    const broad = fbmNoise(x / 15, this.seed, 101, 3, 0.5);
+    const middle = fbmNoise(x / 4.2, this.seed, 137, 2, 0.55);
+    const fine = fbmNoise(x / 1.55, this.seed, 151, 2, 0.5);
+    const ridge = 1 - Math.abs(valueNoise(x / 2.6, this.seed, 173));
+    const teeth = 1 - Math.abs(valueNoise(x / 1.1, this.seed, 191));
+    const broadAmp = 0.8 + 2.8 * level;
+    const middleAmp = 0.25 + 1.55 * level;
+    const fineAmp = 0.05 + 0.42 * level;
+    const ridgeAmp = 0.1 + 0.68 * level;
+    const teethAmp = 0.03 + 0.28 * level;
+    return (
+      (broad * broadAmp +
+        middle * middleAmp +
+        fine * fineAmp +
+        (ridge - 0.5) * ridgeAmp * 2 +
+        (teeth - 0.5) * teethAmp * 2) *
+      envelope
+    );
+  }
+
+  #appendNoiseSegment(): void {
+    const roll = this.#rng.nextUnit();
+    const dx = 0.22 + roll * roll * 1.35;
+    const nextX = this.#lastX + dx;
+    const level = this.difficultyAt(nextX);
+    const nextY = this.#terrainHeight(nextX, level) + this.#offsetY;
+    this.#pushPoint(nextX, nextY);
+    this.#cooldown = Math.max(0, this.#cooldown - dx);
+  }
+
+  #atFeatureGate(): boolean {
+    if (this.#lastX < RUN_IN + 8) return false;
+    const level = this.difficultyAt(this.#lastX);
+    const gate = valueNoise(this.#lastX / 5.5, this.seed, 211);
+    const threshold = 0.5 - 0.35 * level;
+    if (gate <= threshold) return false;
+    return this.#rng.nextUnit() < 0.55 + 0.35 * level;
+  }
+
+  #elevationBias(kind: FeatureKind): number {
+    const high = clamp(this.#lastY / 2.5, -1, 1);
+    if (high < -0.15) {
+      if (kind === 'climb' || kind === 'stepUp' || kind === 'ramp') return 1 + -high * 1.5;
+      if (kind === 'descent' || kind === 'stepDown' || kind === 'drop') return Math.max(0.25, 1 + high);
+    }
+    if (high > 0.15) {
+      if (kind === 'descent' || kind === 'stepDown' || kind === 'drop') return 1 + high * 1.5;
+      if (kind === 'climb' || kind === 'stepUp' || kind === 'ramp') return Math.max(0.25, 1 - high);
+    }
+    return 1;
+  }
+
+  #pickFeature(level: number): FeatureSpec {
+    const allowed = FEATURE_TABLE.filter((spec) => spec.minDifficulty <= level && spec.kind !== this.#lastKind);
+    const pool = allowed.length > 0 ? allowed : FEATURE_TABLE.filter((spec) => spec.minDifficulty <= level);
+    const adjusted = pool.map((spec) => ({ spec, weight: spec.weight * this.#elevationBias(spec.kind) }));
     let total = 0;
-    for (const spec of pool) total += spec.weight;
-    let roll = this.#rng.nextInt(total);
-    for (const spec of pool) {
-      if (roll < spec.weight) return spec;
-      roll -= spec.weight;
+    for (const entry of adjusted) total += entry.weight;
+    let roll = this.#rng.nextUnit() * total;
+    for (const entry of adjusted) {
+      if (roll < entry.weight) return entry.spec;
+      roll -= entry.weight;
     }
     return required(pool[0]);
   }
 
-  #param(spec: FeatureSpec, name: string, difficulty: number): number {
+  #param(spec: FeatureSpec, name: string, level: number): number {
     const range = spec.ranges[name];
     if (!range) throw new Error(`feature ${spec.kind} has no range ${name}`);
-    const growth = 0.25 + 0.75 * Math.min(1, Math.max(0, difficulty));
+    const growth = 0.2 + 0.8 * clamp(level, 0, 1);
     const limit = range.min + (range.top - range.min) * growth;
     const roll = this.#rng.nextInt(1001) / 1000;
     return range.min + (limit - range.min) * roll;
@@ -362,51 +487,39 @@ export class TrackGenerator {
   }
 
   #appendFeature(): void {
-    const difficulty = this.difficultyAt(this.#lastX);
-    const spec = this.#pickFeature(difficulty);
-    this.#appendShape(this.#featureShape(spec, difficulty));
+    const level = this.difficultyAt(this.#lastX);
+    const spec = this.#pickFeature(level);
+    this.#appendShape(this.#featureShape(spec, level));
+    this.#syncOffset();
     this.#lastKind = spec.kind;
-    this.#needsJoin = true;
   }
 
-  #joinShape(): TrackPoint[] {
-    const length = 1.2 + this.#rng.nextInt(11) / 10;
-    const amplitude = RANGE_TOPS.roughAmplitude * (0.25 + this.#rng.nextInt(31) / 100);
-    const xs = this.#unevenLengths(length, 3);
-    return [
-      { x: 0, y: 0 },
-      { x: required(xs[0]), y: amplitude * 0.85 },
-      { x: required(xs[1]), y: -amplitude * 0.6 },
-      { x: length, y: 0 },
-    ];
-  }
-
-  #featureShape(spec: FeatureSpec, difficulty: number): TrackPoint[] {
+  #featureShape(spec: FeatureSpec, level: number): TrackPoint[] {
     switch (spec.kind) {
       case 'rough':
-        return this.#roughShape(spec, difficulty);
+        return this.#roughShape(spec, level);
       case 'climb':
-        return this.#climbShape(spec, difficulty);
+        return this.#climbShape(spec, level);
       case 'descent':
-        return this.#descentShape(spec, difficulty);
+        return this.#descentShape(spec, level);
       case 'stepUp':
-        return this.#stepUpShape(spec, difficulty);
+        return this.#stepUpShape(spec, level);
       case 'stepDown':
-        return this.#stepDownShape(spec, difficulty);
+        return this.#stepDownShape(spec, level);
       case 'pit':
-        return this.#pitShape(spec, difficulty);
+        return this.#pitShape(spec, level);
       case 'ramp':
-        return this.#rampShape(spec, difficulty);
+        return this.#rampShape(spec, level);
       case 'drop':
-        return this.#dropShape(spec, difficulty);
+        return this.#dropShape(spec, level);
       case 'spikeRow':
-        return this.#spikeRowShape(spec, difficulty);
+        return this.#spikeRowShape(spec, level);
     }
   }
 
-  #roughShape(spec: FeatureSpec, difficulty: number): TrackPoint[] {
-    const amplitude = this.#param(spec, 'size', difficulty);
-    const length = this.#param(spec, 'length', difficulty);
+  #roughShape(spec: FeatureSpec, level: number): TrackPoint[] {
+    const amplitude = this.#param(spec, 'size', level);
+    const length = this.#param(spec, 'length', level);
     const xs = this.#unevenLengths(length, 6);
     const factors = [0.85, -0.55, 1, -0.8, 0.45, 0];
     const shape: TrackPoint[] = [{ x: 0, y: 0 }];
@@ -416,9 +529,9 @@ export class TrackGenerator {
     return shape;
   }
 
-  #climbShape(spec: FeatureSpec, difficulty: number): TrackPoint[] {
-    const slope = this.#param(spec, 'size', difficulty);
-    const length = this.#param(spec, 'length', difficulty);
+  #climbShape(spec: FeatureSpec, level: number): TrackPoint[] {
+    const slope = this.#param(spec, 'size', level);
+    const length = this.#param(spec, 'length', level);
     const split = 0.35 + this.#rng.nextInt(31) / 100;
     const secondFactor = 0.6 + this.#rng.nextInt(31) / 100;
     const firstLength = length * split;
@@ -431,9 +544,9 @@ export class TrackGenerator {
     ];
   }
 
-  #descentShape(spec: FeatureSpec, difficulty: number): TrackPoint[] {
-    const slope = this.#param(spec, 'size', difficulty);
-    const length = this.#param(spec, 'length', difficulty);
+  #descentShape(spec: FeatureSpec, level: number): TrackPoint[] {
+    const slope = this.#param(spec, 'size', level);
+    const length = this.#param(spec, 'length', level);
     const split = 0.35 + this.#rng.nextInt(31) / 100;
     const secondFactor = 0.65 + this.#rng.nextInt(31) / 100;
     const firstLength = length * split;
@@ -446,9 +559,9 @@ export class TrackGenerator {
     ];
   }
 
-  #stepUpShape(spec: FeatureSpec, difficulty: number): TrackPoint[] {
-    const height = this.#param(spec, 'size', difficulty);
-    const flat = this.#param(spec, 'length', difficulty);
+  #stepUpShape(spec: FeatureSpec, level: number): TrackPoint[] {
+    const height = this.#param(spec, 'size', level);
+    const flat = this.#param(spec, 'length', level);
     const lead = flat * (0.3 + this.#rng.nextInt(31) / 100);
     const top = flat - lead;
     const face = height / STEP_FACE_SLOPE;
@@ -460,9 +573,9 @@ export class TrackGenerator {
     ];
   }
 
-  #stepDownShape(spec: FeatureSpec, difficulty: number): TrackPoint[] {
-    const height = this.#param(spec, 'size', difficulty);
-    const flat = this.#param(spec, 'length', difficulty);
+  #stepDownShape(spec: FeatureSpec, level: number): TrackPoint[] {
+    const height = this.#param(spec, 'size', level);
+    const flat = this.#param(spec, 'length', level);
     const lead = flat * (0.3 + this.#rng.nextInt(31) / 100);
     const landing = flat - lead;
     const face = height / STEP_DOWN_SLOPE;
@@ -474,9 +587,9 @@ export class TrackGenerator {
     ];
   }
 
-  #pitShape(spec: FeatureSpec, difficulty: number): TrackPoint[] {
-    const depth = this.#param(spec, 'size', difficulty);
-    const bottom = this.#param(spec, 'length', difficulty);
+  #pitShape(spec: FeatureSpec, level: number): TrackPoint[] {
+    const depth = this.#param(spec, 'size', level);
+    const bottom = this.#param(spec, 'length', level);
     const downSlope = RANGE_TOPS.descentSlope * (0.65 + this.#rng.nextInt(31) / 100);
     const upSlope = RANGE_TOPS.climbSlope * (0.65 + this.#rng.nextInt(31) / 100);
     const downRun = depth / downSlope;
@@ -489,10 +602,10 @@ export class TrackGenerator {
     ];
   }
 
-  #rampShape(spec: FeatureSpec, difficulty: number): TrackPoint[] {
-    const height = this.#param(spec, 'size', difficulty);
-    const slope = this.#param(spec, 'angle', difficulty);
-    const crest = this.#param(spec, 'length', difficulty);
+  #rampShape(spec: FeatureSpec, level: number): TrackPoint[] {
+    const height = this.#param(spec, 'size', level);
+    const slope = this.#param(spec, 'angle', level);
+    const crest = this.#param(spec, 'length', level);
     const lead = crest * (0.5 + this.#rng.nextInt(51) / 100);
     const upRun = height / slope;
     const dropRun = height / RAMP_DROP_SLOPE;
@@ -505,9 +618,9 @@ export class TrackGenerator {
     ];
   }
 
-  #dropShape(spec: FeatureSpec, difficulty: number): TrackPoint[] {
-    const height = this.#param(spec, 'size', difficulty);
-    const landing = this.#param(spec, 'length', difficulty);
+  #dropShape(spec: FeatureSpec, level: number): TrackPoint[] {
+    const height = this.#param(spec, 'size', level);
+    const landing = this.#param(spec, 'length', level);
     const lead = landing * (0.3 + this.#rng.nextInt(31) / 100);
     const face = height / DROP_SLOPE;
     return [
@@ -518,10 +631,10 @@ export class TrackGenerator {
     ];
   }
 
-  #spikeRowShape(spec: FeatureSpec, difficulty: number): TrackPoint[] {
-    const height = this.#param(spec, 'size', difficulty);
-    const gapBase = this.#param(spec, 'length', difficulty);
-    const count = difficulty >= 0.5 ? 3 : 2;
+  #spikeRowShape(spec: FeatureSpec, level: number): TrackPoint[] {
+    const height = this.#param(spec, 'size', level);
+    const gapBase = this.#param(spec, 'length', level);
+    const count = 2 + Math.min(3, Math.floor(level * 4 + this.#rng.nextUnit() * 1.5));
     const shape: TrackPoint[] = [{ x: 0, y: 0 }];
     let x = 0;
     for (let i = 0; i < count; i += 1) {
@@ -540,7 +653,7 @@ export class TrackGenerator {
   }
 }
 
-export function generateTrack(seed: number, difficulty: DifficultyId, toX = 200): readonly TrackPoint[] {
+export function generateTrack(seed: number, difficulty: Difficulty | string, toX = 200): readonly TrackPoint[] {
   const generator = new TrackGenerator(seed, difficulty);
   generator.extendTo(toX);
   return generator.points;
@@ -548,7 +661,7 @@ export function generateTrack(seed: number, difficulty: DifficultyId, toX = 200)
 
 export function generateFeatureTrack(
   kind: FeatureKind,
-  difficulty: DifficultyId,
+  difficulty: Difficulty | string,
   seed = 1,
   runOut = 12,
 ): readonly TrackPoint[] {

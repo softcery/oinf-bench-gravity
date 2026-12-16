@@ -1,6 +1,6 @@
 domain: architecture
 purpose: Run one motorbike trials game in the browser, with a physics feel that stays the same on each machine and display.
-scope: The game reads the keyboard and the selector clicks. It writes the canvas frames and the selector.
+scope: The game reads the keyboard and the selector inputs. It writes the canvas frames and the selector.
 
 design:
   - part: Layers

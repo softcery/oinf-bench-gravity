@@ -1,31 +1,43 @@
 domain: tracks
 purpose: Generate one endless angular track that gets harder with distance, with no track drawn by hand.
-scope: Tracks reads the seed, the difficulty setting and the physical inputs of the bike. It writes the track line ahead of the bike.
+scope: Tracks reads the seed, the difficulty slider value and the physical inputs of the bike. It writes the track line ahead of the bike.
 
 design:
   - part: Seed
-    does: One fixed 32-bit seed names the track. A seeded mulberry32 generator gives each random number, so each ride gets the same track.
+    does: >-
+      One fixed 32-bit seed names the track. A seeded mulberry32 generator gives feature rolls, and seeded lattice noise gives terrain heights.
+      The same seed and slider value give the same points.
   - part: Growth
     does: >-
       The track starts with a flat run-in from 16 m behind to 16 m ahead of the start point. The start point holds the start flag.
-      The generator adds features ahead of the bike before it comes into view.
+      The generator adds terrain and features ahead of the bike before they come into view.
   - part: Difficulty
     does: >-
-      The difficulty rises with distance from a start level to a top level that it then keeps. The difficulty setting sets the start level, the top level and the distance to the top.
-      Easy stays below Medium. Hard starts above Medium and gets to its top sooner. Each setting keeps the seed, so one setting always gives one track.
-  - part: Feature table
+      The difficulty slider runs from 0 to 100 in whole steps. A curve sets the start level, the top level and the distance to the top.
+      A higher slider value raises the start and top levels and shortens the distance to the top.
+      Each slider value keeps the seed, so one value always gives one track.
+  - part: Noise terrain
     does: >-
-      One table lists the feature kinds. They are rough ground, climb, descent, step up, step down, pit, ramp, drop and spike row.
-      Each kind has a minimum difficulty, a weight and parameter ranges that grow with the difficulty.
+      The generator builds terrain height from seeded value noise in broad, middle, fine and ridged octaves.
+      Broad octaves shape rolling hills, and fine and ridged octaves make crags and teeth. Amplitude and roughness grow with difficulty.
+      Points sample the terrain at uneven spacing, so the line is a chain of straight segments.
+  - part: Obstacle features
+    does: >-
+      A weighted table lists rough ground, climb, descent, step up, step down, pit, ramp, drop and spike row.
+      Each kind has a minimum level, a weight and parameter ranges that grow with difficulty.
+      Features insert on the noise terrain and continue from its last height.
   - part: Range tops
     does: >-
-      The generator derives the top of each range from what the bike can do. Each top comes from the league and gravity pair that limits it most.
+      The generator derives the top of each feature range from what the bike can do. Each top comes from the league and gravity pair that limits it most.
       So each feature is passable alone with each league and gravity. The track does not depend on the league or the gravity.
   - part: Sequence
-    does: The generator picks features by weight among the kinds that the difficulty allows. It does not pick one kind twice in a row.
+    does: >-
+      The generator alternates noise terrain with obstacle features chosen by weight among allowed kinds. It does not pick one kind twice in a row.
+      The choice favours climbs on low ground and drops on high ground, so the elevation stays bounded.
   - part: Feature shape
     does: >-
-      Each feature is built from straight segments of uneven length with sudden changes of slope. A short rough piece joins two features.
+      Each feature is built from straight segments of uneven length with sudden changes of slope.
+      The noise terrain also forms straight segments between its uneven sample points.
   - part: Rounding
     does: The generator uses integer random numbers and rounds each point to whole millimetres. The same seed gives the same points on each browser engine.
 
@@ -33,10 +45,12 @@ rules:
   - Do not draw, edit or store the points of a track. The generator gives them.
   - Do not build a feature from smooth curves, sine waves or many equal small segments.
   - The line keeps x strictly increasing.
+  - The same seed and slider value give the same track on each engine.
 
 limits:
   - The range tops make each feature passable alone. A pair of hard features in a row can still stop the bike.
-  - On Easy with a strong league, the track is far below what the bike can do.
+  - On the lowest slider value with a strong league, the track is far below what the bike can do.
+  - A steep noise rise can stop a weak league at high gravity.
 
 issues: []
 
