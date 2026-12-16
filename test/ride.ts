@@ -11,17 +11,6 @@ import {
   step,
   type World,
 } from '../src/physics.ts';
-import {
-  builder,
-  buildFeature,
-  createTrack,
-  type Draw,
-  type Kind,
-  nextRandom,
-  SEED,
-  TOPS,
-  type Tops,
-} from '../src/tracks.ts';
 
 export type LeagueName = keyof typeof LEAGUES;
 export const LEAGUE_NAMES = Object.keys(LEAGUES) as LeagueName[];
@@ -80,31 +69,97 @@ export const rider =
     };
   };
 
-// run-in, one feature at difficulty 1, flat run-out
-export function course(kind: Kind, draw: Draw, tops: Readonly<Tops> = TOPS): { points: Vec[]; end: number } {
-  const t = createTrack(SEED, 'Hard');
-  const b = builder(t, draw);
-  b.to(5000, 0);
-  buildFeature(t, kind, 1, draw, tops);
-  const end = t.x / 1000;
-  b.to(40000, 0);
-  return { points: t.points, end };
+const ACTIONS: Controls[] = [1, 0, -1].flatMap((throttle) =>
+  [0, 1, -1].map((lean) => ({ throttle, lean }) as Controls),
+);
+
+function clone(w: World): World {
+  const { track, ...rest } = w;
+  return { ...structuredClone(rest), track };
 }
 
-export function passes(points: Vec[], end: number, league: LeagueName, gravity: number, speed: number): boolean {
-  const w = createWorld(points, LEAGUES[league], gravity, 0);
-  const drive = rider(speed);
-  for (let i = 0; i < 40 / STEP && !w.crash; i++) {
-    step(w, drive(w));
-    if (w.bike.frame.x > end + 8) return true;
+export interface Plan {
+  pass: boolean;
+  // m, frame x at the end
+  far: number;
+}
+
+// how the search ranks states: progress less weight times the frame angle and spin past a free part
+export interface Style {
+  weight: number;
+  // rad, and rad/s is three times it
+  free: number;
+}
+
+// skilled rider: beam search over the nine controls, held 0.1 s each. Keeps the states of best rank,
+// one per cell of position, angle, spin and speed.
+export function plan(
+  points: Vec[],
+  x: number,
+  goal: number,
+  league: LeagueName,
+  gravity: number,
+  style: Style,
+  limit = 60,
+): Plan {
+  const { weight, free } = style;
+  const BEAM = 24;
+  const HOLD = 24;
+  let states = [{ w: createWorld(points, LEAGUES[league], gravity, x), score: 0 }];
+  let far = x;
+  let gain = 0;
+  for (let t = 0; (t - gain) * HOLD * STEP < 8 && t * HOLD * STEP < limit; t++) {
+    const next: typeof states = [];
+    for (const s of states) {
+      for (const controls of ACTIONS) {
+        const w = clone(s.w);
+        for (let i = 0; i < HOLD && !w.crash; i++) step(w, controls);
+        const f = w.bike.frame;
+        if (w.crash) continue;
+        if (f.x > goal) return { pass: true, far: f.x };
+        const tilt = Math.max(0, Math.abs(f.angle) - free) + Math.max(0, Math.abs(f.spin) - 3 * free) / 3;
+        next.push({ w, score: f.x - weight * tilt });
+      }
+    }
+    const cells = new Map<string, (typeof next)[number]>();
+    for (const s of next) {
+      const f = s.w.bike.frame;
+      const key = [f.x / 0.25, f.angle / 0.3, f.spin / 1.5, f.vx / 1.5, f.vy / 1.5].map(Math.round).join();
+      if ((cells.get(key)?.score ?? -Infinity) < s.score) cells.set(key, s);
+    }
+    states = [...cells.values()].sort((a, b) => b.score - a.score).slice(0, BEAM);
+    if (!states.length) break;
+    const best = Math.max(...states.map((s) => s.w.bike.frame.x));
+    if (best > far + 0.05) {
+      far = best;
+      gain = t;
+    }
   }
-  return false;
+  return { pass: false, far };
 }
 
-export const TOP_DRAW: Draw = (_lo, hi) => hi;
+// pure progress first. Weight with no free part stalls on lifted front wheel; with free part, tilts too far
+export const STYLES: readonly Style[] = [
+  { weight: 0, free: 0 },
+  { weight: 0.3, free: 0.3 },
+  { weight: 0.3, free: 0 },
+  { weight: 0.6, free: 0.3 },
+];
 
-// mulberry32 draws from seed, apart from track seed
-export function seededDraw(seed: number): Draw {
-  const state = { state: seed };
-  return (lo, hi) => lo + Math.floor((nextRandom(state) * (hi - lo + 1)) / 2 ** 32);
+// skilled rider passes: any style of the search
+export function passes(points: Vec[], x: number, goal: number, league: LeagueName, gravity: number): Plan {
+  let far = x;
+  for (const style of STYLES) {
+    const p = plan(points, x, goal, league, gravity, style);
+    if (p.pass) return p;
+    far = Math.max(far, p.far);
+  }
+  return { pass: false, far };
+}
+
+// m: window of the line from x, after a flat run-in of 12 m at the height of x
+export function window(points: readonly Vec[], x: number): Vec[] {
+  const first = points.findIndex((p) => p.x >= x);
+  const at = points[first] as Vec;
+  return [{ x: at.x - 12, y: at.y }, ...points.slice(first)];
 }

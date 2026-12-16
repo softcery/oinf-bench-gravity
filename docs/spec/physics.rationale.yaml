@@ -237,7 +237,7 @@ risks:
   - risk: Real spring rates make the wheels shake at the fixed step.
     effect: The bike looks like it vibrates. Stronger damping or more substeps fix it.
   - risk: Real grip and torque let the bike climb each slope.
-    effect: The tracks become easy. The track generator limits each slope by the weakest league and the strongest gravity.
+    effect: The tracks become easy. The difficulty setting of the track generator raises the slopes, and the top setting asks for the top league.
   - risk: The real model does not give the feel of the original game.
     effect: The fix goes into the model or into a derived input. The sourced inputs stay.
 

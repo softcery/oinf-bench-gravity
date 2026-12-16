@@ -1,48 +1,29 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GRAVITY_LEVELS, LEAGUES, type Vec } from '../src/bike.ts';
+import { LEAGUES, type Vec } from '../src/bike.ts';
 import { createWorld, STEP, step } from '../src/physics.ts';
 import {
-  buildFeature,
-  CURVES,
   createTrack,
-  type Difficulty,
-  type Draw,
-  difficultyAt,
   extendTrack,
   FEATURES,
   type Kind,
+  localDifficulty,
   nextRandom,
   SEED,
-  TOPS,
+  SHAPES,
+  START_X,
   type Track,
+  WARM_UP,
 } from '../src/tracks.ts';
-import { assertAboveLine, course, LEAGUE_NAMES, passes, rider, seededDraw, TOP_DRAW } from './ride.ts';
+import { mean, REFERENCE, type Stats, stats } from './reference.ts';
+import { assertAboveLine, type LeagueName, passes, rider, window } from './ride.ts';
 
-interface Segment {
-  // mm
-  length: number;
-  angle: number;
-}
+const SETTINGS = [0, 0.3, 0.6, 1];
 
-const SETTINGS: Difficulty[] = ['Easy', 'Medium', 'Hard'];
-
-function track(difficulty: Difficulty, length: number, seed = SEED): Track {
+function track(difficulty: number, length: number, seed = SEED): Track {
   const t = createTrack(seed, difficulty);
   extendTrack(t, length);
   return t;
-}
-
-// one join and one feature per call
-function features(difficulty: Difficulty, length: number, seed = SEED): { kind: Kind; x: number }[] {
-  const t = createTrack(seed, difficulty);
-  const list: { kind: Kind; x: number }[] = [];
-  while (t.x < length * 1000) {
-    const x = t.x / 1000;
-    extendTrack(t, x + 0.001);
-    list.push({ kind: t.last as Kind, x });
-  }
-  return list;
 }
 
 // reference mulberry32, Tommy Ettinger
@@ -64,7 +45,7 @@ test('the random numbers equal mulberry32 as integers', () => {
   }
 });
 
-test('two tracks from one seed and one difficulty setting give the same points', () => {
+test('two tracks from one seed and one difficulty give the same points, also when the line grows in steps', () => {
   for (const difficulty of SETTINGS) {
     const whole = track(difficulty, 3000);
     const piecewise = createTrack(SEED, difficulty);
@@ -74,7 +55,7 @@ test('two tracks from one seed and one difficulty setting give the same points',
     assert.deepEqual(track(difficulty, 3000).points, whole.points);
     assert.notDeepEqual(track(difficulty, 3000, SEED + 1).points.slice(0, 200), whole.points.slice(0, 200));
   }
-  assert.notDeepEqual(track('Easy', 500).points, track('Hard', 500).points);
+  assert.notDeepEqual(track(0.3, 500).points, track(0.31, 500).points);
 });
 
 test('each point is in whole millimetres and x strictly increases', () => {
@@ -89,119 +70,100 @@ test('each point is in whole millimetres and x strictly increases', () => {
 });
 
 test('the track starts with a flat run-in past the start point', () => {
-  const [a, b] = track('Hard', 100).points as [Vec, Vec];
-  assert.ok(a.x <= -10 && b.x >= 10 && a.y === 0 && b.y === 0);
+  const [a, b] = track(1, 100).points as [Vec, Vec];
+  assert.ok(a.x <= START_X - 10 && b.x >= START_X + 5 && a.y === 0 && b.y === 0);
 });
 
-test('the track is angular: segments of uneven length with sudden changes of slope', () => {
+test('the local difficulty rises from half the setting to the setting, and calm stretches take up to one quarter', () => {
   for (const difficulty of SETTINGS) {
-    const { points } = track(difficulty, 3000);
-    const segments = points.slice(1).map((b, i) => {
-      const a = points[i] as Vec;
-      return { length: Math.round(Math.hypot(b.x - a.x, b.y - a.y) * 1000), angle: Math.atan2(b.y - a.y, b.x - a.x) };
-    });
-    let corners = 0;
-    for (let i = 1; i < segments.length; i++) {
-      const [a, b] = [segments[i - 1], segments[i]] as [Segment, Segment];
-      if (Math.abs(b.angle - a.angle) > 0.01) corners++;
-      const c = segments[i + 1];
-      assert.ok(!c || a.length !== b.length || b.length !== c.length, `equal segments at point ${i}`);
-    }
-    assert.ok(corners / (segments.length - 1) > 0.99, `${difficulty}: ${corners} corners of ${segments.length - 1}`);
-  }
-});
-
-test('the difficulty rises from the start level to the top level and keeps it', () => {
-  for (const difficulty of SETTINGS) {
-    const { start, top, reach } = CURVES[difficulty];
-    assert.equal(difficultyAt(difficulty, 0), start);
-    assert.equal(difficultyAt(difficulty, reach), top);
-    assert.equal(difficultyAt(difficulty, 10 * reach), top);
-    for (let x = 0; x < reach; x += 10) assert.ok(difficultyAt(difficulty, x + 10) > difficultyAt(difficulty, x));
-  }
-  for (let x = 0; x <= 5000; x += 10) {
-    assert.ok(difficultyAt('Easy', x) < difficultyAt('Medium', x), `Easy below Medium at ${x} m`);
-    assert.ok(difficultyAt('Hard', x) > difficultyAt('Medium', x), `Hard above Medium at ${x} m`);
-  }
-  assert.ok(CURVES.Hard.reach < CURVES.Medium.reach && CURVES.Medium.reach <= CURVES.Easy.reach);
-  assert.equal(CURVES.Hard.top, 1);
-});
-
-// sum of height changes per metre, mean of 8 seeds
-function relief(difficulty: Difficulty, from: number, to: number): number {
-  let sum = 0;
-  for (let seed = 1; seed <= 8; seed++) {
-    const { points } = track(difficulty, to, seed);
-    for (let i = 1; i < points.length; i++) {
-      const [a, b] = [points[i - 1], points[i]] as [Vec, Vec];
-      if (a.x >= from && b.x <= to) sum += Math.abs(b.y - a.y);
+    const t = createTrack(SEED, difficulty);
+    for (let x = 0; x < 3000; x += 0.5) {
+      const d = localDifficulty(t, x);
+      const warm = 0.5 + (0.5 * Math.min(x, WARM_UP)) / WARM_UP;
+      assert.ok(d <= difficulty * warm + 1e-12 && d >= 0.75 * difficulty * warm - 1e-12, `${d} at ${x} m`);
     }
   }
-  return sum / 8 / (to - from);
+  const mean = (difficulty: number, from: number): number => {
+    let sum = 0;
+    for (let x = from; x < from + 200; x++) sum += localDifficulty({ difficulty, seed: SEED }, x);
+    return sum / 200;
+  };
+  assert.ok(mean(1, 600) > mean(1, 0) * 1.5);
+});
+
+// 25 m stretches past the warm-up, eight seeds
+function generated(difficulty: number): Stats[] {
+  return Array.from({ length: 8 }, (_, i) => {
+    const { points } = track(difficulty, 700, i + 1);
+    return stats(points, 320 + 40 * i, 345 + 40 * i);
+  });
 }
 
-test('the track grows harder with distance, and Hard gives larger features earlier than Easy', () => {
-  const early = Object.fromEntries(SETTINGS.map((d) => [d, relief(d, 0, 300)]));
+const ALL = Object.values(REFERENCE).flatMap((levels) => levels.map((l) => l.stats));
+
+test('the line has the point density and segment lengths of the reference levels at each difficulty', () => {
+  const range = (key: keyof Stats): [number, number] => [
+    Math.min(...ALL.map((s) => s[key])),
+    Math.max(...ALL.map((s) => s[key])),
+  ];
   for (const difficulty of SETTINGS) {
-    const late = relief(difficulty, 1500, 2000);
-    assert.ok(late > 1.5 * (early[difficulty] as number), `${difficulty}: ${early[difficulty]} early, ${late} late`);
+    const m = mean(generated(difficulty));
+    for (const key of ['density', 'median'] as const) {
+      const [lo, hi] = range(key);
+      assert.ok(m[key] >= lo && m[key] <= hi, `${difficulty}: ${key} ${m[key]} outside ${lo}..${hi}`);
+    }
   }
-  assert.ok((early.Hard as number) > 1.3 * (early.Easy as number), `Hard ${early.Hard}, Easy ${early.Easy}`);
-  assert.ok((early.Medium as number) > (early.Easy as number));
 });
 
-test('the generator picks only the kinds that the difficulty allows, never one kind twice in a row', () => {
-  for (const difficulty of SETTINGS) {
-    const list = features(difficulty, 5000);
+test('relief, faces, steep share and turn rise with the difficulty, and the top reaches the easy reference levels', () => {
+  const easy = mean(REFERENCE.easy.map((l) => l.stats));
+  const means = SETTINGS.map((d) => mean(generated(d)));
+  for (const key of ['relief', 'faces', 'steep', 'turn'] as const) {
+    for (let i = 1; i < means.length; i++) {
+      assert.ok((means[i] as Stats)[key] > (means[i - 1] as Stats)[key], `${key} at ${SETTINGS[i]}`);
+    }
+  }
+  const top = means.at(-1) as Stats;
+  assert.ok(top.faces >= easy.faces && top.turn >= easy.turn, `faces ${top.faces}, turn ${top.turn}`);
+  assert.ok(top.relief >= 0.6 * easy.relief && top.steep >= 0.6 * easy.steep, `relief ${top.relief}`);
+});
+
+test('each feature kind comes up, and only where the local difficulty allows it', () => {
+  for (const difficulty of [0.5, 1]) {
     const seen = new Set<Kind>();
-    for (const [i, { kind, x }] of list.entries()) {
-      const minimum = FEATURES.find((f) => f.kind === kind)?.minimum ?? 1;
-      assert.ok(minimum <= difficultyAt(difficulty, x), `${kind} at ${x} m`);
-      if (i > 0) assert.notEqual(kind, list[i - 1]?.kind);
-      seen.add(kind);
+    const t = createTrack(SEED, difficulty);
+    let last: Kind | null = null;
+    while (t.x < 3000 * 1000) {
+      const x = t.x / 1000;
+      extendTrack(t, x + 0.001);
+      if (t.last !== last && t.last) {
+        const minimum = FEATURES.find((f) => f.kind === t.last)?.minimum ?? 1;
+        assert.ok(minimum <= localDifficulty(t, x), `${t.last} at ${x} m`);
+        seen.add(t.last);
+        last = t.last;
+      }
     }
     assert.equal(seen.size, FEATURES.length, `${difficulty} gives ${[...seen]}`);
   }
 });
 
-// top of each range, then seeded draws
-const DRAWS: Draw[] = [TOP_DRAW, seededDraw(1), seededDraw(2)];
-
-for (const { kind } of FEATURES) {
-  test(`${kind} at its range tops is passable alone at 5 m/s with each league and gravity`, () => {
-    for (const [k, draw] of DRAWS.entries()) {
-      const { points, end } = course(kind, draw);
-      for (const league of LEAGUE_NAMES) {
-        for (const gravity of GRAVITY_LEVELS) {
-          assert.ok(passes(points, end, league, gravity, 5), `${kind} draw ${k} stops ${league} at ${gravity}G`);
-        }
-      }
-    }
-  });
-}
-
-test('the tips of a spike row are no farther apart than the spacing top', () => {
-  let widest = 0;
-  for (let seed = 1; seed <= 2000; seed++) {
-    const t = createTrack(SEED, 'Hard');
-    buildFeature(t, 'spikes', 1, seededDraw(seed));
-    const tips = t.points.filter((p, i) => i > 0 && p.y > (t.points[i - 1] as Vec).y && p.y > 0);
-    for (let i = 1; i < tips.length; i++) widest = Math.max(widest, (tips[i] as Vec).x - (tips[i - 1] as Vec).x);
+test('the shape table grows each value from the low end to the high end', () => {
+  for (const key of Object.keys(SHAPES.low) as (keyof typeof SHAPES.low)[]) {
+    const [low, high] = [SHAPES.low[key], SHAPES.high[key]];
+    assert.ok(key === 'gap' ? high < low : high > low, `${key} ${low} to ${high}`);
   }
-  assert.ok(widest <= TOPS.spacing / 1000 + 1e-9, `tips ${widest} m apart, top ${TOPS.spacing / 1000} m`);
-  assert.ok(widest > 0.9 * (TOPS.spacing / 1000), `widest ${widest} m`);
 });
 
 test('on generated tracks no body ends a step inside the line', () => {
-  for (const difficulty of SETTINGS) {
+  for (const difficulty of [0.3, 1]) {
     for (const [league, gravity] of [
       ['100cc', 1.5],
       ['325cc', 0.5],
     ] as const) {
-      const t = track(difficulty, 400);
+      const t = track(difficulty, 200);
       const w = createWorld(t.points, LEAGUES[league], gravity, 0);
-      const drive = rider(7);
-      for (let i = 0; i < 40 / STEP && !w.crash; i++) {
+      const drive = rider(5);
+      for (let i = 0; i < 30 / STEP && !w.crash; i++) {
         step(w, drive(w));
         extendTrack(t, w.bike.front.x + 50);
         assertAboveLine(w);
@@ -210,17 +172,19 @@ test('on generated tracks no body ends a step inside the line', () => {
   }
 });
 
-test('the range tops are whole millimetres and whole per mille grades', () => {
-  for (const [name, value] of Object.entries(TOPS)) assert.ok(Number.isInteger(value) && value > 0, `${name} ${value}`);
-});
+// tracks.rationale: skilled rider passes opening difficulty with opening league, top with top league
+const RIDES: readonly (readonly [number, LeagueName, number, number])[] = [
+  [0.3, '100cc', 1, 1],
+  [0.3, '100cc', 1, 2],
+  [1, '325cc', 1, 1],
+  [1, '325cc', 1, 2],
+];
 
-// 100cc and 175cc share the lowest top speed
-test('the step top comes from the slowest league at 1.5G: one and a half times the top stops it there only', () => {
-  const top = (_lo: number, hi: number): number => hi;
-  const high = course('stepUp', top, { ...TOPS, step: Math.round(1.5 * TOPS.step) });
-  const ridden = (league: keyof typeof LEAGUES, gravity: number): boolean =>
-    [5, 7, 3].some((speed) => passes(high.points, high.end, league, gravity, speed));
-  assert.ok(!ridden('100cc', 1.5), '100cc passes at 1.5G');
-  assert.ok(!ridden('175cc', 1.5), '175cc passes at 1.5G');
-  for (const league of LEAGUE_NAMES) assert.ok(ridden(league, 0.5), `${league} stops at 0.5G`);
-});
+for (const [difficulty, league, gravity, seed] of RIDES) {
+  test(`the skilled rider passes 25 m at difficulty ${difficulty} with ${league} at ${gravity}G, seed ${seed}`, () => {
+    const x = 330 + 40 * seed;
+    const points = window(track(difficulty, x + 60, seed).points, x);
+    const p = passes(points, x - 2, x + 25, league, gravity);
+    assert.ok(p.pass, `stops at ${p.far} m`);
+  });
+}

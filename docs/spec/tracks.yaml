@@ -1,53 +1,73 @@
 domain: tracks
-purpose: Generate one endless angular track that gets harder with distance, with no track drawn by hand.
-scope: Tracks reads the seed, the difficulty setting and the physical inputs of the bike. It writes the track line ahead of the bike.
+purpose: Generate one endless trials line that looks and rides like the levels of Gravity Defied, at the difficulty that the player sets.
+scope: Tracks reads the seed and the difficulty setting. It writes the track line ahead of the bike.
 
 design:
   - part: Seed
-    does: One fixed 32-bit seed names the track. A seeded mulberry32 generator gives each random number, so each ride gets the same track.
-  - part: Growth
     does: >-
-      The track starts with a flat run-in from 20 m behind to 15 m past the start point. The flag stands at the start point, and the distance counts from it.
-      The generator adds features ahead of the bike before it comes into view.
+      One fixed 32-bit seed names the track. A seeded mulberry32 generator gives each random number, and a hash of the seed gives each noise value.
+      So each ride with one setting gets the same track, and two settings share the large shapes of the line.
+  - part: Run-in
+    does: >-
+      The track starts with a flat run-in from 20 m behind to 6 m past the start point. The flag stands at the start point, and the distance counts from it.
+      Over the next 10 m the noise fades in from zero. The generator adds the line ahead of the bike before it comes into view.
   - part: Difficulty
     does: >-
-      The difficulty rises with distance from a start level to a top level that it then keeps. The difficulty setting sets the start level, the top level and the distance to the top.
-      Easy stays below Medium. Hard starts above Medium and gets to its top sooner. Each setting keeps the seed, so one setting always gives one track.
-  - part: Feature table
+      The setting is a number from 0 to 1. The local difficulty rises from half of the setting at the start point to the full setting at 300 m.
+      A slow noise channel lowers it by up to one quarter in calm stretches, as the reference levels alternate hard and calm parts.
+  - part: Shape table
     does: >-
-      One table lists the feature kinds. They are rough ground, climb, descent, step up, step down, pit, ramp, drop and spike row.
-      Each kind has a minimum difficulty, a weight and parameter ranges that grow with the difficulty. At the top difficulty, each range reaches its range top.
-  - part: Range tops
+      One table gives each shape value at local difficulty 0 and at local difficulty 1, and the generator blends them linearly.
+      The values are the octave sizes, the slope limits, the riser heights, the share of terraces, the feature spacing and the feature sizes.
+  - part: Base line
     does: >-
-      The generator derives the top of each range from what the bike can do. Each top comes from the league and gravity pair that limits it most.
-      The climb top is the slope on which the wheel torque holds the bike, capped by the grip of the rear wheel. The descent top keeps the centre of mass of the whole bike behind the front wheel.
-      The step top is the height that the bike rises from its top speed, less the speed that it loses into the corner. A spike is a step for one wheel.
-      The step down top tilts the bike no more than the descent top. The drop top is the fall that lands the bike no faster than its top speed.
-      The spike spacing keeps a wheel between two tips no deeper than the step that the wheel climbs from rest.
-      That step comes from the contact angle at which the drive or the grip lifts half the weight from rest.
-      Each range top is a fixed share of its limit, so each feature is passable alone with each league and gravity. The track does not depend on the league or the gravity.
-  - part: Sequence
-    does: The generator picks features by weight among the kinds that the difficulty allows. It does not pick one kind twice in a row.
-  - part: Feature shape
+      The target height is a sum of noise octaves. Gradient noise of 14 m wavelength gives round hills.
+      Value noise with straight lines between lattice points gives corners at 3.2 m and 1.1 m wavelength. A ridged octave of 6 m gives saw teeth where a slow channel is high.
+    cite: [perlin1985]
+  - part: Segments
     does: >-
-      Each feature is built from straight segments of uneven length with sudden changes of slope. Rough ground goes above and below its base in turn.
-      A drop and a ramp end in a flat landing. A short rough piece joins two features.
-      In a spike row, each distance from tip to tip stays within the spacing top.
+      Each segment has a random length, as in the reference levels. Most are 0.2 to 0.8 m long, one in ten is shorter and the rest are up to 1.6 m.
+      The segment goes toward the target height, within the grade limits up and down and within the climb limit over the last 5 m.
+    cite: [gd2004]
+  - part: Terraces and cliffs
+    does: >-
+      Where a slow noise channel passes a threshold, the generator rounds the target height to whole terrace steps. It gives flats and near-vertical risers, as in stepped reference levels.
+      Where the target falls faster than the down grade limit allows, the line drops as a cliff, which the bike jumps.
+  - part: Landing
+    does: >-
+      After each riser or feature, the ground stays calm for a length that grows with the height of the face. A rise gets a longer landing than a drop.
+  - part: Features
+    does: >-
+      At a random spacing around the mean of the shape table, the generator adds one feature. It picks by weight among the kinds that the local difficulty allows, and not the same kind twice in a row.
+      The kinds are pit, slot, chasm, spike row, block, kicker chain and peak.
+  - part: Feature shapes
+    does: >-
+      A pit has vertical walls and a flat floor that the bike climbs out of. A slot is deep and narrower than a wheel, so the wheel rolls over it.
+      A chasm is deep, and the bike jumps it to a lip that is no higher. A spike row has sharp tips. A block is a riser up, a flat top and a riser down.
+      A kicker is a ramp with a face down, in a chain of saw teeth. A peak is a sharp hill of two segments up and two down.
   - part: Rounding
     does: >-
-      The generator uses integer random numbers and rounds each point to whole millimetres. It gives each slope as a whole grade in thousandths.
-      The range tops use only the four basic operations and the square root, which each engine rounds the same way. So the same seed gives the same points on each browser engine.
+      The generator rounds each point to whole millimetres. The noise uses only the four basic operations, which each engine rounds the same way.
+      So the same seed and setting give the same points on each browser engine.
+  - part: Calibration
+    does: >-
+      Headless rides of a beam search rider check the shape table against the physics. The rationale states the values that set the low and the high end.
+      At the opening setting the opening league passes, and at the top setting the top league passes.
 
 rules:
   - Do not draw, edit or store the points of a track. The generator gives them.
-  - Do not build a feature from smooth curves, sine waves or many equal small segments.
   - The line keeps x strictly increasing.
+  - Do not read the league, the gravity or the clock in tracks. The setting and the seed alone give the line.
+  - Keep each shape value of the table inside what the top league passes at 1G in headless rides.
 
 limits:
-  - The range tops make each feature passable alone. A pair of hard features in a row can still stop the bike.
-  - On Easy with a strong league, the track is far below what the bike can do.
-  - The track does not keep a mean height. It falls with distance, because the descent top is steeper than the climb top.
+  - At the top setting the line has less height change per metre than the easy reference levels. The bike of the physics climbs less than the bike of the original game.
+  - A run of hard parts in a row can stop the bike. The calibration checks windows of 25 m, not the whole line.
+  - A fall into a chasm or a deep pit holds the bike with no crash. The player then starts a new ride with R.
+  - At a setting of 0.7 and above, the 100cc bike at 1.5G passes none of the 12 windows. The track does not change with the league or the gravity.
 
 issues: []
 
-references: {}
+references:
+  gd2004: Codebrew Software 2004. Gravity Defied. Java ME game. Android source, Zinoviev, github.com/evgenyzinoviev/gravitydefied
+  perlin1985: Perlin 1985. An Image Synthesizer. SIGGRAPH Computer Graphics 19(3). doi 10.1145/325165.325247
