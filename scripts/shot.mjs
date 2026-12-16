@@ -18,6 +18,7 @@ try {
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
   await page.goto(server.resolvedUrls?.local[0] ?? 'http://localhost:5173/');
+  await page.waitForFunction(() => window.__ride !== undefined, null, { timeout: 10000 });
   await page.waitForTimeout(Number(wait));
   for (const hold of holds) {
     const [key, ms = '100'] = hold.split(':');

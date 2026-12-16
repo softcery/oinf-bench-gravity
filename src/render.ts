@@ -125,6 +125,11 @@ export class Renderer {
     return this.poseT;
   }
 
+  // New ride: the eased rider pose returns to neutral.
+  resetRiderPose(): void {
+    this.poseT = 0;
+  }
+
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     const ctx = canvas.getContext('2d');
@@ -132,11 +137,11 @@ export class Renderer {
     this.ctx = ctx;
   }
 
-  // Pixel size is window size times device pixel ratio.
-  resize(): void {
-    this.dpr = window.devicePixelRatio;
-    this.canvas.width = Math.round(window.innerWidth * this.dpr);
-    this.canvas.height = Math.round(window.innerHeight * this.dpr);
+  // Pixel size is window size times device pixel ratio, passed by the shell.
+  resize(width: number, height: number, dpr: number): void {
+    this.dpr = dpr;
+    this.canvas.width = Math.round(width * dpr);
+    this.canvas.height = Math.round(height * dpr);
     this.scale = this.canvas.height / VIEW_H;
   }
 

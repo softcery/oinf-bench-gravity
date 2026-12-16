@@ -47,8 +47,7 @@ limits:
   - Floating point results can differ between browser engines, so a recorded control sequence replays exactly on one engine only.
   - The game has no sound.
 
-issues:
-  - text: The code has no bike body art and no rider.
+issues: []
 
 references:
   fiedler2004: Fiedler 2004. Fix Your Timestep. Gaffer On Games
