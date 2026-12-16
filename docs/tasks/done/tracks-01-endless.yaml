@@ -58,5 +58,11 @@ results:
     evidence: src/tracks.ts, scripts/tracks-check.ts
   - text: The track grows harder with distance. Hard gives larger features than Easy at the same distance.
     evidence: scripts/tracks-check.ts
+  - text: "Audit: the run-in line is written in both the tracks and the physics layer. The shell couples the two by index. Fix: give the layers one source for the run-in."
+    evidence: docs/issues/game.audit.md
+  - text: "Audit: the track object keeps a record of each feature it builds. The game never reads the records. Fix: state the feature log in the tracks document, or remove it from the layer."
+    evidence: docs/issues/game.audit.md
+  - text: "Audit: the pointsAfter method of the track is dead code. No source and no check calls it. Fix: remove the method, or use it in the shell copy."
+    evidence: docs/issues/game.audit.md
 
 references: {}

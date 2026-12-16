@@ -63,5 +63,13 @@ results:
     evidence: scripts/physics-check.ts
   - text: Each league at each game gravity level settles from a 2 m drop in under 4 s. No body enters the solid.
     evidence: scripts/physics-sweep.ts
+  - text: "Audit: the Suspension part of the physics document states the anchor slides along the axis. The rule keeps the frame shape fixed, and the code does. Fix: reword the part so the wheel slides."
+    evidence: docs/issues/game.audit.md
+  - text: "Audit: the anchor height comment in the physical inputs states above wheel. The anchor is above the frame centre. Fix: state the correct position in the comment."
+    evidence: docs/issues/game.audit.md
+  - text: "Audit: rolling resistance acts only on contact. The physics document states no contact condition. Fix: state in the document that rolling resistance acts on the ground."
+    evidence: docs/issues/game.audit.md
+  - text: "Audit: the run-in line is written in both the physics and the tracks layer. The shell couples the two by index. Fix: give the layers one source for the run-in."
+    evidence: docs/issues/game.audit.md
 
 references: {}
