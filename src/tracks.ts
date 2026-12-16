@@ -1,18 +1,5 @@
-// Tracks layer, tracks.yaml. Integer mm inside.
-import {
-  BIKE_HEIGHT,
-  BIKE_MASS,
-  FRICTION,
-  GRAVITY,
-  GRAVITY_LEVELS,
-  LEAGUES,
-  ROLLING_RESISTANCE,
-  type Vec,
-  WHEEL_RADIUS,
-  WHEELBASE,
-} from './bike.ts';
-
-export type Difficulty = 'Easy' | 'Medium' | 'Hard';
+// Tracks layer, tracks.yaml: endless trials line from seeded noise. Integer mm inside.
+import type { Vec } from './bike.ts';
 
 // names the one track
 export const SEED = 0x2004;
@@ -20,131 +7,163 @@ export const SEED = 0x2004;
 // m, start point: flag and distance zero, run-in around it
 export const START_X = 0;
 
-export interface Curve {
-  start: number;
-  top: number;
-  // m from start point to top level
-  reach: number;
+// m: flat run-in, then the noise fades in
+const RUN_BACK = 20;
+const RUN_IN = 6;
+const FADE = 10;
+// m: local difficulty rises from half of setting to setting
+export const WARM_UP = 300;
+
+// shape values; local difficulty blends low and high
+export interface Shape {
+  // m, octave amplitudes
+  hill: number;
+  roll: number;
+  bump: number;
+  ridge: number;
+  // length share with ridge octave
+  ridged: number;
+  // top grade of one segment
+  up: number;
+  down: number;
+  // m, top rise over CLIMB_RUN
+  climb: number;
+  // m, top riser height
+  step: number;
+  drop: number;
+  // length share in terraces; m, terrace riser
+  terrace: number;
+  stair: number;
+  // m, mean feature spacing
+  gap: number;
+  // m
+  pit: number;
+  pitWidth: number;
+  slot: number;
+  // m, top width
+  chasm: number;
+  spike: number;
+  kicker: number;
+  peak: number;
+  // most per row or chain
+  spikes: number;
+  kickers: number;
 }
 
-export const CURVES: Readonly<Record<Difficulty, Curve>> = {
-  Easy: { start: 0, top: 0.6, reach: 1500 },
-  Medium: { start: 0.1, top: 0.85, reach: 1200 },
-  Hard: { start: 0.3, top: 1, reach: 600 },
+// m, noise wavelengths
+const HILL = 14;
+const ROLL = 3.2;
+const BUMP = 1.1;
+const RIDGE = 6;
+const RIDGED = 29;
+const TERRACE = 23;
+const CALM = 41;
+const CLIMB_RUN = 5;
+
+// local difficulty 0 and 1
+export const SHAPES: Readonly<Record<'low' | 'high', Shape>> = {
+  low: {
+    hill: 1.5,
+    roll: 0.8,
+    bump: 0.2,
+    ridge: 0.3,
+    ridged: 0.1,
+    up: 0.6,
+    down: 0.8,
+    climb: 1.5,
+    step: 0.08,
+    drop: 0.3,
+    terrace: 0,
+    stair: 0.12,
+    gap: 12,
+    pit: 0.15,
+    pitWidth: 0.5,
+    slot: 0.2,
+    chasm: 0.3,
+    spike: 0.06,
+    kicker: 0.2,
+    peak: 0.2,
+    spikes: 2,
+    kickers: 1,
+  },
+  high: {
+    hill: 4,
+    roll: 2,
+    bump: 0.4,
+    ridge: 1.2,
+    ridged: 0.4,
+    up: 1,
+    down: 1.1,
+    climb: 2.8,
+    step: 0.55,
+    drop: 2,
+    terrace: 0.25,
+    stair: 0.3,
+    gap: 3.5,
+    pit: 0.6,
+    pitWidth: 1.8,
+    slot: 1.2,
+    chasm: 2.2,
+    spike: 0.38,
+    kicker: 1,
+    peak: 1,
+    spikes: 7,
+    kickers: 4,
+  },
 };
 
-export type Kind = 'rough' | 'climb' | 'descent' | 'stepUp' | 'stepDown' | 'pit' | 'ramp' | 'drop' | 'spikes';
-
-// mm, or grade in per mille
-export interface Tops {
-  climb: number;
-  descent: number;
-  step: number;
-  stepDown: number;
-  drop: number;
-  spike: number;
-  // tip to tip
-  spacing: number;
-  rough: number;
-}
-
-const LEAGUE_LIST = Object.values(LEAGUES);
-const GRAVITY_TOP = Math.max(...GRAVITY_LEVELS);
-
-// share of each physical limit used
-const MARGIN = 0.8;
-
-const mm = (m: number): number => Math.floor(m * 1000);
-const grade = (tan: number): number => Math.floor(tan * 1000);
-
-// each top from league and gravity pair that limits it most; + - * / and sqrt only, same on each engine
-function rangeTops(): Tops {
-  const g = GRAVITY * GRAVITY_TOP;
-  // wheel torque holds bike on slope; rear grip carries half weight
-  const hold = Math.min(...LEAGUE_LIST.map((l) => l.torque / (WHEEL_RADIUS * BIKE_MASS * g) - ROLLING_RESISTANCE));
-  const climb = Math.min(hold < 1 ? hold / Math.sqrt(1 - hold * hold) : FRICTION, FRICTION / 2);
-  // speed left after step corner lifts bike: (v cos a)^2 / 2 = g h, cos a = 1 - h / r
-  const speed = Math.min(...LEAGUE_LIST.map((l) => l.topSpeed));
-  let rise = 0;
-  let over = WHEEL_RADIUS;
-  for (let i = 0; i < 40; i++) {
-    const h = (rise + over) / 2;
-    const kept = speed * (1 - h / WHEEL_RADIUS);
-    if ((kept * kept) / 2 >= g * h) rise = h;
-    else over = h;
-  }
-  // rear wheel on corner from rest: sine of contact angle that drive over half weight, or grip, holds
-  const lift = Math.min(...LEAGUE_LIST.map((l) => l.torque / (WHEEL_RADIUS * BIKE_MASS * g * 0.5)));
-  const corner = Math.min(lift / Math.sqrt(1 + lift * lift), FRICTION / Math.sqrt(1 + FRICTION * FRICTION));
-  // front tips over when slope passes centre of mass, mid wheelbase
-  const descent = (MARGIN * WHEELBASE) / 2 / BIKE_HEIGHT;
-  return {
-    climb: grade(MARGIN * climb),
-    descent: grade(descent),
-    step: mm(MARGIN * rise),
-    // front wheel rolls off and bike tilts no more than descent top
-    stepDown: mm((WHEELBASE * descent) / Math.sqrt(1 + descent * descent)),
-    // lands no faster than it rides
-    drop: mm((MARGIN * speed * speed) / 2 / g),
-    // one wheel meets each spike as a step
-    spike: mm(MARGIN * rise),
-    // wheel between two tips sits no deeper than step it climbs from rest
-    spacing: mm(MARGIN * 2 * WHEEL_RADIUS * corner),
-    // peak to peak within one step
-    rough: mm((MARGIN * rise) / 2),
-  };
-}
-
-export const TOPS: Readonly<Tops> = rangeTops();
-
-// share of top: low and high end of range at difficulty 0 and 1
-export type Range = readonly [low0: number, high0: number, low1: number, high1: number];
-
-export interface Feature {
-  kind: Kind;
-  minimum: number;
-  weight: number;
-  build: (b: Builder, d: number) => void;
-}
+export type Kind = 'pit' | 'slot' | 'chasm' | 'spikes' | 'block' | 'kicker' | 'peak';
 
 export interface Track {
   points: Vec[];
-  difficulty: Difficulty;
+  // setting, 0 to 1
+  difficulty: number;
+  seed: number;
   // mulberry32 state
   state: number;
-  last: Kind | null;
   // mm, end of line
   x: number;
   y: number;
+  // mm: calm ground until
+  land: number;
+  // mm: next feature from
+  next: number;
+  last: Kind | null;
 }
 
-// m
-const RUN_BACK = 20;
-const RUN_IN = 15;
-
-export function createTrack(seed: number, difficulty: Difficulty): Track {
+export function createTrack(seed: number, difficulty: number): Track {
   const points = [
     { x: START_X - RUN_BACK, y: 0 },
     { x: START_X + RUN_IN, y: 0 },
   ];
-  return { points, difficulty, state: seed | 0, last: null, x: (START_X + RUN_IN) * 1000, y: 0 };
+  const x = (START_X + RUN_IN) * 1000;
+  return { points, difficulty, seed, state: seed | 0, x, y: 0, land: 0, next: x + FADE * 1000, last: null };
 }
 
-// features until line passes x, m
+// segments and features until line passes x, m
 export function extendTrack(track: Track, x: number): void {
   while (track.x < x * 1000) {
-    const d = difficultyAt(track.difficulty, track.x / 1000);
-    const b = builder(track, (lo, hi) => randomInt(track, lo, hi));
-    rough(b, d, JOIN);
-    const feature = pick(track, d);
-    feature.build(b, d);
-    track.last = feature.kind;
+    const d = localDifficulty(track, track.x / 1000);
+    const s = shapeAt(d);
+    if (track.x >= track.next && track.x >= track.land) {
+      feature(track, s, d);
+      track.next = track.x + 1000 * draw(track, 0.6 * s.gap, 1.4 * s.gap);
+    } else segment(track, s);
   }
 }
 
-export function difficultyAt(difficulty: Difficulty, x: number): number {
-  const c = CURVES[difficulty];
-  return c.start + (c.top - c.start) * Math.min(1, Math.max(0, x / c.reach));
+// setting times warm-up and calm stretches, which take up to one quarter
+export function localDifficulty(track: Pick<Track, 'difficulty' | 'seed'>, x: number): number {
+  const warm = 0.5 + 0.5 * Math.min(1, Math.max(0, (x - START_X) / WARM_UP));
+  const calm = 0.875 + 0.125 * linear(track.seed, 4, x / CALM);
+  return track.difficulty * warm * calm;
+}
+
+export function shapeAt(d: number): Shape {
+  const { low, high } = SHAPES;
+  const out = { ...low };
+  for (const key of Object.keys(low) as (keyof Shape)[]) out[key] = low[key] + (high[key] - low[key]) * d;
+  return out;
 }
 
 // mulberry32, uint32 output
@@ -161,164 +180,235 @@ function randomInt(track: Track, lo: number, hi: number): number {
   return lo + Math.floor((nextRandom(track) * (hi - lo + 1)) / 2 ** 32);
 }
 
-function pick(track: Track, d: number): Feature {
-  const open = FEATURES.filter((f) => f.minimum <= d && f.kind !== track.last);
-  let r = randomInt(track, 0, open.reduce((sum, f) => sum + f.weight, 0) - 1);
-  for (const f of open) {
-    r -= f.weight;
-    if (r < 0) return f;
+// m in lo..hi, whole mm
+function draw(track: Track, lo: number, hi: number): number {
+  return randomInt(track, Math.round(lo * 1000), Math.round(hi * 1000)) / 1000;
+}
+
+// -1..1 at lattice point i of channel
+function lattice(seed: number, channel: number, i: number): number {
+  const source = { state: seed ^ Math.imul(channel, 0x9e3779b9) ^ Math.imul(i, 0x85ebca6b) };
+  nextRandom(source);
+  return nextRandom(source) / 2 ** 31 - 1;
+}
+
+// + - * / only in noise, same on each engine
+
+// value noise, -1..1: straight lines between lattice values, so corners
+export function linear(seed: number, channel: number, x: number): number {
+  const i = Math.floor(x);
+  const a = lattice(seed, channel, i);
+  return a + (lattice(seed, channel, i + 1) - a) * (x - i);
+}
+
+// gradient noise, about -1..1: lattice slopes blended by smoothstep, so round hills
+export function gradient(seed: number, channel: number, x: number): number {
+  const i = Math.floor(x);
+  const t = x - i;
+  const a = lattice(seed, channel, i) * t;
+  const b = lattice(seed, channel, i + 1) * (t - 1);
+  return 2 * (a + (b - a) * t * t * (3 - 2 * t));
+}
+
+// m, target height
+function base(track: Track, s: Shape, x: number): number {
+  const fade = Math.min(1, Math.max(0, (x - START_X - RUN_IN) / FADE));
+  const n = (channel: number, wave: number): number => linear(track.seed, channel, x / wave);
+  // saw teeth where ridged channel is high
+  const ridged = Math.min(1, Math.max(0, (n(6, RIDGED) - 1 + 2 * s.ridged) * 4));
+  const ridge = ridged * s.ridge * (1 - 2 * Math.abs(n(7, RIDGE)));
+  return fade * (s.hill * gradient(track.seed, 1, x / HILL) + s.roll * n(2, ROLL) + s.bump * n(3, BUMP) + ridge);
+}
+
+// m, line height at x
+function heightAt(points: readonly Vec[], x: number): number {
+  let i = points.length - 1;
+  while (i > 0 && (points[i - 1] as Vec).x > x) i--;
+  const a = points[Math.max(0, i - 1)] as Vec;
+  const b = points[i] as Vec;
+  if (x <= a.x || b.x === a.x) return a.y;
+  return a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x);
+}
+
+// appends point, m, rounded to mm
+function to(track: Track, dx: number, dy: number): void {
+  track.x += Math.max(1, Math.round(dx * 1000));
+  track.y = Math.round(track.y + dy * 1000);
+  track.points.push({ x: track.x / 1000, y: track.y / 1000 });
+}
+
+// m: mostly 0.2 to 0.8
+function length(track: Track): number {
+  const r = randomInt(track, 0, 99);
+  return r < 10 ? draw(track, 0.08, 0.2) : r < 82 ? draw(track, 0.2, 0.8) : draw(track, 0.8, 1.6);
+}
+
+const LANDING_GRADE = 0.12;
+
+// one segment toward target, terrace step or cliff
+function segment(track: Track, s: Shape): void {
+  const x = track.x / 1000;
+  const y = track.y / 1000;
+  const landing = track.x < track.land;
+  const terraced = linear(track.seed, 5, x / TERRACE) > 1 - 2 * s.terrace;
+  let dx = length(track);
+  let target = base(track, s, x + dx);
+  if (terraced) {
+    const q = s.stair;
+    target = Math.round(target / q) * q;
+    if (Math.abs(target - y) >= q / 2 && !landing) {
+      riser(track, Math.max(-s.drop, Math.min(s.step, target - y)));
+      return;
+    }
+    dx = Math.max(dx, draw(track, 0.3, 0.9));
+    target = y + draw(track, -0.015, 0.015);
   }
-  throw new Error('feature table is empty');
-}
-
-export type Draw = (lo: number, hi: number) => number;
-
-// appends points in mm to track end
-export interface Builder {
-  track: Track;
-  draw: Draw;
-  tops: Readonly<Tops>;
-  // value in range at difficulty d, mm or per mille
-  value(range: Range, top: number, d: number): number;
-  to(dx: number, dy: number): void;
-  // run at grade in per mille
-  slope(dx: number, g: number): void;
-}
-
-export function builder(track: Track, draw: Draw, tops: Readonly<Tops> = TOPS): Builder {
-  const to = (dx: number, dy: number): void => {
-    track.x += Math.max(1, dx);
-    track.y += dy;
-    track.points.push({ x: track.x / 1000, y: track.y / 1000 });
-  };
-  return {
-    track,
-    draw,
-    tops,
-    value: (range, top, d) => {
-      const lo = range[0] + (range[2] - range[0]) * d;
-      const hi = range[1] + (range[3] - range[1]) * d;
-      return draw(Math.round(lo * top), Math.round(hi * top));
-    },
-    to,
-    slope: (dx, g) => to(dx, Math.round((dx * g) / 1000)),
-  };
-}
-
-interface Rough {
-  // mm
-  length: readonly [number, number];
-  amplitude: Range;
-}
-
-const ROUGH: Rough = { length: [3000, 12000], amplitude: [0.2, 0.5, 0.6, 1] };
-// joining piece between two features
-const JOIN: Rough = { length: [2000, 4000], amplitude: [0.1, 0.25, 0.2, 0.5] };
-
-// uneven runs above and below base in turn, back to base
-function rough(b: Builder, d: number, spec: Rough): void {
-  const end = b.track.x + b.draw(spec.length[0], spec.length[1]);
-  const base = b.track.y;
-  let side = b.draw(0, 1) * 2 - 1;
-  // last run 250 to 1150 mm
-  while (end - b.track.x > 1150) {
-    const a = b.value(spec.amplitude, b.tops.rough, d);
-    b.to(b.draw(250, 900), base + side * b.draw(Math.ceil(a / 3), a) - b.track.y);
-    side = -side;
+  // falls faster than a rideable slope: cliff to jump
+  if (!landing && y - target > s.down * dx + s.drop / 2) {
+    riser(track, -Math.min(s.drop, y - target));
+    return;
   }
-  b.to(end - b.track.x, base - b.track.y);
+  const up = landing ? LANDING_GRADE : s.up;
+  const down = landing ? LANDING_GRADE : s.down;
+  // climb top over last climb run
+  const ceiling = heightAt(track.points, x + dx - CLIMB_RUN) + s.climb;
+  const dy = Math.max(-down * dx, Math.min(up * dx, ceiling - y, target - y));
+  to(track, dx, dy);
 }
 
-// 2 to 4 uneven runs, grade low and high in turn
-function incline(b: Builder, d: number, sign: 1 | -1, top: number): void {
-  const g = b.value([0.25, 0.45, 0.6, 1], top, d);
-  const runs = b.draw(2, 4);
-  let high = b.draw(0, 1);
-  for (let i = 0; i < runs; i++) {
-    const grade = high ? b.draw(Math.round(g * 0.8), g) : b.draw(Math.round(g * 0.4), Math.round(g * 0.6));
-    b.slope(b.draw(1500, 5000), sign * grade);
-    high = 1 - high;
-  }
+// near-vertical face, then landing
+function riser(track: Track, dy: number): void {
+  to(track, draw(track, 0.03, 0.12), dy);
+  landing(track, dy);
 }
 
-// face width share of height, so no wall is vertical
-const face = (b: Builder, h: number): number =>
-  b.draw(Math.max(10, Math.round(h * 0.05)), Math.max(20, Math.round(h * 0.3)));
-
-const landing = (b: Builder): void => b.to(b.draw(3000, 6000), 0);
-
-function stairs(b: Builder, d: number, sign: 1 | -1, top: number): void {
-  const count = b.draw(1, 1 + Math.round(2 * d));
-  for (let i = 0; i < count; i++) {
-    const h = b.value([0.2, 0.4, 0.6, 1], top, d);
-    b.to(face(b, h), sign * h);
-    b.to(b.draw(2000, 4500), 0);
-  }
+// calm ground after face of height h, m; longer after rise
+function landing(track: Track, h: number): void {
+  track.land = track.x + Math.round(1000 * (h > 0 ? 0.9 + 2 * h : 0.6 - 0.6 * h));
 }
+
+interface Feature {
+  kind: Kind;
+  minimum: number;
+  weight: number;
+  build: (track: Track, s: Shape) => void;
+}
+
+// 0.5..1 of top
+const share = (track: Track, top: number): number => top * draw(track, 0.5, 1);
 
 export const FEATURES: readonly Feature[] = [
-  { kind: 'rough', minimum: 0, weight: 3, build: (b, d) => rough(b, d, ROUGH) },
-  { kind: 'climb', minimum: 0, weight: 3, build: (b, d) => incline(b, d, 1, b.tops.climb) },
-  { kind: 'descent', minimum: 0, weight: 3, build: (b, d) => incline(b, d, -1, b.tops.descent) },
-  { kind: 'stepUp', minimum: 0.1, weight: 2, build: (b, d) => stairs(b, d, 1, b.tops.step) },
-  { kind: 'stepDown', minimum: 0.1, weight: 2, build: (b, d) => stairs(b, d, -1, b.tops.stepDown) },
   {
     kind: 'pit',
-    minimum: 0.25,
-    weight: 2,
-    build: (b, d) => {
-      const h = b.value([0.3, 0.5, 0.6, 1], b.tops.step, d);
-      b.to(face(b, h), -h);
-      b.to(b.draw(300, 4000), 0);
-      b.to(face(b, h), h);
+    minimum: 0,
+    weight: 3,
+    build: (t, s) => {
+      const h = share(t, s.pit);
+      to(t, draw(t, 0.03, 0.1), -h);
+      to(t, draw(t, 0.3, s.pitWidth), draw(t, -0.02, 0.02));
+      to(t, draw(t, 0.03, 0.1), h);
+      landing(t, h);
     },
   },
   {
-    kind: 'ramp',
-    minimum: 0.35,
+    // narrow: wheel spans it
+    kind: 'slot',
+    minimum: 0.1,
     weight: 2,
-    build: (b, d) => {
-      const g = b.value([0.4, 0.6, 0.7, 1], b.tops.climb, d);
-      const h = b.value([0.2, 0.4, 0.6, 1], b.tops.drop, d);
-      b.slope(Math.round((h * 1000) / g), g);
-      b.to(face(b, h), -h);
-      landing(b);
+    build: (t, s) => {
+      const h = share(t, s.slot);
+      to(t, draw(t, 0.02, 0.06), -h);
+      to(t, draw(t, 0.04, 0.16), draw(t, -0.05, 0.05));
+      to(t, draw(t, 0.02, 0.06), h);
+      to(t, draw(t, 0.3, 0.6), 0);
     },
   },
   {
-    kind: 'drop',
-    minimum: 0.45,
+    // deep: bike jumps it to a lip no higher
+    kind: 'chasm',
+    minimum: 0.15,
     weight: 2,
-    build: (b, d) => {
-      const h = b.value([0.3, 0.5, 0.6, 1], b.tops.drop, d);
-      b.to(face(b, h), -h);
-      landing(b);
+    build: (t, s) => {
+      const w = share(t, s.chasm);
+      const h = draw(t, 1.5, 3);
+      const lower = draw(t, 0, 0.25) * w;
+      to(t, draw(t, 0.03, 0.08), -h);
+      to(t, Math.max(0.05, w - 0.16), draw(t, -0.1, 0.1));
+      to(t, draw(t, 0.03, 0.08), h - lower);
+      landing(t, -lower);
     },
   },
   {
     kind: 'spikes',
-    minimum: 0.55,
+    minimum: 0.25,
     weight: 2,
-    build: (b, d) => {
-      const count = b.draw(3, 4 + Math.round(6 * d));
-      let rise = b.draw(20, 60);
+    build: (t, s) => {
+      const count = randomInt(t, 2, Math.round(s.spikes));
       for (let i = 0; i < count; i++) {
-        const h = b.value([0.3, 0.5, 0.6, 1], b.tops.spike, d);
-        const fall = b.draw(20, 60);
-        b.to(rise, h);
-        b.to(fall, -h);
-        // tip to tip within spacing top
-        rise = b.draw(20, 60);
-        b.to(b.draw(50, b.tops.spacing - fall - rise), 0);
+        const h = share(t, s.spike);
+        to(t, draw(t, 0.04, 0.09), h);
+        to(t, draw(t, 0.04, 0.09), -h);
+        to(t, draw(t, 0.06, 0.12), draw(t, -0.01, 0.01));
       }
+      landing(t, 0);
+    },
+  },
+  {
+    kind: 'block',
+    minimum: 0,
+    weight: 3,
+    build: (t, s) => {
+      const h = share(t, s.step);
+      riser(t, h);
+      to(t, Math.max(0, (t.land - t.x) / 1000) + draw(t, 0, 1.5), draw(t, -0.02, 0.02));
+      const fall = h + draw(t, -0.5, 0.5) * h;
+      riser(t, -fall);
+    },
+  },
+  {
+    kind: 'kicker',
+    minimum: 0.2,
+    weight: 2,
+    // ramp, then face down; chain of saw teeth
+    build: (t, s) => {
+      const count = randomInt(t, 1, Math.round(s.kickers));
+      for (let i = 0; i < count; i++) {
+        const h = share(t, s.kicker);
+        const grade = draw(t, 0.35, 0.65);
+        to(t, h / grade / 2, h / 2);
+        to(t, h / grade / 2, h / 2 + draw(t, -0.03, 0.03));
+        to(t, draw(t, 0.05, 0.15), -h - draw(t, 0, 0.3) * h);
+        to(t, draw(t, 0.6, 1.2), draw(t, -0.05, 0.05));
+      }
+      landing(t, 0);
+    },
+  },
+  {
+    kind: 'peak',
+    minimum: 0,
+    weight: 3,
+    build: (t, s) => {
+      const h = share(t, s.peak);
+      const grade = Math.min(s.up, draw(t, 0.6, 1.4));
+      to(t, (h * 0.6) / grade, h * 0.6);
+      to(t, (h * 0.4) / grade / 0.7, h * 0.4);
+      to(t, draw(t, 0.05, 0.2), draw(t, -0.03, 0.03));
+      to(t, (h * 0.5) / Math.min(s.down, grade * 1.3), -h * 0.5);
+      to(t, (h * 0.5) / Math.min(s.down, grade), -h * 0.5);
     },
   },
 ];
 
-// one feature at track end, draw in place of seed
-export function buildFeature(track: Track, kind: Kind, d: number, draw: Draw, tops: Readonly<Tops> = TOPS): void {
-  const f = FEATURES.find((e) => e.kind === kind);
-  if (!f) throw new Error(`no feature ${kind}`);
-  f.build(builder(track, draw, tops), d);
-  track.last = kind;
+// by weight among kinds that local difficulty allows, no kind twice in a row
+function feature(track: Track, s: Shape, d: number): void {
+  const open = FEATURES.filter((f) => f.minimum <= d && f.kind !== track.last);
+  let r = randomInt(track, 0, open.reduce((sum, f) => sum + f.weight, 0) - 1);
+  for (const f of open) {
+    r -= f.weight;
+    if (r < 0) {
+      f.build(track, s);
+      track.last = f.kind;
+      return;
+    }
+  }
 }

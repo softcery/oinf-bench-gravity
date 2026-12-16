@@ -2,25 +2,28 @@
 import { GRAVITY_LEVELS, LEAGUES, WHEELBASE } from './bike.ts';
 import { type Axis, type Bike, type Controls, createWorld, STEP, step } from './physics.ts';
 import { createView, draw, type Ride } from './render.ts';
-import { createTrack, type Difficulty, extendTrack, SEED, START_X, type Track } from './tracks.ts';
+import { createTrack, extendTrack, SEED, START_X, type Track } from './tracks.ts';
 
 export interface Settings {
-  difficulty: Difficulty;
+  // slider value, whole number 0 to DIFFICULTY_TOP
+  difficulty: number;
   league: keyof typeof LEAGUES;
   gravity: (typeof GRAVITY_LEVELS)[number];
 }
 
-export type Setting = keyof Settings;
+// settings with button rows
+export type Setting = 'league' | 'gravity';
 
-// selector rows top to bottom, levels left to right
+export const DIFFICULTY_TOP = 100;
+
+// button rows top to bottom under slider, levels left to right
 export const LEVELS: { readonly [S in Setting]: readonly Settings[S][] } = {
-  difficulty: ['Easy', 'Medium', 'Hard'],
   league: ['100cc', '175cc', '220cc', '325cc'],
   gravity: GRAVITY_LEVELS,
 };
 
-// first league of gd2004
-export const OPENING: Readonly<Settings> = { difficulty: 'Medium', league: '100cc', gravity: 1 };
+// first league of gd2004, at difficulty it rides
+export const OPENING: Readonly<Settings> = { difficulty: 30, league: '100cc', gravity: 1 };
 
 export const levelName = (setting: Setting, level: Settings[Setting]): string =>
   setting === 'gravity' ? `${level}G` : `${level}`;
@@ -54,7 +57,7 @@ export interface Game {
 
 // new ride on track of difficulty; keeps settings and best distances only
 export function createGame(settings: Readonly<Settings>, bests: Bests = new Map()): Game {
-  const track = createTrack(SEED, settings.difficulty);
+  const track = createTrack(SEED, settings.difficulty / DIFFICULTY_TOP);
   extendTrack(track, START_X + AHEAD);
   const x = START_X - START_GAP - WHEELBASE / 2;
   const world = createWorld(track.points, LEAGUES[settings.league], settings.gravity, x);
@@ -149,8 +152,8 @@ export function start(): void {
   let game = createGame(OPENING);
   const view = createView();
   const held = new Set<string>();
-  const select = createSelector((setting, level) => {
-    game = changeSettings(game, { ...game.settings, [setting]: level });
+  const select = createSelector((change) => {
+    game = changeSettings(game, { ...game.settings, ...change });
     select(game.settings);
   });
   select(game.settings);
@@ -194,10 +197,11 @@ export function start(): void {
   request = requestAnimationFrame(frame);
 }
 
-// one row of buttons per setting; returns function that marks current levels
-function createSelector(pick: (setting: Setting, level: Settings[Setting]) => void): (settings: Settings) => void {
+// difficulty slider, then button row per setting; returns setter of shown settings
+function createSelector(pick: (change: Partial<Settings>) => void): (settings: Settings) => void {
   const root = document.querySelector<HTMLElement>('#selector');
   if (!root) throw new Error('selector #selector is missing');
+  const slider = createSlider(root, (difficulty) => pick({ difficulty }));
   const buttons: { button: HTMLButtonElement; setting: Setting; level: Settings[Setting] }[] = [];
   for (const setting of Object.keys(LEVELS) as Setting[]) {
     const row = document.createElement('div');
@@ -210,7 +214,7 @@ function createSelector(pick: (setting: Setting, level: Settings[Setting]) => vo
       button.addEventListener('mousedown', (event) => event.preventDefault());
       button.addEventListener('click', () => {
         button.blur();
-        pick(setting, level);
+        pick({ [setting]: level });
       });
       row.append(button);
       buttons.push({ button, setting, level });
@@ -218,6 +222,28 @@ function createSelector(pick: (setting: Setting, level: Settings[Setting]) => vo
     root.append(row);
   }
   return (settings) => {
+    slider(settings.difficulty);
     for (const { button, setting, level } of buttons) button.ariaPressed = `${settings[setting] === level}`;
+  };
+}
+
+// label, range, value; new ride on release. Returns setter of value.
+function createSlider(root: HTMLElement, pick: (difficulty: number) => void): (difficulty: number) => void {
+  const row = document.createElement('label');
+  const input = document.createElement('input');
+  const value = document.createElement('output');
+  Object.assign(input, { type: 'range', min: '0', max: `${DIFFICULTY_TOP}`, step: '1', tabIndex: -1 });
+  row.append('Difficulty', input, value);
+  root.append(row);
+  input.addEventListener('input', () => {
+    value.textContent = input.value;
+  });
+  // keys move bike, not slider; focus leaves on release
+  input.addEventListener('keydown', (event) => event.preventDefault());
+  input.addEventListener('pointerup', () => input.blur());
+  input.addEventListener('change', () => pick(Number(input.value)));
+  return (difficulty) => {
+    input.value = `${difficulty}`;
+    value.textContent = `${difficulty}`;
   };
 }

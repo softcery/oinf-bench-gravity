@@ -1,0 +1,73 @@
+id: tracks-02
+title: trials line from noise, difficulty slider
+after: [tracks-01, game-01]
+purpose: Make the generated line look and ride like the levels of Gravity Defied, a trials course and not a race track.
+scope: >-
+  The task rebuilds the tracks layer on layered noise, and it changes the difficulty selector of the shell to a slider.
+  It changes no physics and no drawing of the track.
+
+design:
+  - part: Reference
+    does: >-
+      The 30 decoded levels of the original game, scaled by its wheelbase of 56 level units, give the target shape statistics.
+      The statistics are the point density, the segment lengths, the height change, the faces, the steep share and the turn.
+    cite: [gd2004]
+  - part: Generator
+    does: The noise octaves, terraces, cliffs, landings and features of tracks.yaml, with one shape table blended by the local difficulty.
+    cite: [perlin1985]
+  - part: Search rider
+    does: >-
+      A beam search over the nine controls stands in for a skilled player. It checks each value of the shape table against the physics in headless rides.
+  - part: Slider
+    does: The difficulty setting of game.yaml, a whole number from 0 to 100 on a slider, with a new ride on release.
+
+acceptance:
+  - Two tracks from one seed and one setting give the same points. A setting of 0.3 and one of 0.31 give different points.
+  - At each setting the line has a point density and a median segment length inside the range of the 30 reference levels.
+  - Height change, faces, steep share and turn rise from setting 0 to setting 1. At setting 1, faces and turn reach the easy reference mean.
+  - Each of the seven feature kinds comes up within 3000 m at a setting of 0.5 and of 1.
+  - The search rider passes each of 12 windows of 25 m at setting 0.3 with 100cc at 1G. It passes each at setting 1 with 325cc at 1G.
+  - The selector shows a difficulty slider from 0 to 100 that opens on 30. A release on a new value starts a new ride with that difficulty.
+  - After a drag of the slider, the focus is on the page body. The arrow keys then drive the bike and do not change the slider value.
+
+steps:
+  - Decode the shape statistics of the reference levels, and measure the same statistics on the line.
+  - Build the noise octaves, the segment sampling and the grade and climb limits.
+  - Add terraces, cliffs, landings and the seven feature kinds.
+  - Build the search rider and probe what each league passes alone.
+  - Set the shape table from the probes and the windows, and record the values in the rationale.
+  - Replace the difficulty buttons with the slider, and keep focus and keys on the ride.
+
+limits:
+  - The top setting has less height change per metre than the easy reference levels, as the physics bike climbs less than the original bike.
+  - The search rider looks ahead, and a person does not. A window that it passes can still be hard for a person.
+
+results:
+  - text: >-
+      The rides of the original levels in the physics showed the cause of the old look. The search rider passes 4 of the 10 easy levels with 100cc at 1G.
+      The old line had 0.08 to 0.17 m of height change per metre, against 0.93 m on the easy levels.
+    evidence: docs/spec/tracks.rationale.yaml
+  - text: >-
+      At setting 1 the line has 2.14 points per metre and a median segment of 0.37 m. The easy reference levels have 2.12 and 0.47 m.
+      It has 0.64 m of height change per metre, 4.4 faces per 10 m and a mean turn of 43 degrees. The easy levels have 0.93 m, 3.6 faces and 37 degrees.
+    evidence: test/tracks.rides.ts
+  - text: >-
+      The search rider passes 12 of 12 windows at setting 0.3 with 100cc at 1G. It passes 12 of 12 at setting 1 with 325cc at 1G.
+      At 0.7 and above, 100cc at 1.5G passes none.
+    evidence: test/tracks.rides.ts
+  - text: >-
+      The track tests check the reference statistics, the rise with the setting, each feature kind and four windows of the search rider.
+      The full test run gives 87 passes, no failure and 3 todo tests of physics issues.
+    evidence: test/tracks.test.ts
+  - text: >-
+      Render draws the line at settings 0.3, 0.7 and 1. The images show round hills, pits, chasms, spike rows, terraces and saw teeth at the scale of the bike.
+  - text: >-
+      A browser run drags the slider from 30 to 85. The new ride starts with 85 shown, and the focus is on the page body.
+      Then 2.5 s of gas and lean leave the value at 85.
+      Tab and an arrow key also leave it at 85. A click on the slider with no move leaves the focus on the page body. The run logs no page error.
+    evidence: scripts/shot.mjs
+  - text: >-
+      From the start point for 150 s, the search rider gets to 759, 736 and 375 m at setting 0.3 with 100cc at 1G. It gets to 222, 532 and 200 m at setting 1 with 325cc.
+    evidence: test/tracks.rides.ts
+
+references: {}

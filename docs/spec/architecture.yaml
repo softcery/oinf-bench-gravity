@@ -1,15 +1,15 @@
 domain: architecture
 purpose: Run one motorbike trials game in the browser, with a physics feel that stays the same on each machine and display.
-scope: The game reads the keyboard and the selector clicks. It writes the canvas frames and the selector.
+scope: The game reads the keyboard and the selector clicks and drags. It writes the canvas frames and the selector.
 
 design:
   - part: Layers
     does: >-
-      Four layers. Physics simulates the bike on the track line. Tracks generates the track line from a seed.
+      Four layers. Physics simulates the bike on the track line. Tracks generates the track line from a seed and the difficulty.
       Render draws the ride. Shell reads the keys, runs the loop and holds the game rules of game.yaml.
   - part: Dependencies
     does: >-
-      Physics depends on no other layer. Tracks reads the physical inputs of physics, among them the gravity levels.
+      Physics depends on no other layer, and tracks takes only the point type of the physical inputs. Headless rides on physics check the shape table of tracks.
       Render reads the ride and the start point of tracks, and writes nothing back.
       Shell depends on all layers and is the only layer that touches the DOM, except the canvas calls of render.
   - part: Source layout

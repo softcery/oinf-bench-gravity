@@ -1,6 +1,6 @@
 domain: game
 purpose: Give one endless ride in which the player gets as far as possible before a crash, with the difficulty, league and gravity of their choice.
-scope: Game reads the keys, the selector clicks, the bike state and the crash cause of physics. It writes the controls, the settings, the distance, the best distance and the restart.
+scope: Game reads the keys, the selector clicks and drags, the bike state and the crash cause of physics. It writes the controls, the settings, the distance, the best distance and the restart.
 
 design:
   - part: Keys
@@ -10,16 +10,19 @@ design:
     does: The shell sums the held keys on each axis and keeps the sign. Opposite keys cancel. When the window loses focus, the shell releases each key.
   - part: Settings
     does: >-
-      Three settings. Difficulty has the levels Easy, Medium and Hard. League has the levels 100cc, 175cc, 220cc and 325cc.
-      Gravity has the levels 0.5G, 0.75G, 1G, 1.25G and 1.5G. The page opens on Medium, 100cc and 1G. The original game also starts in its first league.
+      Three settings. Difficulty is a whole number from 0 to 100, and the shell gives tracks one hundredth of it. League has the levels 100cc, 175cc, 220cc and 325cc.
+      Gravity has the levels 0.5G, 0.75G, 1G, 1.25G and 1.5G. The page opens on difficulty 30, 100cc and 1G.
+      The original game also starts in its first league, and the first league passes difficulty 30 in headless rides.
     cite: [gd2004]
   - part: Selector
     does: >-
-      The shell shows one row of buttons per setting at the top right of the page, over the canvas. The current level of each row shows as selected.
+      The selector is at the top right of the page, over the canvas. The first row is the difficulty slider, with its label and its value.
+      Under it, one row of buttons per other setting shows the current level as selected.
       The selector follows the style of render.yaml and stays clear of the distance display and the message.
   - part: Change
     does: >-
-      A click on a level starts a new ride at once with the new settings. The buttons take no keyboard focus, from a click or from Tab, so the ride keys go on to the ride.
+      A click on a level starts a new ride at once with the new settings. A drag of the slider shows the value as it moves, and the release starts a new ride.
+      The buttons and the slider take no keyboard focus, from a click or from Tab, and the slider ignores keys. So the ride keys go on to the ride.
   - part: Ride
     does: The page opens on a ride. The bike drops onto the flat run-in of the track and the ride starts.
   - part: Distance
@@ -39,7 +42,7 @@ rules:
 
 limits:
   - The game has no menu screen, no fixed levels and no stored scores or settings. The best distances end with the session.
-  - The ride supports a desktop keyboard only. The selector takes mouse clicks.
+  - The ride supports a desktop keyboard only. The selector takes mouse clicks and drags.
   - The selector scales with the window height. On a narrow window in portrait shape, the selector can cover the distance display.
 
 issues: []

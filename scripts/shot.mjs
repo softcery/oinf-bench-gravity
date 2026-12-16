@@ -1,7 +1,7 @@
 // Screenshot of the game in the swarm image: starts the Vite dev server, opens the page in Chromium, holds keys, saves a PNG.
 // Usage: node scripts/shot.mjs OUT.png [waitMs=1000] [Key:holdMs ...]   Example: node scripts/shot.mjs gas.png 500 Enter:100 ArrowUp:2000
 // Key+Key:holdMs holds keys together. -:waitMs waits with no key. A trailing ! keeps the keys down for the shot.
-// @Text clicks the selector button with that text, e.g. @Hard @325cc @0.5G.
+// @Text clicks the selector button with that text, e.g. @325cc @0.5G. =N sets the difficulty slider to N, e.g. =80.
 // SHOT_ZOOM=n renders at n device pixels per CSS pixel and keeps the centre 1/n of the page.
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
@@ -25,6 +25,12 @@ try {
   await page.goto(server.resolvedUrls?.local[0] ?? 'http://localhost:5173/');
   await page.waitForTimeout(Number(wait));
   for (const hold of holds) {
+    if (hold.startsWith('=')) {
+      const slider = page.locator('#selector input[type=range]');
+      await slider.fill(hold.slice(1));
+      await slider.blur();
+      continue;
+    }
     if (hold.startsWith('@')) {
       await page.getByRole('button', { name: hold.slice(1), exact: true }).click();
       continue;

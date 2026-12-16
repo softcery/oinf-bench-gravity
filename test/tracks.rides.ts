@@ -1,208 +1,212 @@
-// Ride harness of tracks.rationale tests: prints each value it states.
-// Usage: node test/tracks.rides.ts [tops|over|slopes|rides|relief ...]   Default: all parts. Takes minutes.
-import { GRAVITY_LEVELS, LEAGUES, type Vec } from '../src/bike.ts';
-import { createWorld, STEP, step } from '../src/physics.ts';
-import {
-  builder,
-  createTrack,
-  type Difficulty,
-  extendTrack,
-  FEATURES,
-  type Kind,
-  SEED,
-  START_X,
-  TOPS,
-  type Tops,
-} from '../src/tracks.ts';
-import { course, LEAGUE_NAMES, type LeagueName, passes, rider, seededDraw, TOP_DRAW } from './ride.ts';
+// Ride harness of tracks.rationale tests: prints each value it states. Runs the skilled rider on worker threads.
+// Usage: node test/tracks.rides.ts [probes|windows|reference|shape|rides ...]   Default: all parts. Takes minutes.
+import { availableParallelism } from 'node:os';
+import { isMainThread, parentPort, Worker } from 'node:worker_threads';
+import type { Vec } from '../src/bike.ts';
+import { createTrack, extendTrack, START_X } from '../src/tracks.ts';
+import { mean, REFERENCE, type Stats, stats } from './reference.ts';
+import { type LeagueName, passes, plan, STYLES, window } from './ride.ts';
 
-const SPEEDS = [3, 5, 7] as const;
-const SETTINGS: Difficulty[] = ['Easy', 'Medium', 'Hard'];
 const print = (line: string): void => void process.stdout.write(`${line}\n`);
 
-// each kind alone at difficulty 1: top draw and 15 seeded draws, each league and gravity
-function tops(): void {
-  const draws = [TOP_DRAW, ...Array.from({ length: 15 }, (_, i) => seededDraw(i + 1))];
-  let all = 0;
-  let both = 0;
-  for (const { kind } of FEATURES) {
-    let cases = 0;
-    let fast = 0;
-    let slow = 0;
-    const stops: string[] = [];
-    for (const [k, draw] of draws.entries()) {
-      const { points, end } = course(kind, draw);
-      for (const league of LEAGUE_NAMES) {
-        for (const gravity of GRAVITY_LEVELS) {
-          cases++;
-          const failed = SPEEDS.filter((speed) => !passes(points, end, league, gravity, speed));
-          if (!failed.includes(5) && !failed.includes(7)) fast++;
-          if (!failed.includes(3)) slow++;
-          if (failed.some((speed) => speed !== 3))
-            stops.push(`draw ${k} ${league} ${gravity}G at ${failed.join(', ')} m/s`);
-        }
-      }
-    }
-    all += cases;
-    both += fast;
-    print(`tops ${kind}: ${fast} of ${cases} pass at 5 and 7 m/s, ${slow} at 3 m/s. ${stops.join('; ')}`);
-  }
-  print(`tops: ${both} of ${all} cases pass at 5 and at 7 m/s`);
-}
-
-const FIELDS: Readonly<Record<Kind, readonly (keyof Tops)[]>> = {
-  rough: ['rough'],
-  climb: ['climb'],
-  descent: ['descent'],
-  stepUp: ['step'],
-  stepDown: ['stepDown'],
-  pit: ['step'],
-  ramp: ['climb', 'drop'],
-  drop: ['drop'],
-  spikes: ['spike'],
-};
-
-// one feature at 1.25 and 1.5 times its top, at 0.5G and 1.5G
-function over(): void {
-  for (const factor of [1.25, 1.5]) {
-    for (const { kind } of FEATURES) {
-      const scaled: Tops = { ...TOPS };
-      for (const field of FIELDS[kind]) scaled[field] = Math.round(factor * TOPS[field]);
-      const { points, end } = course(kind, TOP_DRAW, scaled);
-      const stops: string[] = [];
-      for (const gravity of [0.5, 1.5]) {
-        for (const league of LEAGUE_NAMES) {
-          const speeds = SPEEDS.filter((speed) => !passes(points, end, league, gravity, speed));
-          if (speeds.length) stops.push(`${league} ${gravity}G at ${speeds.join(', ')} m/s`);
-        }
-      }
-      print(`over ${factor} ${kind}: ${stops.length ? `stops ${stops.join('; ')}` : 'each league passes'}`);
-    }
-  }
-}
-
-// one run of 30 m at a full grade in per mille, flat before and after
-function slope(grade: number): { points: Vec[]; end: number } {
-  const t = createTrack(SEED, 'Hard');
-  const b = builder(t, TOP_DRAW);
-  b.to(5000, 0);
-  b.slope(30000, grade);
-  const end = t.x / 1000;
-  b.to(40000, 0);
-  return { points: t.points, end };
-}
-
-// steepest climb of 100cc at 1.5G, and the grade at which a descent turns the bike over
-function slopes(): void {
-  for (let grade = 200; grade <= 450; grade += 50) {
-    const { points, end } = slope(grade);
-    const ok = SPEEDS.filter((speed) => passes(points, end, '100cc', 1.5, speed));
-    print(`climb ${grade / 1000} at 100cc 1.5G: passes at ${ok.join(', ') || 'no'} m/s`);
-  }
-  for (let grade = 600; grade <= 1000; grade += 100) {
-    const { points, end } = slope(-grade);
-    const stops = LEAGUE_NAMES.flatMap((league) =>
-      GRAVITY_LEVELS.filter((gravity) => !passes(points, end, league, gravity, 5)).map((g) => `${league} ${g}G`),
-    );
-    print(
-      `descent ${grade / 1000} at 5 m/s: ${stops.length ? `stops ${stops.length} of 20: ${stops.join(', ')}` : 'each passes'}`,
-    );
-  }
-}
-
+// league and gravity pairs: weakest, opening, top league
 const PAIRS: readonly (readonly [LeagueName, number])[] = [
   ['100cc', 1.5],
-  ['175cc', 1],
-  ['220cc', 0.75],
-  ['325cc', 0.5],
-  ['325cc', 1.25],
+  ['100cc', 1],
+  ['325cc', 1],
 ];
+const pairName = ([league, gravity]: readonly [LeagueName, number]): string => `${league} ${gravity}G`;
 
-// kinds of the two features before x, m
-function kindsBefore(difficulty: Difficulty, seed: number, x: number): string {
-  const t = createTrack(seed, difficulty);
-  const kinds: (Kind | null)[] = [];
-  while (t.x < x * 1000) {
-    extendTrack(t, t.x / 1000 + 0.001);
-    kinds.push(t.last);
-  }
-  return kinds.slice(-2).join(' then ');
+// one ride of the skilled rider
+interface Job {
+  points: Vec[];
+  x: number;
+  goal: number;
+  league: LeagueName;
+  gravity: number;
+  // s: one long ride, best of each style; returns the distance
+  limit?: number;
 }
 
-// distance and end of one ride of 250 s, or to the crash or a stop of 20 s
-function ride(
-  difficulty: Difficulty,
-  seed: number,
-  league: LeagueName,
-  gravity: number,
-  speed: number,
-): { distance: number; end: string } {
-  const t = createTrack(seed, difficulty);
-  extendTrack(t, START_X + 100);
-  const w = createWorld(t.points, LEAGUES[league], gravity, START_X - 2);
-  const drive = rider(speed);
-  let far = 0;
-  let still = 0;
-  for (let i = 0; i < 250 / STEP && !w.crash && still < 20 / STEP; i++) {
-    step(w, drive(w));
-    extendTrack(t, w.bike.front.x + 100);
-    if (w.bike.front.x > far + 0.01) {
-      far = w.bike.front.x;
-      still = 0;
-    } else still++;
-  }
-  const end = `${w.crash ?? 'stop'} after ${kindsBefore(difficulty, seed, far)}`;
-  return { distance: Math.floor(far - START_X), end };
-}
-
-// four seeds on each setting, five league and gravity pairs, 5 and 7 m/s, 250 s each
-function rides(): void {
-  for (const difficulty of SETTINGS) {
-    const distances: number[] = [];
-    const short: string[] = [];
-    for (let seed = SEED; seed < SEED + 4; seed++) {
-      for (const [league, gravity] of PAIRS) {
-        for (const speed of [5, 7]) {
-          const { distance, end } = ride(difficulty, seed, league, gravity, speed);
-          distances.push(distance);
-          if (distance < 1000) short.push(`${distance} m ${league} ${gravity}G ${speed} m/s: ${end}`);
-        }
-      }
+async function ride<T = boolean>(jobs: Job[]): Promise<T[]> {
+  const out: T[] = new Array(jobs.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(availableParallelism(), jobs.length) }, async () => {
+    const worker = new Worker(new URL(import.meta.url));
+    while (next < jobs.length) {
+      const i = next++;
+      worker.postMessage(jobs[i]);
+      out[i] = await new Promise<T>((resolve) => worker.once('message', resolve));
     }
-    const past = distances.filter((d) => d >= 1000).length;
-    const median = distances.sort((a, b) => a - b)[distances.length >> 1];
-    print(
-      `rides ${difficulty}: shortest ${distances[0]} m, ${past} of ${distances.length} past 1000 m, median ${median} m`,
-    );
-    for (const line of short) print(`  ${line}`);
-  }
+    await worker.terminate();
+  });
+  await Promise.all(workers);
+  return out;
 }
 
-// sum of height changes per metre, mean of 8 seeds
-function relief(): void {
-  for (const difficulty of SETTINGS) {
-    const value = (from: number, to: number): number => {
-      let sum = 0;
-      for (let seed = 1; seed <= 8; seed++) {
-        const t = createTrack(seed, difficulty);
-        extendTrack(t, to);
-        for (let i = 1; i < t.points.length; i++) {
-          const [a, b] = [t.points[i - 1], t.points[i]] as [Vec, Vec];
-          if (a.x >= from && b.x <= to) sum += Math.abs(b.y - a.y);
-        }
+// m, flat before and after
+function line(build: (to: (dx: number, dy: number) => void) => void): { points: Vec[]; goal: number } {
+  const points: Vec[] = [
+    { x: -10, y: 0 },
+    { x: 6, y: 0 },
+  ];
+  const to = (dx: number, dy: number): void => {
+    const last = points.at(-1) as Vec;
+    points.push({ x: last.x + dx, y: last.y + dy });
+  };
+  build(to);
+  const goal = (points.at(-1) as Vec).x + 3;
+  to(0.6, 0.001);
+  to(20, 0);
+  return { points, goal };
+}
+
+// shapes alone after a run-up of 6 m, at sizes in m or grades
+const PROBES: Readonly<Record<string, [number[], (v: number) => (to: (dx: number, dy: number) => void) => void]>> = {
+  'step up': [[0.2, 0.3, 0.4, 0.6, 0.8], (h) => (to) => to(0.04, h)],
+  'three steps, 1.3 m apart': [
+    [0.2, 0.3, 0.4, 0.5, 0.6],
+    (h) => (to) => {
+      for (let i = 0; i < 3; i++) {
+        to(0.04, h);
+        to(1.3, 0.01);
       }
-      return sum / 8 / (to - from);
-    };
-    print(
-      `relief ${difficulty}: ${value(0, 300).toFixed(3)} from 0 to 300 m, ${value(1500, 2000).toFixed(3)} from 1500 to 2000 m`,
-    );
+    },
+  ],
+  'climb of 5 m, grade': [[0.4, 0.6, 0.8, 1], (g) => (to) => to(5, 5 * g)],
+  'climb of 2 m, grade': [[0.8, 1, 1.3], (g) => (to) => to(2, 2 * g)],
+  'pit 0.6 m deep, width': [[0.4, 0.8, 1.2, 2], (w) => (to) => [to(0.03, -0.6), to(w, 0.001), to(0.03, 0.6)]],
+  'six spikes 0.3 m apart, height': [
+    [0.1, 0.2, 0.3, 0.4],
+    (h) => (to) => {
+      for (let i = 0; i < 6; i++) {
+        to(0.05, h);
+        to(0.05, -h);
+        to(0.2, i % 2 ? 0.002 : -0.002);
+      }
+    },
+  ],
+  'chasm 2 m deep, width': [[0.6, 1.2, 1.8, 2.4], (w) => (to) => [to(0.04, -2), to(w - 0.08, 0.001), to(0.04, 2)]],
+  'drop down': [[0.5, 1.5, 2.5], (h) => (to) => to(0.04, -h)],
+};
+
+async function probes(): Promise<void> {
+  const jobs: Job[] = [];
+  const names: string[] = [];
+  for (const [name, [sizes, shape]] of Object.entries(PROBES)) {
+    for (const size of sizes) {
+      const { points, goal } = line(shape(size));
+      for (const [league, gravity] of PAIRS) jobs.push({ points, x: 0, goal, league, gravity });
+      names.push(`${name} ${size}`);
+    }
+  }
+  const results = await ride(jobs);
+  names.forEach((name, i) => {
+    const row = PAIRS.map((pair, k) => `${pairName(pair)} ${results[i * PAIRS.length + k] ? 'passes' : 'stops'}`);
+    print(`probe ${name}: ${row.join(', ')}`);
+  });
+}
+
+const DIFFICULTIES = [0, 0.15, 0.3, 0.5, 0.7, 0.85, 1];
+const WINDOWS = 12;
+
+// 25 m windows past the warm-up, each from a flat run-in
+async function windows(): Promise<void> {
+  const jobs: Job[] = [];
+  for (const difficulty of DIFFICULTIES) {
+    for (let k = 0; k < WINDOWS; k++) {
+      const x = 300 + 40 * (k % 3);
+      const t = createTrack(100 + k, difficulty);
+      extendTrack(t, x + 80);
+      const points = window(t.points, x);
+      for (const [league, gravity] of PAIRS) jobs.push({ points, x: x - 2, goal: x + 25, league, gravity });
+    }
+  }
+  const results = await ride(jobs);
+  DIFFICULTIES.forEach((difficulty, i) => {
+    const row = PAIRS.map((pair, p) => {
+      let count = 0;
+      for (let k = 0; k < WINDOWS; k++) if (results[(i * WINDOWS + k) * PAIRS.length + p]) count++;
+      return `${pairName(pair)} ${count} of ${WINDOWS}`;
+    });
+    print(`windows at difficulty ${difficulty}: ${row.join(', ')}`);
+  });
+}
+
+// each reference level from start to finish
+async function reference(): Promise<void> {
+  const levels = Object.entries(REFERENCE).flatMap(([tier, list]) => list.map((level) => ({ tier, level })));
+  const jobs = levels.flatMap(({ level }) =>
+    PAIRS.map(([league, gravity]) => ({ points: level.points, x: level.start, goal: level.finish, league, gravity })),
+  );
+  const results = await ride(jobs);
+  for (const tier of Object.keys(REFERENCE)) {
+    const row = PAIRS.map((pair, p) => {
+      const passed = levels.flatMap(({ tier: t, level }, i) =>
+        t === tier && results[i * PAIRS.length + p] ? [level.name] : [],
+      );
+      return `${pairName(pair)} ${passed.length} (${passed.join(', ')})`;
+    });
+    print(`reference ${tier}: ${row.join('; ')}`);
   }
 }
 
-const PARTS: Readonly<Record<string, () => void>> = { tops, over, slopes, rides, relief };
-const chosen = process.argv.slice(2);
-for (const name of chosen.length ? chosen : Object.keys(PARTS)) {
-  const part = PARTS[name];
-  if (!part) throw new Error(`no part ${name}`);
-  part();
+const format = (s: Stats): string =>
+  `${s.density.toFixed(2)} points per m, median segment ${s.median.toFixed(2)} m, relief ${s.relief.toFixed(2)}, ` +
+  `${s.faces.toFixed(1)} faces per 10 m, steep share ${s.steep.toFixed(2)}, turn ${((s.turn * 180) / Math.PI).toFixed(0)} deg`;
+
+function shape(): void {
+  for (const [tier, list] of Object.entries(REFERENCE))
+    print(`shape ${tier}: ${format(mean(list.map((l) => l.stats)))}`);
+  for (const difficulty of DIFFICULTIES) {
+    const list = Array.from({ length: 8 }, (_, i) => {
+      const t = createTrack(i + 1, difficulty);
+      extendTrack(t, 700);
+      return stats(t.points, 320 + 40 * i, 345 + 40 * i);
+    });
+    print(`shape at difficulty ${difficulty}: ${format(mean(list))}`);
+  }
+}
+
+// from the start point for 150 s, opening and top setting with their leagues, three seeds
+async function rides(): Promise<void> {
+  const cases = [
+    [0.3, '100cc'],
+    [1, '325cc'],
+  ] as const;
+  const jobs = cases.flatMap(([difficulty, league]) =>
+    [1, 2, 3].map((seed) => {
+      const t = createTrack(seed, difficulty);
+      extendTrack(t, 900);
+      return { points: t.points, x: START_X - 1.65, goal: 800, league, gravity: 1, limit: 150 };
+    }),
+  );
+  const far = await ride<number>(jobs);
+  cases.forEach(([difficulty, league], i) => {
+    const list = far.slice(3 * i, 3 * i + 3).map((m) => `${Math.floor(m)} m`);
+    print(`rides at ${difficulty} with ${league} at 1G: ${list.join(', ')}`);
+  });
+}
+
+async function main(): Promise<void> {
+  const parts: Readonly<Record<string, () => void | Promise<void>>> = { probes, windows, reference, shape, rides };
+  const chosen = process.argv.slice(2);
+  for (const name of chosen.length ? chosen : Object.keys(parts)) {
+    const part = parts[name];
+    if (!part) throw new Error(`no part ${name}`);
+    await part();
+  }
+}
+
+if (!isMainThread) {
+  parentPort?.on('message', (job: Job) => {
+    const { points, x, goal, league, gravity, limit } = job;
+    if (limit === undefined) parentPort?.postMessage(passes(points, x, goal, league, gravity).pass);
+    else {
+      const far = STYLES.map((style) => plan(points, x, goal, league, gravity, style, limit).far);
+      parentPort?.postMessage(Math.max(...far) - START_X);
+    }
+  });
+} else {
+  await main();
 }

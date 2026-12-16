@@ -8,6 +8,7 @@ import {
   changeSettings,
   controlsOf,
   createGame,
+  DIFFICULTY_TOP,
   type Game,
   LEVELS,
   levelName,
@@ -117,18 +118,18 @@ test('a crash shows Crashed, runs on for one second, then starts a new ride with
   assert.deepEqual(game.track.points.slice(0, 50), first.track.points.slice(0, 50));
 });
 
-// each set of settings, difficulty first
-const ALL: Settings[] = LEVELS.difficulty.flatMap((difficulty) =>
+// sets of settings: three difficulties, each league and gravity
+const ALL: Settings[] = [0, OPENING.difficulty, DIFFICULTY_TOP].flatMap((difficulty) =>
   LEVELS.league.flatMap((league) => LEVELS.gravity.map((gravity) => ({ difficulty, league, gravity }))),
 );
 
-test('the selector has the levels of game.yaml in order and the page opens on Medium, 100cc and 1G', () => {
+test('the selector has the levels of game.yaml in order and the page opens on difficulty 30, 100cc and 1G', () => {
   const names = (setting: Setting): string[] => LEVELS[setting].map((level) => levelName(setting, level));
-  assert.deepEqual(Object.keys(LEVELS), ['difficulty', 'league', 'gravity']);
-  assert.deepEqual(names('difficulty'), ['Easy', 'Medium', 'Hard']);
+  assert.deepEqual(Object.keys(LEVELS), ['league', 'gravity']);
+  assert.equal(DIFFICULTY_TOP, 100);
   assert.deepEqual(names('league'), ['100cc', '175cc', '220cc', '325cc']);
   assert.deepEqual(names('gravity'), ['0.5G', '0.75G', '1G', '1.25G', '1.5G']);
-  assert.deepEqual(OPENING, { difficulty: 'Medium', league: '100cc', gravity: 1 });
+  assert.deepEqual(OPENING, { difficulty: 30, league: '100cc', gravity: 1 });
   assert.equal(ALL.length, 60);
 });
 
@@ -136,14 +137,14 @@ test('each ride passes its difficulty to tracks and its league values and gravit
   for (const settings of ALL) {
     const game = createGame(settings);
     assert.equal(game.settings, settings);
-    assert.equal(game.track.difficulty, settings.difficulty);
+    assert.equal(game.track.difficulty, settings.difficulty / DIFFICULTY_TOP);
     assert.equal(game.ride.world.league, LEAGUES[settings.league]);
     assert.equal(game.ride.world.gravity, settings.gravity);
   }
 });
 
 test('the track points change with the difficulty setting only', () => {
-  const points = new Map<string, string>();
+  const points = new Map<number, string>();
   for (const settings of ALL) {
     const { track } = createGame(settings);
     extendTrack(track, 2000);
@@ -175,7 +176,7 @@ test('a change of settings starts a new ride, and each set of settings keeps its
   const best = game.ride.best;
   assert.ok(best > 5, `best ${best}`);
   assert.equal(bests.get(settingsKey(OPENING)), best, 'the map owns the best distance');
-  const hard: Settings = { ...OPENING, difficulty: 'Hard' };
+  const hard: Settings = { ...OPENING, difficulty: DIFFICULTY_TOP };
   game = changeSettings(game, hard);
   assert.equal(game.settings, hard);
   assert.equal(game.ride.best, 0);
@@ -221,7 +222,7 @@ test('with gas and lean forward the bike rides the run-in at each league and gra
 });
 
 test('a new ride after a crash keeps the settings', () => {
-  const settings: Settings = { difficulty: 'Easy', league: '325cc', gravity: 0.75 };
+  const settings: Settings = { difficulty: 0, league: '325cc', gravity: 0.75 };
   let game = createGame(settings);
   const first = game;
   for (let i = 0; game === first; i++) {

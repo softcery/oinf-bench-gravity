@@ -1,115 +1,137 @@
 domain: tracks
 
 idea: >-
-  The track is one endless line from a fixed seed. A table of feature kinds and difficulty ranges is the only design input of the track, and what the bike can do caps each range.
-  The line grows ahead of the bike, so the game has no levels and no track files.
+  The track is one endless line from a fixed seed. Layered noise gives the hills, corners and saw teeth of the Gravity Defied levels, at the scale of the bike.
+  Terraces, cliffs and a small set of trials features add the faces, pits and spikes of those levels. One shape table sets all sizes by difficulty,
+  and headless rides of a search rider check the table against the physics. The line grows ahead of the bike, so the game has no level files.
 
 invariants:
-  - The same seed gives the same track on each machine.
+  - The same seed and setting give the same track on each machine.
   - No person draws or edits the track.
-  - Difficulty rises with distance.
-  - Each feature kind is passable alone with each league and gravity.
+  - The line has the segment density and segment lengths of the reference levels at each setting.
+  - A higher setting gives more height change, more faces, more steep ground and sharper corners.
+  - The opening league at 1G passes the opening setting, and the top league at 1G passes the top setting.
+  - The league and the gravity do not change the track.
 
 decisions:
-  - decision: The track set
-    chosen: One endless track that gets harder with distance.
+  - decision: The model of the track
+    chosen: >-
+      The 30 levels of the original game, decoded from its level file and scaled by its wheelbase of 56 level units. Their shape statistics are the target of the generator.
+    sources: [gd2004]
     rejected:
-      - option: A fixed set of levels in groups
-        reason: Levels need a menu, a difficulty curve per level and a proof that each level can be finished. The game does not need them.
-  - decision: The source of the track
-    chosen: Full generation from a seed and a feature table.
+      - option: A table of trials features in a row, joined by short rough pieces
+        reason: >-
+          It gave long straight runs with one feature now and then, as on a race track. The line had 0.08 to 0.17 m of height change per metre against 0.93 on the easy reference levels.
+          That breaks the invariant of the segment density and lengths of the reference levels.
+  - decision: The source of the shape
+    chosen: >-
+      Three octaves of noise for the target height, sampled at random segment lengths. Gradient noise gives the round hills, and value noise with straight lines gives the corners.
+    sources: [perlin1985]
     rejected:
-      - option: Hand-made point files
-        reason: Each track needs many points by hand. That breaks the invariant that no person draws the track.
-  - decision: The proof that the track can be passed
-    chosen: Range tops derived from what the bike can do.
+      - option: Value noise with smoothstep in each octave
+        reason: >-
+          It is flat at each lattice point and often small between them. The line looked smooth and low, so a higher setting did not give sharper corners.
+          That breaks the invariant that a higher setting gives sharper corners.
+      - option: The reference levels, copied and joined
+        reason: Each copied level is a level drawn by a person. That breaks the invariant that no person draws the track.
+  - decision: The faces of the line
+    chosen: >-
+      Terraces from a slow noise channel, cliffs where the target falls too fast, and features at a random spacing. Each face has a landing after it.
     rejected:
-      - option: A headless driver that rides the track before the player
-        reason: An endless track has no end to ride to. The driver adds code that the range tops make mostly unneeded.
-  - decision: The effect of the settings on the track
-    chosen: The difficulty setting sets the difficulty curve. The league and the gravity do not change the track.
+      - option: Noise alone
+        reason: >-
+          Noise with the grade limits of the bike gives no vertical face. The reference levels have 3.6 faces of more than 0.2 m per 10 m on easy.
+          That breaks the invariant that a higher setting gives more faces.
+  - decision: The scale of the line
+    chosen: >-
+      The bike size of the reference levels, with the heights cut to what the bike of the physics passes. The segment lengths and the corners stay at full scale.
     rejected:
-      - option: Range tops per league and gravity
-        reason: A change of league or gravity then gives a different track, so the best distances of two leagues do not compare.
+      - option: The heights of the reference levels at full scale
+        reason: >-
+          The search rider passes 4 of the 10 easy levels with 100cc at 1G, and 8 with 325cc. Full heights break the invariant that the opening league passes the opening setting.
+  - decision: The difficulty control
+    chosen: >-
+      One number from 0 to 1 that blends the two ends of the shape table. The local difficulty rises from half of it to all of it over 300 m.
+    rejected:
+      - option: Three fixed difficulty levels with their own curves
+        reason: >-
+          Three levels give three tracks with no shapes in common, and no level between them. With one number, the player sets the difficulty to the league and the skill.
+          A setting near another gives a track with the same large shapes.
+  - decision: The check of the shape table
+    chosen: >-
+      A beam search rider rides windows of 25 m from a flat run-in. It keeps the 24 best states every 0.1 s over the nine controls, and it tries four ways to rank the states.
+    rejected:
+      - option: Range tops from formulas for a rider that holds a constant speed
+        reason: >-
+          Such a rider does not lift the front wheel onto a step or jump a gap. The formulas gave a step top of 0.17 m and a climb grade of 0.26.
+          The search rider passes 0.3 m steps with 100cc and 0.8 m steps with 325cc. The tops broke the invariant of the reference segment shape.
+      - option: A search when the game loads
+        reason: >-
+          The search runs the physics, and floating point results differ between engines. The track can then differ between engines, which breaks the invariant that one seed gives one track.
+  - decision: The terrace riser and the landing
+    chosen: >-
+      A terrace riser of up to 0.3 m at the top, which is lower than a single riser of up to 0.55 m. Each landing is 0.9 m plus twice the rise, or 0.6 m plus 0.6 times the drop.
+    rejected:
+      - option: Terrace risers as high as single risers
+        reason: >-
+          Three steps of 0.5 m, 1.3 m apart, stop 325cc at 1G, and a single step of 0.8 m does not. Stairs at the single riser height break the invariant that the top league passes the top setting.
+  - decision: The down grade limit
+    chosen: A grade of 0.8 at the low end and 1.1 at the top. Where the target falls faster, the line drops as a cliff.
+    rejected:
+      - option: A down grade of 2 at the top
+        reason: >-
+          A run of 2.3 m at a grade of 1.8 after a block stopped 325cc at 1G, as the bike tips forward at low speed. A drop of 2.5 m passes with each league.
+          That breaks the invariant that the top league passes the top setting.
+  - decision: The opening setting
+    chosen: A setting of 0.3, which the slider shows as 30.
+    rejected:
+      - option: A setting of 0.5
+        reason: The opening league at 1G passes 8 of 12 windows at 0.5. That breaks the invariant that the opening league passes the opening setting.
   - decision: The random number generator
     chosen: Mulberry32 with integer output, and points rounded to whole millimetres.
     rejected:
       - option: The random function of the browser
         reason: It takes no seed. That breaks the invariant that the same seed gives the same track.
-  - decision: The arithmetic of the generator
-    chosen: >-
-      Whole millimetres and whole grades in thousandths. The range tops use only the four basic operations and the square root.
+  - decision: The arithmetic of the noise
+    chosen: Smoothstep and straight lines between lattice values, with only the four basic operations.
     rejected:
-      - option: Slopes from angles through the sine and the tangent
+      - option: Noise from the sine and the cosine
         reason: >-
-          The standard does not fix how an engine rounds the sine or the tangent. One point can then differ by one millimetre between engines,
+          The standard does not fix how an engine rounds the sine. One point can then differ by one millimetre between engines,
           which breaks the invariant that the same seed gives the same track.
-  - decision: The method of the range tops
-    chosen: >-
-      One formula per top from the physical inputs, at the league and gravity pair that limits it most, times a fixed share of 0.8.
-      Headless rides of each kind at its range tops check each league and gravity.
-    rejected:
-      - option: A headless search for each top when the game loads
-        reason: >-
-          The search runs the physics, and floating point results differ between engines. The tops can then differ between engines,
-          which breaks the invariant that the same seed gives the same track.
-      - option: Fixed tops from one headless search during the build
-        reason: >-
-          A change of a physical input then leaves the tops as they were. A feature can then stop the bike,
-          which breaks the invariant that each feature kind is passable alone.
-  - decision: The step down top
-    chosen: The height that tilts the bike no more than the descent top, while the front wheel rolls off.
-    rejected:
-      - option: The drop top for each step
-        reason: >-
-          Stairs of up to three such steps stopped the bike at each test speed in 3 of 320 headless rides.
-          That breaks the invariant that each feature kind is passable alone.
-  - decision: The space between spikes
-    chosen: >-
-      A tip spacing that keeps a wheel between two tips no deeper than the step that the wheel climbs from rest.
-      The generator draws the rise of the next spike before the gap, so the gap keeps each tip to tip distance within the spacing.
-    rejected:
-      - option: Free gaps of up to 0.4 m between spikes
-        reason: >-
-          The 100cc rear wheel sat between two tips at 1.5G and did not climb out.
-          That breaks the invariant that each feature kind is passable alone.
-      - option: A gap that leaves room for the rise of the current spike only
-        reason: >-
-          The rise of the next spike then adds to the distance. Over 2000 seeded rows the tips came up to 393 mm apart against a top of 357 mm.
-          That breaks the invariant that each feature kind is passable alone.
-  - decision: The shape of the difficulty curve
-    chosen: A straight rise from the start level to the top level at a set distance. The top level then stays.
-    rejected:
-      - option: A rise with no end
-        reason: Past the top level each range passes its range top, which breaks the invariant that each feature kind is passable alone.
 
 tests:
-  - test: >-
-      Headless rides of each kind alone at the top difficulty, each league and gravity level, with the top of each range and 15 seeded draws.
-      The rider holds 3, 5 or 7 m/s, levels the frame to the ground under the wheels in contact, and brakes out of a wheelie.
+  - test: Shape statistics of the 30 reference levels from start to finish, and of eight 25 m windows of the line past 320 m at each setting.
     found: >-
-      Each of the 2880 cases passes at 5 m/s, and 2878 pass at 7 m/s. At 7 m/s the spike row at its tops stops 100cc at 1.5G, and one pit stops 220cc at 1.5G.
-      At 3 m/s each case passes, except 50 of 320 drops. So a high drop at 1.5G needs speed.
-  - test: Headless rides of one feature at 1.25 and 1.5 times its range top, at 0.5G and 1.5G with each league.
+      Easy levels have 2.12 points per m, a median segment of 0.47 m, 0.93 m of height change per m, 3.6 faces per 10 m, a steep share of 0.36 and a mean turn of 37 degrees.
+      At a setting of 1 the line has 2.14 points per m, a median segment of 0.37 m, 0.64, 4.4 faces, 0.34 and 43 degrees. At 0.3 it has 0.34, 1.0 faces, 0.16 and 23 degrees.
+  - test: The search rider on shapes alone after a run-up of 6 m, with 100cc at 1.5G, 100cc at 1G and 325cc at 1G.
     found: >-
-      At 1.5 times the step top, step ups stop the 100cc and 175cc bikes at 1.5G at each speed. Each league passes them at 0.5G at 5 and 7 m/s.
-      At 1.5 times the top, climbs and descents still pass at 5 and 7 m/s, as the rider takes the steep runs with speed.
-  - test: >-
-      Headless search for the steepest climb at 100cc and 1.5G, and the steepest descent, with each run at the full grade.
+      A step of 0.3 m passes each pair, and one of 0.8 m passes 325cc only. Three steps of 0.2 m, 1.3 m apart, pass each pair.
+      Three of 0.4 m pass 325cc only, and three of 0.5 m stop each pair.
+      A climb of 5 m at a grade of 1 and a chasm of 2.4 m pass 325cc only. Six spikes of 0.3 m pass each pair, and a drop of 2.5 m passes each pair.
+  - test: The search rider on 12 windows of 25 m at each setting, with the three pairs.
     found: >-
-      At 3 and 5 m/s the climb stops the bike between grades of 0.30 and 0.35, against 0.32 from the torque formula. At 7 m/s the bike passes 0.35 with its speed.
-      At 5 m/s each pair passes a descent of 0.7. At 0.8 one of 20 league and gravity pairs stops, and at 0.9 17 of 20 stop. The centre of mass of the whole bike gives 0.83.
-  - test: >-
-      Headless rides of four seeds on each setting, with five league and gravity pairs and the rider at 5 and 7 m/s, for 250 s each.
+      At 0 and 0.15 each pair passes each window. At 0.3, 100cc at 1G passes 12, and 100cc at 1.5G passes 10. At 0.5, 100cc at 1G passes 8, and 325cc passes 11.
+      At 0.7 and above, 325cc at 1G passes each window, and 100cc at 1.5G passes none.
+  - test: The search rider on the reference levels from start to finish.
     found: >-
-      On Easy each ride gets past 1340 m, and on Medium past 1130 m. On Hard 35 of 40 rides get past 1000 m, and the shortest ends at 300 m.
-      Each crash on Hard comes after two hard features in a row, such as a step down into a step up.
-  - test: Height change per metre of track, mean of eight seeds, from 0 to 300 m and from 1500 to 2000 m.
+      With 100cc at 1G it passes 4 of the 10 easy levels, 1 medium and no pro level. With 325cc at 1G it passes 8 easy, 3 medium and 3 pro levels.
+      So the top setting asks about as much of the bike as the easy reference levels.
+  - test: The search rider from the start point for 150 s, the best of its four ways to rank, three seeds.
     found: >-
-      From 0 to 300 m, Easy gives 0.082, Medium 0.086 and Hard 0.110. From 1500 to 2000 m, Easy gives 0.138, Medium 0.162 and Hard 0.172.
+      At 0.3 with 100cc at 1G it gets to 759, 736 and 375 m. The first two stop when the time ends. At 1 with 325cc at 1G it gets to 222, 532 and 200 m.
+
+prior_art:
+  - product: Gravity Defied
+    confirms: >-
+      Short levels of about 2 points per metre, with round hills, near-vertical faces, deep pits, spike rows and terraces. Three tiers raise the height and the count of faces.
+    warns: Its bike climbs walls that the bike of the physics does not climb, so its heights do not carry over.
+    sources: [gd2004]
 
 risks:
-  - risk: Two hard features in a row stop the bike.
-    effect: The player crashes at a place that cannot be passed. Lower range tops or a longer joining piece fix it.
-  - risk: The headless rider is simpler than a person.
-    effect: A feature that the rider passes can still feel hard for a person. The range tops can also stay below what a good player can do.
+  - risk: The search rider is a model of a skilled player. It looks ahead, and a person does not.
+    effect: >-
+      A part that the rider passes can be hard for a person on the first try. The fixed seed lets the player learn the line, as in the original levels.
+  - risk: A change of the physics moves what the bike passes.
+    effect: The shape table then needs new values. The track tests ride four windows, and the ride harness gives each value of the rationale tests again.
