@@ -1,0 +1,50 @@
+id: render-02
+title: bike and rider art
+after: [render-01]
+purpose: Draw the bike and the rider as render.yaml states, with a rider pose that follows the lean.
+scope: The task changes the render layer. It does not change the physics or the terrain drawing.
+
+design:
+  - part: Bike
+    does: The bike shapes of render.yaml in frame coordinates, drawn in one transform with the frame pose.
+  - part: Rider
+    does: The rider of render.yaml with a neutral, a lean forward and a lean back pose. The pose eases between them with the lean axis.
+  - part: Shadow
+    does: The shadow of render.yaml.
+
+acceptance:
+  - The game shows the bike and rider of render.yaml at rest, with lean forward, with lean back and in the air.
+  - The rider moves forward with lean forward and back with lean back.
+
+steps:
+  - Give the render the lean axis of each frame.
+  - Draw the bike body in frame coordinates, in one transform with the frame pose.
+  - Join the frame to the wheels with the fork line and the swingarm line.
+  - Add the rider with a neutral, a lean forward and a lean back pose.
+  - Ease the rider pose with the lean axis on each frame.
+  - Give the test hook the eased rider pose.
+  - Add a headless check for the four scenes and the rider pose.
+  - Confirm the scenes in headless runs with no page error.
+
+limits:
+  - The art is lines and arcs in code. The repository has no image files.
+
+results:
+  - text: The render draws the bike body in one transform with the frame pose. The body has a tank, a grey engine, a seat with an upswept tail and a handlebar.
+    evidence: src/render.ts
+  - text: A fork line and a swingarm line join the frame to the wheels.
+    evidence: src/render.ts
+  - text: The rider has a blue suit and a yellow helmet with a dark visor.
+    evidence: src/render.ts
+  - text: The rider pose eases between a neutral, a lean forward and a lean back pose. The lean axis sets the target.
+    evidence: src/render.ts
+  - text: The shell passes the lean axis to the render on each frame.
+    evidence: src/shell.ts
+  - text: The test hook reads the eased rider pose, so the headless check drives the pose without a player.
+    evidence: src/shell.ts
+  - text: The shadow is a grey line on the track under the bike. Dark when wheels touch, lighter with height.
+    evidence: src/render.ts
+  - text: The headless check passes the acceptance. The scenes show at rest, with lean forward, with lean back and in the air. The page logs no error.
+    evidence: scripts/bike-check.mjs
+
+references: {}

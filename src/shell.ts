@@ -19,6 +19,7 @@ interface RideDebug {
   readonly settings: Settings;
   readonly crash: Crash | null;
   readonly airborne: boolean;
+  readonly riderPose: number;
   trackPoints(): Array<[number, number]>;
   extendTo(x: number): void;
   forceCrash(): void;
@@ -177,10 +178,11 @@ function frame(now: number): void {
   const dt = Math.max(0, (now - last) / 1000);
   last = now;
   acc += dt;
+  const ctl = controls();
   let n = 0;
   while (acc >= STEP && n < MAX_STEPS) {
     before = after;
-    world.step(controls());
+    world.step(ctl);
     after = poseOf(world.bike);
     acc -= STEP;
     gameT += STEP;
@@ -197,7 +199,7 @@ function frame(now: number): void {
     if (gameT - crashTime >= CRASH_WAIT) newRide();
   }
   const hud: Hud = { distance, best: bests.get(k) ?? 0, message };
-  renderer.draw(world.track, before, after, acc / STEP, dt, hud);
+  renderer.draw(world.track, before, after, acc / STEP, ctl.lean, dt, hud);
 }
 
 function start(): void {
@@ -246,6 +248,9 @@ window.__ride = {
   extendTo(x: number): void {
     track.extendTo(x);
     extend();
+  },
+  get riderPose() {
+    return renderer.riderPose;
   },
   forceCrash() {
     if (world.crash === null) world.crash = 'head';
