@@ -31,21 +31,6 @@ async function pressed(page) {
   );
 }
 
-async function difficultyValue(page) {
-  return page.evaluate(() => Number(document.querySelector('#menu input[type="range"]')?.value ?? -1));
-}
-
-async function setDifficulty(page, value) {
-  await page.evaluate((next) => {
-    const slider = document.querySelector('#menu input[type="range"]');
-    if (!slider) throw new Error('no difficulty slider');
-    slider.value = String(next);
-    slider.dispatchEvent(new Event('input', { bubbles: true }));
-    slider.blur();
-  }, value);
-  await page.waitForTimeout(80);
-}
-
 async function clickLevel(page, label) {
   await page.evaluate((name) => {
     const button = [...document.querySelectorAll('#menu button')].find((candidate) => candidate.textContent === name);
@@ -66,13 +51,8 @@ try {
 
   const rows = await page.locator('#menu .row').count();
   const startSelected = await pressed(page);
-  const startDifficulty = await difficultyValue(page);
   report('selector rows', rows === 3, `${rows} rows`);
-  report(
-    'selector start',
-    startSelected.join(',') === '175cc,1G' && startDifficulty === 50,
-    `selected ${startSelected.join(', ')}, difficulty ${startDifficulty}%`,
-  );
+  report('selector start', startSelected.join(',') === 'Medium,175cc,1G', `selected ${startSelected.join(', ')}`);
 
   await page.keyboard.down('ArrowUp');
   await page.waitForFunction(() => Number(document.querySelector('#game').dataset.distance) > 1, null, {
@@ -102,7 +82,7 @@ try {
   await page.keyboard.down('ArrowUp');
   await page.keyboard.down('ArrowLeft');
   await page.waitForFunction(() => document.querySelector('#game').dataset.message === 'Crashed', null, {
-    timeout: 12000,
+    timeout: 8000,
     polling: 50,
   });
   const crashShot = join(tmpdir(), 'game-crash.png');
@@ -131,18 +111,14 @@ try {
     restarted.message === '' && restarted.distance === 0,
     `distance ${restarted.distance} m`,
   );
-  report('selector stays selected', (await pressed(page)).join(',') === '325cc,0.5G', (await pressed(page)).join(', '));
+  report(
+    'selector stays selected',
+    (await pressed(page)).join(',') === 'Medium,325cc,0.5G',
+    (await pressed(page)).join(', '),
+  );
 
   await clickLevel(page, '175cc');
   await clickLevel(page, '1G');
-  await setDifficulty(page, '100');
-  const sliderRide = await state(page);
-  report(
-    'slider starts a new ride',
-    sliderRide.distance === 0 && (await difficultyValue(page)) === 100,
-    `distance ${sliderRide.distance} m, difficulty ${await difficultyValue(page)}%`,
-  );
-  await setDifficulty(page, '50');
   await page.keyboard.down('ArrowUp');
   await page.keyboard.down('ArrowLeft');
   await page.waitForTimeout(700);
@@ -154,7 +130,7 @@ try {
   report('lean scene', lean === '-1', `lean axis ${lean}, shot ${leanShot}`);
 
   await clickLevel(page, '325cc');
-  await setDifficulty(page, '100');
+  await clickLevel(page, 'Hard');
   await page.keyboard.down('ArrowUp');
   const air = await page
     .waitForFunction(() => document.querySelector('#game').dataset.air === 'true', null, {

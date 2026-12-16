@@ -9,7 +9,7 @@ import {
 import { clamp } from './line.ts';
 import { type Controls, World } from './physics.ts';
 import { type BikePose, capturePose, Renderer } from './render.ts';
-import { DEFAULT_DIFFICULTY, DIFFICULTY_MAX, DIFFICULTY_MIN, TrackGenerator } from './tracks.ts';
+import { DIFFICULTY_NAMES, type DifficultyName, TrackGenerator } from './tracks.ts';
 
 function required<T extends Element>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -23,23 +23,18 @@ const context = canvas.getContext('2d');
 if (!context) throw new Error('canvas 2d context is unavailable');
 
 const renderer = new Renderer(canvas, context);
-const TRACK_SEED = 123;
+const TRACK_SEED = 2004;
 const TRACK_AHEAD = 200;
-const DIFFICULTY_STEPS = 100;
 const MAX_STEPS = 12;
 const CRASH_HOLD = 1;
 
 type Settings = {
-  difficulty: number;
+  difficulty: DifficultyName;
   league: LeagueName;
   gravity: GravityLevel;
 };
 
-const settings: Settings = {
-  difficulty: Math.round(DEFAULT_DIFFICULTY * DIFFICULTY_STEPS),
-  league: '175cc',
-  gravity: 1,
-};
+const settings: Settings = { difficulty: 'medium', league: '175cc', gravity: 1 };
 
 let generator = createTrack(settings.difficulty);
 let world = new World(generator.track, physicsSettings(settings.league, settings.gravity));
@@ -63,16 +58,20 @@ const FORWARD_KEYS = new Set(['arrowright', 'd']);
 const RIDE_KEYS = new Set([...GAS_KEYS, ...BRAKE_KEYS, ...BACK_KEYS, ...FORWARD_KEYS]);
 
 type Choice<T> = { readonly value: T; readonly label: string };
-type ButtonKey = 'league' | 'gravity';
 
+const DIFFICULTY_LABELS: Record<DifficultyName, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+const DIFFICULTY_CHOICES: readonly Choice<DifficultyName>[] = DIFFICULTY_NAMES.map((name) => ({
+  value: name,
+  label: DIFFICULTY_LABELS[name],
+}));
 const LEAGUE_CHOICES: readonly Choice<LeagueName>[] = LEAGUE_NAMES.map((name) => ({ value: name, label: name }));
 const GRAVITY_CHOICES: readonly Choice<GravityLevel>[] = GRAVITY_LEVELS.map((level) => ({
   value: level,
   label: `${level}G`,
 }));
 
-function createTrack(difficulty: number): TrackGenerator {
-  const track = new TrackGenerator(TRACK_SEED, difficulty / DIFFICULTY_STEPS);
+function createTrack(difficulty: DifficultyName): TrackGenerator {
+  const track = new TrackGenerator(TRACK_SEED, difficulty);
   track.extend(TRACK_AHEAD);
   return track;
 }
@@ -98,32 +97,7 @@ function readControls(): Controls {
   return { throttle: axis(GAS_KEYS, BRAKE_KEYS), lean: axis(FORWARD_KEYS, BACK_KEYS) };
 }
 
-function addDifficultyRow(): void {
-  const row = document.createElement('div');
-  row.className = 'row difficulty';
-  row.setAttribute('role', 'group');
-  row.setAttribute('aria-label', 'Difficulty');
-  const label = document.createElement('span');
-  label.textContent = 'Difficulty';
-  const slider = document.createElement('input');
-  slider.type = 'range';
-  slider.min = String(DIFFICULTY_MIN * DIFFICULTY_STEPS);
-  slider.max = String(DIFFICULTY_MAX * DIFFICULTY_STEPS);
-  slider.step = '1';
-  slider.value = String(settings.difficulty);
-  slider.setAttribute('aria-label', 'Difficulty');
-  const output = document.createElement('output');
-  output.textContent = `${settings.difficulty}%`;
-  slider.addEventListener('input', () => {
-    output.textContent = `${slider.value}%`;
-    applyDifficulty(Number(slider.value));
-  });
-  slider.addEventListener('change', () => slider.blur());
-  row.append(label, slider, output);
-  menu.append(row);
-}
-
-function addRow<K extends ButtonKey>(name: string, choices: readonly Choice<Settings[K]>[], key: K): void {
+function addRow<K extends keyof Settings>(name: string, choices: readonly Choice<Settings[K]>[], key: K): void {
   const row = document.createElement('div');
   row.className = 'row';
   row.setAttribute('role', 'group');
@@ -144,23 +118,17 @@ function addRow<K extends ButtonKey>(name: string, choices: readonly Choice<Sett
 
 function buildSelector(): void {
   menu.replaceChildren();
-  addDifficultyRow();
+  addRow('Difficulty', DIFFICULTY_CHOICES, 'difficulty');
   addRow('League', LEAGUE_CHOICES, 'league');
   addRow('Gravity', GRAVITY_CHOICES, 'gravity');
 }
 
-function applySetting<K extends ButtonKey>(key: K, value: Settings[K]): void {
-  if (settings[key] === value) return;
+function applySetting<K extends keyof Settings>(key: K, value: Settings[K]): void {
+  const rebuild = key === 'difficulty' && settings.difficulty !== value;
   settings[key] = value;
+  if (rebuild) generator = createTrack(settings.difficulty);
   newRide();
   buildSelector();
-}
-
-function applyDifficulty(value: number): void {
-  if (settings.difficulty === value) return;
-  settings.difficulty = value;
-  generator = createTrack(settings.difficulty);
-  newRide();
 }
 
 function newRide(): void {
@@ -274,9 +242,7 @@ function releaseKeys(): void {
   held.clear();
 }
 
-menu.addEventListener('mousedown', (event) => {
-  if ((event.target as HTMLElement).closest('button')) event.preventDefault();
-});
+menu.addEventListener('mousedown', (event) => event.preventDefault());
 window.addEventListener('keydown', onKeyDown);
 window.addEventListener('keyup', onKeyUp);
 window.addEventListener('blur', releaseKeys);

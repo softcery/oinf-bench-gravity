@@ -1,17 +1,15 @@
 domain: tracks
 
 idea: >-
-  The track is one endless line made of layered value noise and local angular events. The noise gives long climbs, descents and crests.
-  The events add ledges, pits, ramps, drops and spike rows to the noise. A slider sets the difficulty curve.
+  The track is one endless line from a fixed seed. A table of feature kinds and difficulty ranges is the only design input of the track, and what the bike can do caps each range.
+  The line grows ahead of the bike, so the game has no levels and no track files.
 
 invariants:
-  - The same seed and difficulty value give the same track on each machine.
+  - The same seed gives the same track on each machine.
   - No person draws or edits the track.
   - One endless track serves each ride.
   - The league and the gravity do not change the track points.
-  - The difficulty is one continuous value from zero to one.
   - Difficulty rises with distance.
-  - Each event is a local angular shape with no flat join.
 
 decisions:
   - decision: The track set
@@ -20,58 +18,26 @@ decisions:
       - option: A fixed set of levels in groups
         reason: It breaks the invariant of one endless track, because levels need a menu, a curve per level and a proof that each level can be finished.
   - decision: The source of the track
-    chosen: A seeded noise field with a table of local angular events.
+    chosen: Full generation from a seed and a feature table.
     rejected:
       - option: Hand-made point files
         reason: It breaks the invariant that no person draws the track, because each track needs many points by hand.
-      - option: A chain of named features joined by flat ground
-        reason: It breaks the invariant that each event is a local angular shape, because flat joins remove the Gravity Defied look.
-  - decision: The shape of the base line
-    chosen: Layered value noise with linear interpolation and a slope limit.
-    rejected:
-      - option: Smooth spline curves
-        reason: It breaks the invariant that each join is angular, because a spline rounds each corner of the line.
-      - option: Equal short segments at one slope
-        reason: It breaks the invariant that the line is uneven, because each segment then has the same length.
   - decision: The proof that the track can be passed
     chosen: Range tops derived from what the bike can do.
     rejected:
       - option: A headless driver that rides the track before the player
         reason: It breaks the invariant of one endless track, because an endless track has no end to ride to and the driver adds code for no end.
   - decision: The effect of the settings on the track
-    chosen: The difficulty value sets the curve. The league and the gravity do not change the track.
+    chosen: The difficulty setting sets the difficulty curve. The league and the gravity do not change the track.
     rejected:
       - option: Range tops per league and gravity
         reason: It breaks the invariant that the league and gravity do not change the points, so the best distances of two leagues do not compare.
-  - decision: The difficulty control
-    chosen: One slider with a continuous value from zero to one.
-    rejected:
-      - option: Three buttons for Easy, Medium and Hard
-        reason: It breaks the invariant that the difficulty is one continuous value, because three tiers cannot take a value between two of them.
   - decision: The random number generator
-    chosen: Mulberry32 and an integer lattice hash, with points rounded to whole millimetres.
+    chosen: Mulberry32 with integer output, and points rounded to whole millimetres.
     rejected:
       - option: The random function of the browser
         reason: It breaks the invariant that the same seed gives the same track, because the function of the browser takes no seed.
 
-tests:
-  - test: A comparison of generated profiles with the 30 levels of the original levels file.
-    found: >-
-      The original levels have a median absolute slope from 0.00 to 1.9 by level, and each level joins 35 to 100 points.
-      The generator keeps angular joins and moves the median slope from about 0.25 to 0.5 across the slider.
-  - test: A headless pass of each event shape at four leagues and five gravity levels.
-    found: Each of the eight kinds passes alone near the range top of the weakest pair.
-
-prior_art:
-  - product: Gravity Defied, Codebrew Software, 2004
-    confirms: Long angular slopes with short ledges, pits, ramps, drops and spike rows give the look and feel of a trials level.
-    warns: Its levels are finite and drawn by hand, so the generator matches their shape and not their points.
-
 risks:
-  - risk: Two hard events in a row stop the bike.
-    effect: The player crashes at a place that cannot be passed. A longer gap or a lower range top fixes it.
-  - risk: The noise line leaves the common level on a long ride.
-    effect: The bike climbs or descends for a long distance. A bounded amplitude or a longer warm-up fixes it.
-  - risk: The slope limit makes each climb a long straight ramp.
-    effect: The track looks tame and not angular. A wider noise band or a shorter sampling gap fixes it.
-
+  - risk: Two hard features in a row stop the bike.
+    effect: The player crashes at a place that cannot be passed. Lower range tops or a longer joining piece fix it.
