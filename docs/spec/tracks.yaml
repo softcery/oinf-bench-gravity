@@ -1,45 +1,59 @@
 domain: tracks
-purpose: Generate one endless angular track that gets harder with distance, with no track drawn by hand.
-scope: Tracks reads the seed, the difficulty setting and the physical inputs of the bike. It writes the track line ahead of the bike.
+purpose: Generate one endless angular track from a seed and a difficulty number, in the style of the exported Gravity Defied levels.
+scope: Tracks reads the seed, the difficulty number and the physical inputs of the bike. It writes the track line ahead of the bike and the log of the chunks it builds.
 
 design:
   - part: Seed
-    does: One fixed 32-bit seed names the track. A seeded mulberry32 generator gives each random number, so each ride gets the same track.
-  - part: Growth
-    does: >-
-      The track starts with a flat run-in from 10 m before the start point to 190 m past it, one point per metre.
-      The generator adds features ahead of the bike before it comes into view.
+    does: One fixed 32-bit seed names the track. A seeded mulberry32 stream gives each random number, so each ride gets the same track.
   - part: Difficulty
     does: >-
-      The difficulty rises with distance from a start level to a top level that it then keeps. The difficulty setting sets the start level, the top level and the distance to the top.
-      Easy stays below Medium. Hard starts above Medium and gets to its top sooner. Each setting keeps the seed, so one setting always gives one track.
-  - part: Feature table
+      The difficulty is one number from zero to one. It sets the size range of each chunk and the weight of each kind.
+      The track holds the difficulty for its whole length. One setting and one seed always give one track.
+  - part: Run-in
+    does: The track starts from the run-in of the physics layer, ten metres before the start point to thirty metres past it, one point per metre.
+    cite: [gd2004]
+  - part: Growth
+    does: The generator adds chunks ahead of the bike before they come into view. It extends the line to at least a given x.
+  - part: Chunk table
     does: >-
-      One table lists the feature kinds. They are rough ground, climb, descent, step up, step down, pit, ramp, drop and spike row.
-      Each kind has a minimum difficulty, a weight and parameter ranges that grow with the difficulty.
+      One table lists the chunk kinds. They are flat, slope, spike, pit, step up, step down, rough patch and ramp.
+      Each kind has a weight and a size range at difficulty one. The size of a kind grows with the difficulty.
   - part: Range tops
     does: >-
       The generator derives the top of each range from what the bike can do. Each top comes from the league and gravity pair that limits it most.
-      So each feature is passable alone with each league and gravity. The track does not depend on the league or the gravity.
-  - part: Sequence
-    does: The generator picks features by weight among the kinds that the difficulty allows. It does not pick one kind twice in a row.
-  - part: Feature shape
+      The sprint length of a rising face uses the entry speed along the face, the top speed times the cosine of the face angle.
+      So each chunk is passable alone with each league and gravity. The track does not depend on the league or the gravity.
+  - part: Level band
     does: >-
-      Each feature is built from straight segments of uneven length with sudden changes of slope. A short rough piece joins two features.
+      The terrain level wanders within a band of the start level, three metres wide at difficulty zero and seven metres wide at difficulty one.
+      No chunk stands above the level or dips below it outside the band.
+  - part: Deficit
+    does: >-
+      The generator keeps the net rise the terrain puts on the bike between recoveries at most 2.5 m.
+      Rising slopes, steps up and ramps add to the deficit. Descents and step downs take from it. Flats recover one third of a metre per metre.
+  - part: Sequence
+    does: >-
+      The generator picks a chunk by weight among the kinds the placement rules allow. It does not pick one kind twice in a row,
+      except flats and slopes to three in a run. A bold feature needs a flat run-in right before it, so the bike arrives with speed.
+      No bold feature stands in the first stretch past the run-in. A drop, a ramp, a spike, a pit and a step up are followed by a flat to settle and build speed.
+  - part: Feature shape
+    does: Each chunk is straight segments of uneven length with sudden changes of slope, in the angular style of the exported levels.
+    cite: [gd2004]
   - part: Rounding
-    does: The generator uses integer random numbers and rounds each point to whole millimetres. The same seed gives the same points on each browser engine.
-  - part: Feature log
-    does: The generator keeps a record of the kind, the size and the x of the start and end of each feature it generates.
+    does: The generator rounds each point to whole millimetres. The same seed gives the same points on each browser engine.
+  - part: Chunk log
+    does: The generator keeps a record of the kind, the size and the x of the start and end of each chunk it generates.
 
 rules:
   - Do not draw, edit or store the points of a track. The generator gives them.
-  - Do not build a feature from smooth curves, sine waves or many equal small segments.
+  - Do not build a chunk from smooth curves, sine waves or many equal small segments.
   - The line keeps x strictly increasing.
 
 limits:
-  - The range tops make each feature passable alone. A pair of hard features in a row can still stop the bike.
-  - On Easy with a strong league, the track is far below what the bike can do.
+  - The range tops make each chunk passable alone. A pair of hard chunks in a row can still stop the bike.
+  - On a low difficulty with a strong league, the track is far below what the bike can do.
 
 issues: []
 
-references: {}
+references:
+  gd2004: Codebrew Software 2004. Gravity Defied. Java ME game. Android source, Zinoviev, github.com/evgenyzinoviev/gravitydefied

@@ -1,32 +1,39 @@
 domain: tracks
 
 idea: >-
-  The track is one endless line from a fixed seed. A table of feature kinds and difficulty ranges is the only design input of the track, and what the bike can do caps each range.
+  The track is one endless line from a fixed seed. It is a random walk of angular chunks, flat runs, slopes, spikes, pits, steps and ramps,
+  in the style of the exported Gravity Defied levels, and the terrain level wanders like a real trials line.
+  A table of chunk kinds and difficulty ranges is the only design input of the track, and what the bike can do caps each range.
   The line grows ahead of the bike, so the game has no levels and no track files.
 
 invariants:
   - The same seed gives the same track on each machine.
   - No person draws or edits the track.
-  - Difficulty rises with distance.
+  - The difficulty is one number. The track holds it for its whole length.
 
 decisions:
   - decision: The track set
-    chosen: One endless track that gets harder with distance.
+    chosen: One endless track per seed and difficulty number. The difficulty is one number from zero to one.
     rejected:
-      - option: A fixed set of levels in groups
-        reason: Levels need a menu, a difficulty curve per level and a proof that each level can be finished. The game does not need them.
+      - option: Discrete levels with a menu
+        reason: Levels need a menu, a difficulty curve per level and a proof that each level can be finished. The slider gives the same choice without them.
   - decision: The source of the track
-    chosen: Full generation from a seed and a feature table.
+    chosen: Full generation from a seed and a chunk table.
     rejected:
       - option: Hand-made point files
         reason: Each track needs many points by hand. That breaks the invariant that no person draws the track.
+  - decision: The style of the terrain
+    chosen: Angular chunks of uneven length with sudden changes of slope, in the style of the exported levels.
+    rejected:
+      - option: A flat road with small bumps and smooth noise
+        reason: It reads as a racing game, not a trials line. The exported levels are angular and bold.
   - decision: The proof that the track can be passed
-    chosen: Range tops derived from what the bike can do.
+    chosen: Range tops derived from what the bike can do, each from the limiting league and gravity pair.
     rejected:
       - option: A headless driver that rides the track before the player
         reason: An endless track has no end to ride to. The driver adds code that the range tops make mostly unneeded.
   - decision: The effect of the settings on the track
-    chosen: The difficulty setting sets the difficulty curve. The league and the gravity do not change the track.
+    chosen: The difficulty number sets the size of each chunk. The league and the gravity do not change the track.
     rejected:
       - option: Range tops per league and gravity
         reason: A change of league or gravity then gives a different track, so the best distances of two leagues do not compare.
@@ -37,5 +44,7 @@ decisions:
         reason: It takes no seed. That breaks the invariant that the same seed gives the same track.
 
 risks:
-  - risk: Two hard features in a row stop the bike.
-    effect: The player crashes at a place that cannot be passed. Lower range tops or a longer joining piece fix it.
+  - risk: Two hard chunks in a row stop the bike.
+    effect: The player crashes at a place that cannot be passed. Lower range tops or a longer recovery flat fix it.
+  - risk: The terrain level wanders and leaves the view of the camera.
+    effect: The player loses the horizon. The level band keeps the line within a fixed metres of the start level.

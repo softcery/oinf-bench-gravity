@@ -6,6 +6,14 @@ import { World, FRAME_POINTS, type Controls } from '../src/physics.ts';
 const IDLE: Controls = { throttle: 0, lean: 0 };
 let failed = 0;
 
+// World on flat ground out to xEnd; the run-in alone ends at 30 m.
+function flatWorld(id: LeagueId, g: number, xEnd: number): World {
+  const w = new World(LEAGUES[id], g);
+  const y = (w.track.points[0] as { x: number; y: number }).y;
+  w.track.addPoint(xEnd, y);
+  return w;
+}
+
 function check(name: string, ok: boolean, detail = ''): void {
   if (!ok) failed++;
   console.log(`${ok ? 'pass' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`);
@@ -149,7 +157,7 @@ function atRest(w: World): boolean {
 
 // 4. Pushed to 5 m/s, the bike rolls on for 3 s or more and slows to a stop.
 {
-  const w = new World(LEAGUES['175cc'], 1);
+  const w = flatWorld('175cc', 1, 200);
   const b = w.bike;
   const v0 = 5;
   b.vx = v0;
@@ -194,7 +202,7 @@ function frontComp(w: World): number {
 
 // 5. Gas only on flat ground, each league reaches its top speed within 5 percent and does not pass it.
 for (const id of Object.keys(LEAGUES) as LeagueId[]) {
-  const w = new World(LEAGUES[id], 1);
+  const w = flatWorld(id, 1, 400);
   const b = w.bike;
   const top = LEAGUES[id].topSpeed;
   let vmax = 0;
@@ -274,7 +282,7 @@ for (const id of Object.keys(LEAGUES) as LeagueId[]) {
 
 // 9. Brake stops bike from top speed; grip limits stop.
 for (const id of Object.keys(LEAGUES) as LeagueId[]) {
-  const w = new World(LEAGUES[id], 1);
+  const w = flatWorld(id, 1, 300);
   const b = w.bike;
   for (let i = 0; i < 6 * 120; i++) w.step({ throttle: 1, lean: 0 });
   const v0 = b.vx;

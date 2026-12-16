@@ -10,16 +10,20 @@ design:
     does: The shell sums the held keys on each axis and keeps the sign. Opposite keys cancel. When the window loses focus, the shell releases each key.
   - part: Settings
     does: >-
-      Three settings. Difficulty has the levels Easy, Medium and Hard. League has the levels 100cc, 175cc, 220cc and 325cc.
-      Gravity has the levels 0.5G, 0.75G, 1G, 1.25G and 1.5G. The page opens on Medium, 175cc and 1G.
+      Three settings. Difficulty is a number from zero to one, shown on a slider with one hundred steps.
+      League has the levels 100cc, 175cc, 220cc and 325cc. Gravity has the levels 0.5G, 0.75G, 1G, 1.25G and 1.5G.
+      The page opens on difficulty 50, 175cc and 1G.
     cite: [gd2004]
   - part: Selector
     does: >-
-      The shell shows one row of buttons per setting at the top right of the page, over the canvas. The current level of each row shows as selected.
+      The shell shows the difficulty slider and one row of buttons per other setting at the top right of the page, over the canvas.
+      The current league and gravity show as selected. The slider shows its value from zero to one hundred.
       The selector follows the style of render.yaml and stays clear of the distance display and the message.
   - part: Change
     does: >-
-      A click on a level starts a new ride at once with the new settings. The click does not keep the focus, so the ride keys go on to the ride.
+      A change of a setting starts a new ride at once with the new settings. The slider moves on each step. A button click
+      does not keep the focus, so the ride keys go on to the ride. The best distance keys on the set of settings, with the
+      difficulty quantized to the slider step.
   - part: Ride
     does: The page opens on a ride. The bike starts at rest on the flat run-in of the track and the ride starts.
   - part: Distance

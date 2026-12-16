@@ -1,0 +1,73 @@
+id: tracks-02
+title: angular chunks and the difficulty slider
+after: [tracks-01]
+purpose: Make the generated track read as the exported Gravity Defied levels, and make the difficulty one number the player sets on a slider.
+scope: The task rebuilds the chunk generator of the tracks layer and the settings selector of the shell. It changes the tracks document and the game document, no other layer.
+
+design:
+  - part: Chunk generator
+    does: >-
+      The track is a random walk of angular chunks, flat, slope, spike, pit, step up, step down, rough patch and ramp.
+      Each chunk is straight segments of uneven length with sudden changes of slope, in the style of the exported levels.
+      The terrain level wanders, so the track climbs and falls like a trials line.
+    cite: [gd2004]
+  - part: Difficulty number
+    does: The difficulty is one number from zero to one. The size range of each chunk and the weight of each kind grow with the difficulty. The track holds the difficulty for its whole length.
+  - part: Range tops
+    does: The top of each range comes from the league and gravity pair that limits it most. The length of a rising face uses the entry speed along the face.
+  - part: Level band and deficit
+    does: The terrain level stays within the band of the start level. The net rise the terrain puts on the bike between recoveries stays within the deficit budget.
+  - part: Recovery flat
+    does: A drop, a ramp, a spike, a pit and a step up are followed by a settling flat, so the bike builds speed.
+  - part: Slider
+    does: The selector shows the difficulty on a slider from zero to one hundred. Each movement of the slider starts a new ride at once. The best distance keys on the difficulty, the league and the gravity.
+
+acceptance:
+  - Two tracks from one seed and one difficulty give the same points. Two seeds give different tracks.
+  - The points are whole millimetres and the x increases strictly. The terrain stays inside the level band.
+  - The track of difficulty one uses every chunk kind. The ramp appears only above difficulty zero.
+  - Difficulty one gives larger chunks than difficulty zero at the same distance.
+  - The track is angular, long straight segments, abrupt slope changes and uneven segment lengths.
+  - Each worst-case chunk passes alone at each league and each gravity.
+  - The slider sets the difficulty from zero to one hundred, and each movement starts a new ride.
+  - The track points change with the difficulty only. The league and the gravity keep the points.
+  - The best distance is one per set of difficulty, league and gravity, and it is kept for the session.
+
+steps:
+  - Build the chunk table with the kind, the weight and the size range at difficulty one.
+  - Derive the top of each range from the limiting league and gravity pair.
+  - Add the level band, the deficit and the recovery flat to the placement rules.
+  - Take the difficulty as one number from zero to one, and hold it for the whole track.
+  - Put the difficulty slider in the selector, and start a new ride on each movement.
+  - Key the best distance on the difficulty, the league and the gravity.
+  - Rewrite the headless check of the track invariants and the headless sweep of the chunk passability.
+  - Rewrite the headless check of the selector for the slider.
+  - Update the tracks document and the game document.
+
+limits:
+  - A pair of hard chunks in a row can still stop the bike.
+  - The ride is verified with a simple headless driver, and the driver plays no better than a cautious rider.
+
+results:
+  - text: The generator builds the angular chunks of flat, slope, spike, pit, steps, rough patch and ramp from the seed and difficulty.
+    evidence: src/tracks.ts
+  - text: Two tracks from one seed and one difficulty give the same points. Two seeds give different tracks.
+    evidence: scripts/tracks-check.ts
+  - text: The points are whole millimetres, the x increases strictly, and the terrain stays inside the level band.
+    evidence: scripts/tracks-check.ts
+  - text: Difficulty one gives larger chunks than difficulty zero. The ramp appears only above difficulty zero.
+    evidence: scripts/tracks-check.ts
+  - text: The top of each range comes from the league and gravity pair that limits it most.
+    evidence: src/tracks.ts
+  - text: Each worst-case chunk passes alone at each league and each gravity.
+    evidence: scripts/tracks-sweep.ts
+  - text: The selector shows the difficulty slider, and each movement of the slider starts a new ride.
+    evidence: src/shell.ts, scripts/game-check.mjs
+  - text: The track points change with the difficulty only. The league and the gravity keep the points.
+    evidence: scripts/game-check.mjs
+  - text: The best distance is one per set of difficulty, league and gravity, and it is kept for the session.
+    evidence: scripts/game-check.mjs
+  - text: The simple headless driver rides difficulties zero and 0.33 on every league and gravity, and the high-difficulty failures match the pair limit.
+    evidence: scripts/exp3.ts
+
+references: {}

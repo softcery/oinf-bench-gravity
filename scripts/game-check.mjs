@@ -1,6 +1,7 @@
-// Headless check of the game-01 acceptance: the selector at the top right with the current
-// levels selected, the click that selects a level and starts a new ride, the track points
-// with the difficulty only, the best distance per set of settings, no page error.
+// Headless check of the game-01 acceptance: the selector at the top right with the
+// current settings, the slider that sets the difficulty and starts a new ride, the
+// track points with the difficulty only, the best distance per set of settings,
+// no page error.
 // Usage: node scripts/game-check.mjs OUTDIR
 // Starts the Vite dev server, drives the page in Chromium, saves the scene PNGs to OUTDIR.
 
@@ -34,7 +35,11 @@ async function freshPage() {
 }
 
 const ride = () => page.evaluate(() => ({ ...window.__ride, settings: { ...window.__ride.settings } }));
-const selected = () => page.evaluate(() => [...document.querySelectorAll('#menu button.on')].map((b) => b.textContent));
+const selected = () =>
+  page.evaluate(() => ({
+    diff: document.getElementById('difficulty-value').textContent,
+    buttons: [...document.querySelectorAll('#menu button.on')].map((b) => b.textContent),
+  }));
 const topRight = () =>
   page.evaluate(() => {
     const rect = document.getElementById('menu').getBoundingClientRect();
@@ -43,9 +48,11 @@ const topRight = () =>
 const menuInfo = () =>
   page.evaluate(() => {
     const rect = document.getElementById('menu').getBoundingClientRect();
+    const slider = document.getElementById('difficulty');
     return {
       rows: document.getElementById('menu').children.length,
-      count: document.querySelectorAll('#menu button').length,
+      buttons: document.querySelectorAll('#menu button').length,
+      slider: slider !== null && slider.type === 'range' && slider.min === '0' && slider.max === '100',
       top: rect.top,
       left: rect.left,
       right: rect.right,
@@ -54,6 +61,15 @@ const menuInfo = () =>
   });
 const clickLevel = async (name) => {
   await page.locator(`#menu button:text-is("${name}")`).click();
+  await page.waitForTimeout(200);
+};
+// Set the slider to a value 0..100 and fire the input event the shell listens to.
+const setDifficulty = async (value) => {
+  await page.evaluate((v) => {
+    const s = document.getElementById('difficulty');
+    s.value = String(v);
+    s.dispatchEvent(new Event('input'));
+  }, value);
   await page.waitForTimeout(200);
 };
 const sig = () =>
@@ -73,39 +89,47 @@ const extendTo = async (x) => {
 };
 const waitedRestart = () =>
   page.waitForFunction(() => window.__ride.message === '' && window.__ride.crash === null, null, { timeout: 4000 });
-const expectSelected = (name, want, got) => check(name, got.join(',') === want, got.join(','));
+const expectSelected = (name, diff, buttons, got) =>
+  check(
+    name,
+    got.diff === String(diff) && got.buttons.join(',') === buttons,
+    `diff ${got.diff}, buttons ${got.buttons.join(',')}`,
+  );
 
 try {
-  // 1. At the start: the selector at the top right, the current levels selected.
+  // 1. At the start: the selector at the top right with the slider and the
+  // current settings selected.
   await freshPage();
   await page.waitForTimeout(1000);
   await page.screenshot({ path: `${out}/01-start.png` });
   const m = await menuInfo();
-  check('start: one row per setting', m.rows === 3, `rows ${m.rows}`);
-  check('start: all level buttons shown', m.count === 12, `count ${m.count}`);
+  check('start: the slider row and two button rows', m.rows === 3, `rows ${m.rows}`);
+  check('start: the league and gravity buttons', m.buttons === 9, `buttons ${m.buttons}`);
+  check('start: the difficulty is a 0..100 slider', m.slider === true);
   check(
     'start: selector at the top right',
     m.top < 40 && m.width - m.right < 40,
     `top ${m.top}, right gap ${m.width - m.right}`,
   );
   check('start: clear of the distance display', m.left > m.width * 0.25, `left ${m.left}`);
-  expectSelected('start: Medium, 175cc, 1G selected', 'Medium,175cc,1G', await selected());
+  let sel = await selected();
+  expectSelected('start: difficulty 50, 175cc, 1G selected', 50, '175cc,1G', sel);
   let r = await ride();
   check(
-    'start: settings Medium, 175cc, 1G',
-    r.settings.difficulty === 'medium' && r.settings.league === '175cc' && r.settings.gravity === 1,
+    'start: settings 0.5, 175cc, 1G',
+    r.settings.difficulty === 0.5 && r.settings.league === '175cc' && r.settings.gravity === 1,
     JSON.stringify(r.settings),
   );
   check('start: ride at distance zero', r.distance === 0 && r.best === 0, `distance ${r.distance}, best ${r.best}`);
 
-  // 2. During a ride: the selector stays with the current levels selected.
+  // 2. During a ride: the selector stays with the current settings.
   await page.keyboard.down('ArrowUp');
   await page.waitForTimeout(2000);
   await page.screenshot({ path: `${out}/02-ride.png` });
   r = await ride();
   check('ride: distance grew', r.distance > 0, `distance ${r.distance}`);
   check('ride: selector at the top right', (await topRight()) === true);
-  expectSelected('ride: selector still selected', 'Medium,175cc,1G', await selected());
+  expectSelected('ride: selector still selected', 50, '175cc,1G', await selected());
   await page.keyboard.up('ArrowUp');
   await page.waitForTimeout(200);
   const best1 = (await ride()).best;
@@ -118,15 +142,16 @@ try {
   r = await ride();
   check('crash: message Crashed', r.message === 'Crashed', r.message);
   check('crash: selector at the top right', (await topRight()) === true);
-  expectSelected('crash: selector still selected', 'Medium,175cc,1G', await selected());
+  expectSelected('crash: selector still selected', 50, '175cc,1G', await selected());
   await waitedRestart();
   // The physics runs on for one second, so the best may grow, never shrink.
   const best2 = (await ride()).best;
   check('crash: best kept through the restart', best2 >= best1, `best ${best2}, was ${best1}`);
 
-  // 4. A click on a level selects it and starts a new ride, the ride keys then move the bike.
+  // 4. A click on a league selects it and starts a new ride, the ride keys
+  // then move the bike.
   await clickLevel('325cc');
-  expectSelected('click: 325cc selected', 'Medium,325cc,1G', await selected());
+  expectSelected('click: 325cc selected', 50, '325cc,1G', await selected());
   r = await ride();
   check('click: new ride at distance zero', r.distance === 0, `distance ${r.distance}`);
   check('click: best of the new set is zero', r.best === 0, `best ${r.best}`);
@@ -140,17 +165,35 @@ try {
   await page.keyboard.up('ArrowUp');
   await page.waitForTimeout(200);
 
-  // 5. The best distance, one for each set of settings, kept for the session.
+  // 5. The slider sets the difficulty and starts a new ride.
+  await setDifficulty(80);
+  sel = await selected();
+  expectSelected('slider: difficulty 80 selected', 80, '325cc,1G', sel);
+  r = await ride();
+  check('slider: the difficulty setting', r.settings.difficulty === 0.8, JSON.stringify(r.settings));
+  check('slider: new ride at distance zero', r.distance === 0, `distance ${r.distance}`);
+  check('slider: best of the new set is zero', r.best === 0, `best ${r.best}`);
+  await page.keyboard.down('ArrowUp');
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `${out}/05-slider-ride.png` });
+  r = await ride();
+  check('slider: the ride keys move the bike', r.distance > 0, `distance ${r.distance}`);
+  await page.keyboard.up('ArrowUp');
+  await page.waitForTimeout(200);
+
+  // 6. The best distance, one for each set of settings, kept for the session.
+  await setDifficulty(50);
+  r = await ride();
+  check('best: the 325cc set returns with its best', r.best >= 11, `best ${r.best}, was >= 11`);
   await clickLevel('175cc');
   r = await ride();
-  check('best: the set returns with its best', r.best === best2, `best ${r.best}, was ${best2}`);
+  check('best: the 175cc set returns with its best', r.best === best2, `best ${r.best}, was ${best2}`);
   await clickLevel('100cc');
   r = await ride();
   check('best: another set starts at zero', r.best === 0, `best ${r.best}`);
-  expectSelected('best: 100cc selected', 'Medium,100cc,1G', await selected());
-  await clickLevel('175cc');
+  expectSelected('best: 100cc selected', 50, '100cc,1G', await selected());
 
-  // 6. The track points change with the difficulty setting only.
+  // 7. The track points change with the difficulty setting only.
   await extendTo(700);
   const s0 = await sig();
   await clickLevel('325cc');
@@ -159,18 +202,18 @@ try {
   await clickLevel('1.5G');
   await extendTo(700);
   check('track: the gravity keeps the points', (await sig()) === s0);
-  await clickLevel('Hard');
+  await setDifficulty(90);
   await extendTo(700);
-  const sHard = await sig();
-  check('track: the difficulty changes the points', sHard !== s0, `was ${s0}, now ${sHard}`);
-  expectSelected('track: Hard selected', 'Hard,325cc,1.5G', await selected());
+  const sHigh = await sig();
+  check('track: the difficulty changes the points', sHigh !== s0, `was ${s0}, now ${sHigh}`);
+  expectSelected('track: difficulty 90 selected', 90, '325cc,1.5G', await selected());
   r = await ride();
-  check('track: Hard ride at distance zero', r.distance === 0, `distance ${r.distance}`);
+  check('track: the new difficulty ride at distance zero', r.distance === 0, `distance ${r.distance}`);
   // A crash restart keeps the track of the same difficulty.
   await page.evaluate(() => window.__ride.forceCrash());
   await waitedRestart();
-  check('track: the restart keeps the points', (await sig()) === sHard);
-  await page.screenshot({ path: `${out}/05-hard-restart.png` });
+  check('track: the restart keeps the points', (await sig()) === sHigh);
+  await page.screenshot({ path: `${out}/06-high-restart.png` });
 
   check('no page error', errors.length === 0, errors.slice(0, 3).join(' | '));
 } finally {

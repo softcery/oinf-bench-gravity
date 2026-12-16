@@ -274,7 +274,7 @@ const FRAME_EPS = 0.01;
 // Flat run-in, one source for world, track.
 export function runIn(): Vec2[] {
   const pts: Vec2[] = [];
-  for (let x = -10; x <= 190; x++) pts.push({ x, y: 0 });
+  for (let x = -10; x <= 30; x++) pts.push({ x, y: 0 });
   return pts;
 }
 
