@@ -1,6 +1,6 @@
 domain: game
 purpose: Give one endless ride in which the player gets as far as possible before a crash, with the difficulty, league and gravity of their choice.
-scope: Game reads the keys, the selector clicks, the bike state and the crash cause of physics. It writes the controls, the settings, the distance, the best distance and the restart.
+scope: Game reads the keys, the selector inputs, the bike state and the crash cause of physics. It writes the controls, the settings, the distance, the best distance and the restart.
 
 design:
   - part: Keys
@@ -12,16 +12,18 @@ design:
       The shell timestamps each key change and samples the controls at each fixed step.
   - part: Settings
     does: >-
-      Three settings. Difficulty has the levels Easy, Medium and Hard. League has the levels 100cc, 175cc, 220cc and 325cc.
-      Gravity has the levels 0.5G, 0.75G, 1G, 1.25G and 1.5G. The page opens on Medium, 175cc and 1G.
+      Three settings. Difficulty is a slider from 0 to 100 in whole steps. League has the levels 100cc, 175cc, 220cc and 325cc.
+      Gravity has the levels 0.5G, 0.75G, 1G, 1.25G and 1.5G. The page opens on difficulty 50, 175cc and 1G.
     cite: [gd2004]
   - part: Selector
     does: >-
-      The shell shows one row of buttons per setting at the top right of the page, over the canvas. The current level of each row shows as selected.
+      The shell shows button rows for league and gravity and a slider row for difficulty at the top right.
+      The selector sits over the canvas. The current level of each button row and the current slider value show as selected.
       The selector follows the style of render.yaml and stays clear of the distance display and the message.
   - part: Change
     does: >-
-      A click on a level starts a new ride at once with the new settings. The click does not keep the focus, so the ride keys go on to the ride.
+      A click on a button or a move of the slider starts a new ride at once with the new settings.
+      The control releases the focus after the change, so the ride keys go on to the ride.
   - part: Ride
     does: >-
       The page opens on a ride. The bike drops onto the flat run-in of the track and the ride starts.
@@ -29,7 +31,7 @@ design:
   - part: Distance
     does: >-
       The distance is the x of the front wheel past the start point, in whole metres.
-      The best distance is the highest distance of the session for the current set of settings.
+      The best distance is the highest distance of the session for the current slider value, league and gravity.
   - part: Crash and restart
     does: >-
       A head crash shows the message Crashed. The physics runs on for one second, then a new ride starts on the same track. R starts a new ride at each moment.
@@ -39,11 +41,11 @@ design:
 
 rules:
   - A new ride keeps no state of the ride before, except the settings and the best distances.
-  - Only the shell reads keys and clicks. Physics gets the controls, the league values and the gravity.
+  - Only the shell reads keys and selector inputs. Physics gets the controls, the league values and the gravity.
 
 limits:
   - The game has no menu screen, no fixed levels and no stored scores or settings. The best distances end with the session.
-  - The ride supports a desktop keyboard only. The selector takes mouse clicks.
+  - The ride supports a desktop keyboard only. The selector takes mouse clicks and slider drags.
 
 issues: []
 

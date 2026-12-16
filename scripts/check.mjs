@@ -3,12 +3,13 @@
 import { GRAVITY_LEVELS, LEAGUES, PHYSICAL_INPUTS } from '../src/physical-inputs.ts';
 import { FIXED_STEP, PhysicsWorld, TrackLine } from '../src/physics.ts';
 import {
-  DIFFICULTY_CURVES,
+  difficultyCurve,
   FEATURE_TABLE,
   generateFeatureTrack,
   generateTrack,
   RANGE_TOPS,
   TrackGenerator,
+  valueNoise,
 } from '../src/tracks.ts';
 
 const lines = [];
@@ -322,7 +323,7 @@ const flat = flatTrack();
     seedState = (Math.imul(seedState, 1664525) + 1013904223) >>> 0;
     return seedState / 0x100000000;
   };
-  for (const difficulty of ['easy', 'medium', 'hard']) {
+  for (const difficulty of [0, 50, 100]) {
     const points = generateTrack(3, difficulty, 200);
     const track = new TrackLine(points);
     const world = new PhysicsWorld(track, LEAGUES['175cc'], 1, { startX: 40 });
@@ -350,12 +351,12 @@ const flat = flatTrack();
 }
 
 {
-  const a = generateTrack(7, 'hard', 140);
-  const b = generateTrack(7, 'hard', 140);
+  const a = generateTrack(7, 100, 140);
+  const b = generateTrack(7, 100, 140);
   const same = JSON.stringify(a) === JSON.stringify(b);
   let strict = true;
   let millimetres = true;
-  for (const difficulty of ['easy', 'medium', 'hard']) {
+  for (const difficulty of [0, 50, 100]) {
     for (let seed = 1; seed <= 60; seed += 1) {
       const points = generateTrack(seed, difficulty, 140);
       for (let i = 1; i < points.length; i += 1) {
@@ -369,13 +370,13 @@ const flat = flatTrack();
   }
   record('one seed and setting give equal track points', same);
   record('track x strictly increases in whole millimetres', strict && millimetres);
-  const frozen = Object.isFrozen(generateTrack(1, 'hard', 50)[0]);
-  const generator = new TrackGenerator(1, 'hard');
+  const frozen = Object.isFrozen(generateTrack(1, 100, 50)[0]);
+  const generator = new TrackGenerator(1, 100);
   generator.extendTo(50);
   const genFrozen = Object.isFrozen(generator.points[0]);
   let lineFrozen = false;
   try {
-    const line = new TrackLine(generateTrack(1, 'hard', 50));
+    const line = new TrackLine(generateTrack(1, 100, 50));
     const point = line.points[0];
     if (point) {
       point.x = 99;
@@ -388,41 +389,69 @@ const flat = flatTrack();
 }
 
 {
-  const curveOk =
-    DIFFICULTY_CURVES.easy.top < DIFFICULTY_CURVES.medium.top &&
-    DIFFICULTY_CURVES.hard.start > DIFFICULTY_CURVES.medium.start &&
-    DIFFICULTY_CURVES.hard.distance < DIFFICULTY_CURVES.medium.distance;
-  record('difficulty curves stay ordered', curveOk);
+  const curves = [0, 25, 50, 75, 100].map((value) => difficultyCurve(value));
+  let ordered = true;
+  for (let i = 1; i < curves.length; i += 1) {
+    if (curves[i].start <= curves[i - 1].start) ordered = false;
+    if (curves[i].top <= curves[i - 1].top) ordered = false;
+    if (curves[i].distance >= curves[i - 1].distance) ordered = false;
+  }
+  record('difficulty slider curve rises and shortens continuously', ordered);
   function stats(difficulty) {
     let sum = 0;
     let count = 0;
     let max = 0;
+    let relief = 0;
     for (let seed = 1; seed <= 200; seed += 1) {
       const generator = new TrackGenerator(seed, difficulty);
       generator.extendTo(120);
       const points = generator.points;
       let prev = points.find((point) => point.x >= 0);
+      let low = Number.POSITIVE_INFINITY;
+      let high = Number.NEGATIVE_INFINITY;
       for (let i = 0; i < points.length; i += 1) {
         const point = points[i];
-        if (!prev || !point) continue;
-        if (point.x <= prev.x) continue;
-        if (prev.x < 0) continue;
+        if (!point) continue;
+        if (point.x < 0) continue;
         if (point.x > 120) break;
+        low = Math.min(low, point.y);
+        high = Math.max(high, point.y);
+        if (!prev) {
+          prev = point;
+          continue;
+        }
+        if (point.x <= prev.x) continue;
         const slope = Math.abs((point.y - prev.y) / (point.x - prev.x));
         sum += slope;
         count += 1;
         max = Math.max(max, slope);
         prev = point;
       }
+      relief += high - low;
     }
-    return { avg: sum / count, max };
+    return { avg: sum / count, max, relief: relief / 200 };
   }
-  const easy = stats('easy');
-  const hard = stats('hard');
+  const gentle = stats(0);
+  const middle = stats(50);
+  const rough = stats(100);
   record(
-    'Hard has larger average and maximum slope than Easy',
-    hard.avg > easy.avg && hard.max > easy.max,
-    `average ${hard.avg.toFixed(3)} vs ${easy.avg.toFixed(3)}, maximum ${hard.max.toFixed(3)} vs ${easy.max.toFixed(3)}`,
+    'difficulty slider gives larger average slope, maximum slope and relief',
+    middle.avg > gentle.avg &&
+      rough.avg > middle.avg &&
+      rough.avg > gentle.avg &&
+      rough.max > gentle.max &&
+      rough.relief > gentle.relief,
+    `average ${rough.avg.toFixed(3)} vs ${gentle.avg.toFixed(3)}, maximum ${rough.max.toFixed(3)} vs ${gentle.max.toFixed(3)}, relief ${rough.relief.toFixed(2)} vs ${gentle.relief.toFixed(2)}`,
+  );
+  const seed = 17;
+  const noiseFirst = valueNoise(0.37, seed, 101);
+  const noiseSecond = valueNoise(0.37, seed, 101);
+  const noiseStable = noiseFirst === noiseSecond && noiseFirst !== valueNoise(0.37, seed, 102);
+  const gentleTrack = generateTrack(seed, 0, 120);
+  const roughTrack = generateTrack(seed, 100, 120);
+  record(
+    'noise is deterministic and the slider changes the track line',
+    noiseStable && JSON.stringify(gentleTrack) !== JSON.stringify(roughTrack),
   );
 }
 
@@ -432,7 +461,7 @@ const flat = flatTrack();
     'range tops are finite positive numbers',
     tops.every((value) => Number.isFinite(value) && value > 0),
   );
-  const spikePoints = generateFeatureTrack('spikeRow', 'hard', 1);
+  const spikePoints = generateFeatureTrack('spikeRow', 100, 1);
   let apices = 0;
   let spikeShapeOk = true;
   let flatGaps = 0;
@@ -475,7 +504,7 @@ const flat = flatTrack();
   };
   let weakFailures = 0;
   for (const kind of kinds) {
-    const points = generateFeatureTrack(kind, 'hard', 1);
+    const points = generateFeatureTrack(kind, 100, 1);
     for (const gravity of [0.5, 1.5]) {
       if (!drive(points, LEAGUES['100cc'], gravity)) weakFailures += 1;
     }
@@ -488,7 +517,7 @@ const flat = flatTrack();
     for (const gravity of GRAVITY_LEVELS) {
       for (const kind of kinds) {
         pairChecks += 1;
-        if (!drive(generateFeatureTrack(kind, 'hard', 1), league, gravity)) pairFailures += 1;
+        if (!drive(generateFeatureTrack(kind, 100, 1), league, gravity)) pairFailures += 1;
       }
     }
   }

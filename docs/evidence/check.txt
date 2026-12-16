@@ -13,14 +13,15 @@ PASS sloped start uses local line height and both wheel contacts: front clearanc
 PASS front wheel starts at the start point with zero distance: front x 0.000 m, start 0 m
 PASS engine frame point contact does not end the ride: crash null, angle -0.000 rad
 PASS head contact ends the ride and ignores controls after crash: crash head, throttle ramp 0.00
-PASS bodies do not end a step inside the solid side: 5760 steps, worst penetration 9.94e-8 m
+PASS bodies do not end a step inside the solid side: 5760 steps, worst penetration 9.90e-8 m
 PASS one seed and setting give equal track points
 PASS track x strictly increases in whole millimetres
 PASS track points are read-only at the layer boundary
-PASS difficulty curves stay ordered
-PASS Hard has larger average and maximum slope than Easy: average 0.184 vs 0.077, maximum 1.623 vs 0.370
+PASS difficulty slider curve rises and shortens continuously
+PASS difficulty slider gives larger average slope, maximum slope and relief: average 0.414 vs 0.266, maximum 2.699 vs 1.613, relief 4.93 vs 3.00
+PASS noise is deterministic and the slider changes the track line
 PASS range tops are finite positive numbers
-PASS spike row has a base point before each apex and flat gaps: apices 3, flat gaps 5
+PASS spike row has a base point before each apex and flat gaps: apices 5, flat gaps 7
 PASS each feature kind is passable alone on 100cc at 0.5G and 1.5G: kinds 9
 PASS each feature kind is passable alone for all 20 pairs: 180 checks
 0 failures

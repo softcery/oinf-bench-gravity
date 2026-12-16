@@ -6,18 +6,18 @@ scope: The task changes the shell. It does not change the physics, the tracks, t
 
 design:
   - part: Selector
-    does: The selector of game.yaml, with one row each for the difficulty, the league and the gravity.
+    does: The selector of game.yaml, with a difficulty slider row and one button row each for the league and the gravity.
   - part: Settings
-    does: Each level passes its difficulty setting to tracks, and its league values and gravity to physics.
+    does: The slider value passes to tracks, and the league values and gravity pass to physics.
   - part: Change
-    does: The change of game.yaml. A click starts a new ride and leaves the focus on the page.
+    does: The change of game.yaml. A button click or a slider move starts a new ride and leaves the focus off the control.
   - part: Best distance
-    does: The best distance of game.yaml, one for each set of settings.
+    does: The best distance of game.yaml, one for each slider value, league and gravity.
 
 acceptance:
-  - The selector shows at the top right with the current levels selected, at the start, during a ride and after a crash.
-  - A click on a level selects it and starts a new ride, and the ride keys then move the bike.
-  - The track points change with the difficulty setting only.
+  - The selector shows at the top right with difficulty 50, 175cc and 1G selected at the start, during a ride and after a crash.
+  - A button click or slider move selects the value and starts a new ride, and the ride keys then move the bike.
+  - The track points change with the difficulty slider value only.
   - The page opens a ride with distance 0 m and best 0 m.
   - A new ride clears the held keys from the ride before.
   - The page logs no error.
@@ -28,19 +28,19 @@ limits:
   - The game stores no settings and no scores.
 
 results:
-  - text: The selector shows three rows at the top right with the current levels selected at the start, during a ride and after a crash.
+  - text: The selector shows a difficulty slider and two button rows at the top right, clear of the distance and message.
     evidence: docs/evidence/browser-check.txt
-  - text: The selector uses white, black and green line art that stays clear of the distance display and the message.
+  - text: The selector uses white, black and green line art in the style of render.yaml.
     evidence: index.html
-  - text: A click selects a level, starts a new ride at once and keeps the focus off the button so ride keys work.
+  - text: A button click or slider move starts a new ride at once and releases focus so ride keys work.
     evidence: docs/evidence/browser-check.txt
-  - text: The difficulty setting alone changes the track points, while the league and gravity change the physics inputs.
+  - text: The difficulty slider alone changes the track points, while the league and gravity change the physics inputs.
     evidence: src/shell.ts
-  - text: The shell keeps the best distance for each set of settings and drops it with the session.
+  - text: The shell keeps the best distance for each slider value, league and gravity and drops it with the session.
     evidence: docs/evidence/browser-check.txt
-  - text: The game document records the selector, settings and per-setting best distance as built.
+  - text: The game document records the slider, settings and per-setting best distance as built.
     evidence: docs/spec/game.yaml
-  - text: Headless browser checks confirm the selected levels, focus release, per-setting best distance and no page error.
+  - text: Headless browser checks confirm the slider value, focus release, per-setting best distance and no page error.
     evidence: docs/evidence/browser-check.txt
   - text: The ride opens with Distance 0 m and Best 0 m because the front wheel starts at the start point.
     evidence: docs/evidence/browser-check.txt
@@ -48,7 +48,7 @@ results:
     evidence: docs/evidence/browser-check.txt
   - text: The gravity level table is shared by the shell and tracks.
     evidence: src/physical-inputs.ts
-  - text: A browser check harness covers selector focus, per-setting best distance and crash timing.
+  - text: A browser check harness covers slider input, focus, per-setting best distance and crash timing.
     evidence: scripts/check-browser.mjs
   - text: A headless check script and saved output cover the physics and track claims.
     evidence: docs/evidence/check.txt
