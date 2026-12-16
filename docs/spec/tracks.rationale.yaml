@@ -1,41 +1,55 @@
 domain: tracks
 
 idea: >-
-  The track is one endless line from a fixed seed. A table of feature kinds and difficulty ranges is the only design input of the track, and what the bike can do caps each range.
-  The line grows ahead of the bike, so the game has no levels and no track files.
+  The track is one endless angular line from a fixed seed. Layered value noise gives rolling ground and sparse cell noise gives steep scarps, spikes and plateaus.
+  The octaves and scarp ranges follow the scale and slope spread of the Gravity Defied built-in levels. A continuous slider sets the difficulty, which still rises with distance.
 
 invariants:
-  - The same seed gives the same track on each machine.
+  - The same seed and slider value give the same track on each machine.
   - No person draws or edits the track.
-  - Difficulty rises with distance.
+  - The terrain is angular with straight segments and sudden slope changes.
+  - Difficulty follows the slider continuously and rises with distance.
+  - The terrain matches the scale, jaggedness and slope spread of the Gravity Defied levels.
 
 decisions:
   - decision: The track set
     chosen: One endless track that gets harder with distance.
     rejected:
       - option: A fixed set of levels in groups
-        reason: Levels need a menu, a difficulty curve per level and a proof that each level can be finished. The game does not need them.
+        reason: Levels need a menu and a per-level difficulty curve, and the game does not need them. This breaks the invariant that difficulty follows the slider continuously.
   - decision: The source of the track
-    chosen: Full generation from a seed and a feature table.
+    chosen: Layered seeded value noise with sparse cell noise for scarps.
     rejected:
+      - option: A feature table of separate shapes
+        reason: The table gives smooth set pieces that do not match the jagged Gravity Defied ground. This breaks the invariant that the terrain matches the Gravity Defied levels.
       - option: Hand-made point files
-        reason: Each track needs many points by hand. That breaks the invariant that no person draws the track.
-  - decision: The proof that the track can be passed
-    chosen: Range tops derived from what the bike can do.
+        reason: Each track needs many points by hand, which breaks the invariant that no person draws the track.
+      - option: Replay of the exported Gravity Defied levels
+        reason: Fixed levels need a menu and end the ride, which breaks the endless growth and the slider curve.
+  - decision: The difficulty control
+    chosen: One continuous slider from zero to one.
     rejected:
-      - option: A headless driver that rides the track before the player
-        reason: An endless track has no end to ride to. The driver adds code that the range tops make mostly unneeded.
-  - decision: The effect of the settings on the track
-    chosen: The difficulty setting sets the difficulty curve. The league and the gravity do not change the track.
-    rejected:
-      - option: Range tops per league and gravity
-        reason: A change of league or gravity then gives a different track, so the best distances of two leagues do not compare.
+      - option: Easy, Medium and Hard buttons
+        reason: Three tiers hide the small changes between them and do not give a continuous choice. This breaks the invariant that difficulty follows the slider continuously.
   - decision: The random number generator
-    chosen: Mulberry32 with integer output, and points rounded to whole millimetres.
+    chosen: Integer coordinate hashing for noise and mulberry32 for sample spacing, with millimetre rounding.
     rejected:
       - option: The random function of the browser
-        reason: It takes no seed. That breaks the invariant that the same seed gives the same track.
+        reason: It takes no seed, which breaks the invariant that one seed gives one track on each machine.
+  - decision: The match to Gravity Defied
+    chosen: The noise octaves and scarp ranges follow the statistics of the exported levels.
+    rejected:
+      - option: A visual guess with no reference
+        reason: The terrain drifts toward smooth hills or walls that do not look like Gravity Defied. This breaks the invariant that the terrain matches the Gravity Defied levels.
+
+prior_art:
+  - product: Gravity Defied, Codebrew Software, 2004
+    confirms: Angular line tracks with steep scarps and rolling ground give a deep trials game.
+  - product: Elasto Mania, Balázs Rózsa, 2000
+    confirms: Uneven angular terrain with sudden jumps is enough for a trials game.
 
 risks:
-  - risk: Two hard features in a row stop the bike.
-    effect: The player crashes at a place that cannot be passed. Lower range tops or a longer joining piece fix it.
+  - risk: A generated scarp can be steeper than the bike can climb.
+    effect: The bike stops or crashes at that point, and the player lowers the slider or restarts.
+  - risk: The statistical match is close but not exact.
+    effect: Some tracks are calmer or harsher than a Gravity Defied level of the same setting.

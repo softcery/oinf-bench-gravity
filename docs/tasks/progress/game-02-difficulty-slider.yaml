@@ -1,0 +1,41 @@
+id: game-02
+title: difficulty slider
+after: [game-01]
+purpose: Replace the three difficulty buttons with one continuous slider that sets the track difficulty.
+scope: The task changes the shell, the selector style and the game document. It changes no physics rule and no track rule.
+
+design:
+  - part: Slider control
+    does: One range input spans zero to one hundred percent, shows its value and opens at fifty percent.
+  - part: Settings mapping
+    does: The shell passes the slider value as the difficulty setting to the track generator.
+  - part: Change
+    does: A slider move starts a new ride at once and releases the focus for the ride keys.
+  - part: Best distance
+    does: The best distance stays separate for each difficulty, league and gravity combination.
+
+acceptance:
+  - The selector shows one difficulty slider at fifty percent with the league and gravity buttons.
+  - A slider move selects the percentage, starts a new ride and releases the focus.
+  - The best distance stays separate for each difficulty, league and gravity combination.
+  - The page logs no error.
+
+steps:
+  - Replace the difficulty buttons with a range input and a percentage label.
+  - Pass the slider value to the track generator and key the best distance by it.
+  - Update the selector style and the browser checks.
+
+limits:
+  - The slider uses whole percent steps.
+  - The game stores no settings and no scores between sessions.
+
+results:
+  - text: The selector shows a difficulty slider at fifty percent with the league and gravity buttons.
+    evidence: docs/evidence/browser-check.txt
+  - text: A slider move starts a new ride and releases focus for the ride keys.
+    evidence: docs/evidence/browser-check.txt
+  - text: The shell passes the continuous difficulty value to the track generator.
+    evidence: src/shell.ts
+  - text: The game document records the slider selector and settings.
+    evidence: docs/spec/game.yaml
+references: {}

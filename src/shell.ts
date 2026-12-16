@@ -1,10 +1,10 @@
 import { GRAVITY_LEVELS, type GravityLevel, LEAGUES, type LeagueId } from './physical-inputs.ts';
 import { type Axis, type Bike, type Controls, FIXED_STEP, PhysicsWorld, TrackLine } from './physics.ts';
 import { Renderer, type Ride } from './render.ts';
-import { type DifficultyId, TrackGenerator } from './tracks.ts';
+import { type Difficulty, TrackGenerator } from './tracks.ts';
 
 interface Settings {
-  difficulty: DifficultyId;
+  difficulty: Difficulty;
   league: LeagueId;
   gravity: GravityLevel;
 }
@@ -15,12 +15,8 @@ interface SettingOption<T> {
 }
 
 const SEED = 1;
-const DEFAULT_SETTINGS: Settings = { difficulty: 'medium', league: '175cc', gravity: 1 };
-const DIFFICULTY_OPTIONS: readonly SettingOption<DifficultyId>[] = [
-  { value: 'easy', label: 'Easy' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'hard', label: 'Hard' },
-];
+const DEFAULT_SETTINGS: Settings = { difficulty: 0.5, league: '175cc', gravity: 1 };
+const DIFFICULTY_STEPS = 100;
 const LEAGUE_OPTIONS: readonly SettingOption<LeagueId>[] = [
   { value: '100cc', label: '100cc' },
   { value: '175cc', label: '175cc' },
@@ -65,7 +61,7 @@ function distanceOf(world: PhysicsWorld, track: TrackLine): number {
 }
 
 function settingsKey(settings: Settings): string {
-  return `${settings.difficulty}:${settings.league}:${settings.gravity}`;
+  return `${Math.round(settings.difficulty * DIFFICULTY_STEPS)}:${settings.league}:${settings.gravity}`;
 }
 
 function createRide(settings: Settings): Session {
@@ -159,18 +155,42 @@ function addSettingRow<T>(
   menu.append(row);
 }
 
+function addDifficultyRow(): void {
+  const row = document.createElement('div');
+  row.className = 'setting-row';
+  const label = document.createElement('span');
+  label.className = 'setting-title';
+  label.textContent = 'Difficulty';
+  const slider = document.createElement('input');
+  slider.type = 'range';
+  slider.className = 'setting-slider';
+  slider.min = '0';
+  slider.max = String(DIFFICULTY_STEPS);
+  slider.step = '1';
+  slider.setAttribute('aria-label', 'Difficulty');
+  const value = document.createElement('span');
+  value.className = 'setting-value';
+  slider.addEventListener('input', () => {
+    applySettings({ ...settings, difficulty: Number(slider.value) / DIFFICULTY_STEPS });
+  });
+  slider.addEventListener('change', () => slider.blur());
+  slider.addEventListener('pointerup', () => slider.blur());
+  row.append(label, slider, value);
+  selectorRefreshers.push(() => {
+    const steps = Math.round(settings.difficulty * DIFFICULTY_STEPS);
+    slider.value = String(steps);
+    value.textContent = `${steps}%`;
+  });
+  menu.append(row);
+}
+
 function applySettings(next: Settings): void {
   settings = next;
   startNewRide();
   syncSelector();
 }
 
-addSettingRow(
-  'Difficulty',
-  DIFFICULTY_OPTIONS,
-  () => settings.difficulty,
-  (difficulty) => applySettings({ ...settings, difficulty }),
-);
+addDifficultyRow();
 addSettingRow(
   'League',
   LEAGUE_OPTIONS,

@@ -1,12 +1,14 @@
-PASS the selector opens on Medium, 175cc and 1G: {"Difficulty":"Medium","League":"175cc","Gravity":"1G"}
+PASS the selector opens on 50 percent difficulty, 175cc and 1G: {"Difficulty":"50%","League":"175cc","Gravity":"1G"}
 PASS the ride opens with distance 0 and best 0: distance 0, best 0
+PASS the difficulty slider selects a continuous value and starts a new ride: difficulty 75%, focus BODY, best 1
+PASS a new difficulty keeps a separate best distance: best 0
 PASS a click selects the level and releases the focus: gravity 0.75G, focus BODY
 PASS ride keys move the bike after a selector click: distance 6, best 6
 PASS R starts a new ride and keeps the best distance: best 6
 PASS a new ride clears a held ride key: distance 0
 PASS a new league starts with a separate best distance: best 0
 PASS each set of settings keeps its own best distance: 175cc 6, 220cc 3
-PASS gas with lean back crashes and shows the message in under 5 s: crash Crashed, time 1.21 s
-PASS the ride restarts on the same track with the best distance and the selected levels: best 3, levels {"Difficulty":"Medium","League":"175cc","Gravity":"1G"}
+PASS gas with lean back crashes and shows the message in under 5 s: crash Crashed, time 1.22 s
+PASS the ride restarts on the same track with the best distance and the selected levels: best 3, levels {"Difficulty":"50%","League":"175cc","Gravity":"1G"}
 PASS the page logs no error
 0 failures
