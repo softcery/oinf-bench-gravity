@@ -1,16 +1,26 @@
-// Shell layer. Runs loop, maps keys to controls, holds game.yaml rules.
+// Shell layer. Runs loop, maps keys to controls, builds the selector, holds game.yaml rules.
 import { BIKE, LEAGUES, type LeagueId } from './inputs.ts';
 import { type Controls, type Crash, type Vec2, World } from './physics.ts';
 import { type Hud, type Pose, poseOf, Renderer } from './render.ts';
 import { type Difficulty, Track } from './tracks.ts';
 
-// Test hook for headless checks: read ride, force crash.
+// One level per setting, per game.yaml.
+interface Settings {
+  difficulty: Difficulty;
+  league: LeagueId;
+  gravity: number; // times the gravity of physics
+}
+
+// Headless check hook: read ride and settings, force crash, extend track.
 interface RideDebug {
   readonly distance: number;
   readonly best: number;
   readonly message: string;
+  readonly settings: Settings;
   readonly crash: Crash | null;
   readonly airborne: boolean;
+  trackPoints(): Array<[number, number]>;
+  extendTo(x: number): void;
   forceCrash(): void;
 }
 
@@ -20,11 +30,9 @@ declare global {
   }
 }
 
-// Page opens on Medium, 175cc and 1G.
 const SEED = 42;
-const DIFFICULTY: Difficulty = 'medium';
-const LEAGUE: LeagueId = '175cc';
-const GRAVITY_LEVEL = 1;
+// Page opens on Medium, 175cc and 1G.
+const settings: Settings = { difficulty: 'medium', league: '175cc', gravity: 1 };
 const STEP = BIKE.step;
 const MAX_STEPS = 5; // steps per frame, then drop the rest
 const AHEAD = 100; // track extension past the front wheel, m
@@ -36,10 +44,16 @@ const renderer = new Renderer(canvas);
 renderer.resize();
 window.addEventListener('resize', () => renderer.resize());
 
-const track = new Track(SEED, DIFFICULTY);
-let world = new World(LEAGUES[LEAGUE], GRAVITY_LEVEL);
+let track = new Track(SEED, settings.difficulty);
+let world = new World(LEAGUES[settings.league], settings.gravity);
 let lineIdx = world.track.points.length;
-let best = 0;
+// Best distance per settings set, for the session.
+const bests = new Map<string, number>();
+
+// Key of a settings set.
+function settingsKey(s: Settings): string {
+  return `${s.difficulty}:${s.league}:${s.gravity}`;
+}
 let distance = 0;
 let message = '';
 let crashTime: number | null = null;
@@ -60,7 +74,7 @@ function extend(): void {
 
 // New ride on same track. Keeps no ride state but settings and best distance.
 function newRide(): void {
-  world = new World(LEAGUES[LEAGUE], GRAVITY_LEVEL);
+  world = new World(LEAGUES[settings.league], settings.gravity);
   lineIdx = world.track.points.length;
   before = poseOf(world.bike);
   after = before;
@@ -102,6 +116,56 @@ window.addEventListener('keyup', (e) => {
 // Focus loss releases each key.
 window.addEventListener('blur', () => held.clear());
 
+// Selector: one button row per setting, top right, over the canvas.
+const menuEl = document.querySelector<HTMLDivElement>('#menu');
+if (!menuEl) throw new Error('menu #menu is missing');
+const menu = menuEl;
+
+function cap(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+// Mark the level selected in each row.
+function mark(): void {
+  const on = [cap(settings.difficulty), settings.league, `${settings.gravity}G`];
+  for (const b of menu.querySelectorAll('button')) {
+    b.classList.toggle('on', on.includes(b.textContent ?? ''));
+  }
+}
+
+function row(values: string[], pick: (value: string) => void): void {
+  const r = document.createElement('div');
+  for (const v of values) {
+    const b = document.createElement('button');
+    b.textContent = v;
+    b.addEventListener('click', () => {
+      pick(v);
+      b.blur(); // keep no focus, ride keys keep working
+    });
+    r.appendChild(b);
+  }
+  menu.appendChild(r);
+}
+
+row(['Easy', 'Medium', 'Hard'], (v) => {
+  const d = v.toLowerCase() as Difficulty;
+  if (d !== settings.difficulty) track = new Track(SEED, d); // track points change with difficulty only
+  settings.difficulty = d;
+  newRide();
+  mark();
+});
+row(['100cc', '175cc', '220cc', '325cc'], (v) => {
+  settings.league = v as LeagueId;
+  newRide();
+  mark();
+});
+row(['0.5G', '0.75G', '1G', '1.25G', '1.5G'], (v) => {
+  settings.gravity = Number.parseFloat(v.slice(0, -1));
+  newRide();
+  mark();
+});
+mark();
+
 // One frame loop with a time accumulator. Game time advances only by the steps.
 let acc = 0;
 let last = performance.now();
@@ -125,13 +189,14 @@ function frame(now: number): void {
   if (n === MAX_STEPS) acc %= STEP; // drop the rest of the accumulator
   extend();
   distance = Math.max(0, Math.floor(after.fx));
-  if (distance > best) best = distance;
+  const k = settingsKey(settings);
+  if (distance > (bests.get(k) ?? 0)) bests.set(k, distance);
   if (world.crash !== null) {
     if (crashTime === null) crashTime = gameT;
     message = 'Crashed';
     if (gameT - crashTime >= CRASH_WAIT) newRide();
   }
-  const hud: Hud = { distance, best, message };
+  const hud: Hud = { distance, best: bests.get(k) ?? 0, message };
   renderer.draw(world.track, before, after, acc / STEP, dt, hud);
 }
 
@@ -161,16 +226,26 @@ window.__ride = {
     return distance;
   },
   get best() {
-    return best;
+    return bests.get(settingsKey(settings)) ?? 0;
   },
   get message() {
     return message;
+  },
+  get settings() {
+    return { ...settings };
   },
   get crash() {
     return world.crash;
   },
   get airborne() {
     return !world.bike.contactFront && !world.bike.contactRear;
+  },
+  trackPoints() {
+    return world.track.points.map((p) => [p.x, p.y] as [number, number]);
+  },
+  extendTo(x: number): void {
+    track.extendTo(x);
+    extend();
   },
   forceCrash() {
     if (world.crash === null) world.crash = 'head';

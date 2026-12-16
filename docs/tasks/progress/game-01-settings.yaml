@@ -1,0 +1,52 @@
+id: game-01
+title: settings selector
+after: [render-01]
+purpose: Let the player choose the difficulty, the league and the gravity of game.yaml from the selector.
+scope: The task changes the shell. It does not change the physics, the tracks, the render layer or the ride keys.
+
+design:
+  - part: Selector
+    does: The selector of game.yaml, with one row each for the difficulty, the league and the gravity.
+  - part: Settings
+    does: Each level passes its difficulty setting to tracks, and its league values and gravity to physics.
+  - part: Change
+    does: The change of game.yaml. A click starts a new ride and leaves the focus on the page.
+  - part: Best distance
+    does: The best distance of game.yaml, one for each set of settings.
+
+acceptance:
+  - The selector shows at the top right with the current levels selected, at the start, during a ride and after a crash.
+  - A click on a level selects it and starts a new ride, and the ride keys then move the bike.
+  - The track points change with the difficulty setting only.
+  - The page logs no error.
+
+steps:
+  - Give the shell the three settings with one level each.
+  - Build the selector of one button row per setting in the shell.
+  - On a click, set the level, start a new ride and keep no focus.
+  - Keep one best distance per set of settings in the shell.
+  - Rebuild the track only when the difficulty changes.
+  - Confirm the acceptance in a headless check with screenshots.
+
+limits:
+  - The game stores no settings and no scores.
+
+results:
+  - text: The selector shows one row of buttons per setting at the top right, over the canvas. The current level of each row shows as selected.
+    evidence: src/shell.ts
+  - text: A click on a level selects it, starts a new ride at once and keeps no focus.
+    evidence: src/shell.ts
+  - text: The settings pass the difficulty to the track, the league and the gravity to the physics.
+    evidence: src/shell.ts
+  - text: The track points change with the difficulty setting only. A new ride and a restart keep the track.
+    evidence: src/shell.ts
+  - text: The best distance keeps one value per set of settings for the session.
+    evidence: src/shell.ts
+  - text: The headless hook reads the settings and the track points, and forces the track extension. No player is needed for the check.
+    evidence: src/shell.ts
+  - text: The page opens on Medium, 175cc and 1G, with the levels selected in the selector.
+    evidence: src/shell.ts
+  - text: The headless check passes the acceptance. The selector shows at the start, during a ride and after a crash. The page logs no error.
+    evidence: scripts/game-check.mjs
+
+references: {}
