@@ -1,0 +1,51 @@
+id: tracks-02
+title: noise map generation
+after: [tracks-01]
+purpose: Replace the feature-table track generator with noise that looks and feels like Gravity Defied.
+scope: The task changes the tracks layer and its specification. It changes no physics rule and no other layer.
+
+design:
+  - part: Noise field
+    does: Five octaves of seeded value noise form the rolling ground, with amplitudes that grow with difficulty.
+  - part: Scarps
+    does: Sparse cell noise adds steep walls, spikes, plateaus and pits with heights and widths from the difficulty.
+  - part: Difficulty slider
+    does: A continuous value sets the start level, the top level and the distance to the top.
+  - part: Sampling
+    does: Seeded uneven steps place points, with extra points at wall edges and rounding to whole millimetres.
+  - part: Match
+    does: Slope spread, elevation range, point spacing and density follow the exported Gravity Defied levels.
+
+acceptance:
+  - One seed and one slider value give equal track points in each extension order.
+  - Slider values 0, 0.5 and 1 give rising median slope, steepness and height range.
+  - Generated median slope, p90 slope and height range stay within the checked factors of Gravity Defied tiers.
+  - Tracks stay angular with uneven segments, flats and steep faces.
+  - The run-in stays flat from -16 m to 16 m and x strictly increases in whole millimetres.
+  - Track points are read-only at the layer boundary.
+
+steps:
+  - Add coordinate hash value noise with five octaves.
+  - Add sparse cell noise scarps with steep walls and flat tops.
+  - Replace the feature table and tier curves with the continuous slider curve.
+  - Tune the noise and scarp ranges against the exported Gravity Defied levels.
+  - Verify determinism, growth, scale and shape in headless runs.
+
+limits:
+  - A steep scarp can stop the bike on a high setting.
+  - The match uses aggregate statistics and not exact layouts.
+
+results:
+  - text: Seeded value noise and sparse cell noise generate every track point.
+    evidence: src/tracks.ts
+  - text: Noise tracks match Gravity Defied slope and scale statistics within the checked factors.
+    evidence: docs/evidence/check.txt
+  - text: Track points stay read-only and x strictly increases in whole millimetres.
+    evidence: docs/evidence/check.txt
+  - text: Harder slider settings give steeper and taller terrain in headless runs.
+    evidence: docs/evidence/check.txt
+  - text: The track eases from the flat run-in into the noise terrain.
+    evidence: src/tracks.ts
+  - text: The tracks document records the noise, scarp and slider design.
+    evidence: docs/spec/tracks.yaml
+references: {}
