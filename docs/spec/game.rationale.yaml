@@ -2,12 +2,13 @@ domain: game
 
 idea: >-
   The game is one endless ride. The shell reads the keys and the selector, counts the distance, freezes the score at a crash and starts the next ride.
-  The settings change the track difficulty and the bike, and the best distance belongs to one set of settings.
+  A difficulty slider and two button rows change the track and the bike, and the best distance belongs to one set of settings.
 
 invariants:
   - A new ride keeps the settings and the best distances only.
   - One endless ride serves each set of settings.
   - The selector shows the live settings.
+  - The difficulty is one live value from zero to one hundred.
   - The score freezes at the first head contact.
   - Only the shell reads keys and clicks.
   - A game rule has one reader, the shell.
@@ -20,11 +21,16 @@ decisions:
         reason: It breaks the invariant that a game rule has one reader, because the rules are a distance count, a message and a restart in the shell.
       - option: A menu screen with fixed levels
         reason: It breaks the invariant that one endless ride serves each set of settings, and it adds a page that the distance display does not need.
-  - decision: What a click changes
-    chosen: A click changes one setting and starts a new ride at once.
+  - decision: What a selector change does
+    chosen: A click or a slider move changes one setting and starts a new ride at once.
     rejected:
-      - option: A click applies at the next crash
+      - option: A change applies at the next crash
         reason: It breaks the invariant that the selector shows the live settings, because the selected level and the ride then differ.
+  - decision: The difficulty control
+    chosen: One slider with a continuous value from 0 to 100.
+    rejected:
+      - option: Three buttons for Easy, Medium and Hard
+        reason: It breaks the invariant that the selector shows one live difficulty, because three tiers cannot take a value between two of them.
   - decision: The start of a ride
     chosen: The bike starts at rest on the flat run-in.
     rejected:
@@ -37,8 +43,8 @@ decisions:
         reason: It breaks the invariant that the score freezes at the first head contact, so the best can rise after the ride ends.
 
 tests:
-  - test: A browser run on one page with a click, a gas hold and a crash.
-    found: The selected level changes, the distance rises, and the distance and best stay fixed during the one-second hold.
+  - test: A browser run on one page with a slider move, a click, a gas hold and a crash.
+    found: The selected difficulty and level change, the distance rises, and the distance and best stay fixed during the one-second hold.
 
 prior_art:
   - product: Gravity Defied, Codebrew Software, 2004

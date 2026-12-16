@@ -2,7 +2,7 @@ id: game-01
 title: settings selector
 after: [render-01]
 purpose: Let the player choose the difficulty, the league and the gravity of the game design from the selector.
-scope: The task changes the shell, the league and gravity name lists in the physical inputs, and the difficulty names in tracks. It does not change the physics model, the track generator or the render layer.
+scope: The task changes the shell, the league and gravity name lists in the physical inputs, and the difficulty value in tracks. It does not change the physics model, the track generator or the render layer.
 
 design:
   - part: Selector
@@ -15,16 +15,16 @@ design:
     does: The best distance of the game design, one for each set of settings.
 
 acceptance:
-  - The selector shows at the top right with the current levels selected, at the start, during a ride and after a crash.
-  - A click on a level selects it and starts a new ride, and the ride keys then move the bike.
+  - The selector shows at the top right with the current values, at the start, during a ride and after a crash.
+  - A click on a level or a slider move selects it and starts a new ride, and the ride keys then move the bike.
   - The track points change with the difficulty setting only.
   - The selector stays clear of the message at a 480 by 320 viewport.
   - Gas only moves the 325cc bike at 0.5G to its top speed without a crash.
   - The page logs no error.
 
 steps:
-  - Add the league names and the gravity levels to the physical inputs, and the difficulty names to tracks.
-  - Add the settings of the game design to the shell, with Medium, 175cc and 1G as the start levels.
+  - Add the league names and the gravity levels to the physical inputs, and the difficulty value to tracks.
+  - Add the settings of the game design to the shell, with 50, 175cc and 1G as the start levels.
   - Add one row of buttons per setting to the shell, over the canvas at the top right.
   - Pass the difficulty to the track and the league and gravity to the physics on each change.
   - Keep one best distance for each set of settings.
@@ -34,7 +34,7 @@ limits:
   - The game stores no settings and no scores.
 
 results:
-  - text: The page shows three rows of buttons at the top right, with Medium, 175cc and 1G selected at the start.
+  - text: The page shows one difficulty slider and two button rows at the top right, with 50, 175cc and 1G at the start.
     evidence: index.html
   - text: The selector stays at the top right during a ride and after a crash.
     evidence: src/shell.ts
@@ -42,17 +42,17 @@ results:
     evidence: index.html
   - text: The message sits at one third of the height, below the selector, and the narrow check finds no overlap.
     evidence: scripts/verify-browser.mjs
-  - text: The click starts a new ride and the button keeps no focus, so the ride keys move the bike.
+  - text: The click or slider move starts a new ride and the control keeps no focus, so the ride keys move the bike.
     evidence: src/shell.ts
   - text: A ride takes the difficulty of the track and the league values and gravity of the physics from the settings.
     evidence: src/shell.ts
-  - text: The shell rebuilds the rows from the settings after a click, so each row shows one selected level.
+  - text: The shell rebuilds the selector from the settings after a click, so each row shows one selected level.
     evidence: src/shell.ts
   - text: The shell rebuilds the track only when the difficulty changes, and a league or gravity click reuses the line.
     evidence: src/shell.ts
   - text: The track takes the seed and the difficulty only, so the league and gravity leave the points unchanged.
     evidence: src/tracks.ts
-  - text: The shell keeps one best distance for each set of settings, and a change shows the best of the chosen set.
+  - text: The shell keeps one best distance for each set of settings, with the difficulty step in the key.
     evidence: src/shell.ts
   - text: Each gravity level and each league name comes from one list in the physical inputs.
     evidence: src/inputs.ts

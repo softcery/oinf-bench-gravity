@@ -1,0 +1,60 @@
+id: tracks-02
+title: Gravity Defied noise maps
+after: [tracks-01]
+purpose: Replace the chained feature generator with a noise line and local angular events, so the maps look and ride like Gravity Defied levels.
+scope: The task changes the tracks layer and the track check. It reads the physical inputs and changes no other layer.
+
+design:
+  - part: Noise
+    does: Six value-noise octaves of uneven wavelength build one continuous base line.
+  - part: Terrain events
+    does: A table of eight event kinds adds local angular shapes to the noise line, with no flat joins.
+  - part: Difficulty
+    does: One continuous value sets the start, top and reach of the difficulty curve.
+  - part: Slope
+    does: The line caps the uphill slope and the downhill slope, and the sampling keeps x strictly increasing.
+  - part: Range tops
+    does: The generator derives each range top from the league and gravity pair that limits it most.
+
+acceptance:
+  - The line is one continuous angular profile with no flat joining pieces.
+  - The maps show long climbs, crests, descents, ledges, pits, ramps, drops and spike rows.
+  - The same seed and difficulty value give the same points.
+  - A higher difficulty value raises the slope and the event size.
+  - Each event shape passes alone with each league and gravity.
+  - The track stays inside a 40 m band over 3000 m.
+
+steps:
+  - Replace the chained feature builders with six octaves of seeded value noise.
+  - Add the eight local event shapes and the uneven gaps between them.
+  - Add the continuous difficulty curve, the slope caps and the uneven sampling.
+  - Derive each range top from the weakest league and gravity pair.
+  - Check determinism, angularity, difficulty, elevation and passability in a headless run.
+
+limits:
+  - The line has no overhangs or loops.
+  - Two hard events in a row can still stop the bike.
+
+results:
+  - text: The line combines six value-noise octaves and eight local event kinds with no flat joining piece.
+    evidence: src/tracks.ts
+  - text: The generator stores each event span, and the check isolates the event shape for the pass test.
+    evidence: src/tracks.ts
+  - text: The line keeps whole millimetre points and x strictly increases from the flat run-in.
+    evidence: scripts/verify-tracks.mjs
+  - text: The line changes slope at 3906 of 3930 joins and holds 948 different segment lengths on the hard curve.
+    evidence: scripts/verify-tracks.mjs
+  - text: The medium curve raises the 90th percentile slope from 0.66 to 0.85 with distance.
+    evidence: scripts/verify-tracks.mjs
+  - text: The hard curve raises the 90th percentile slope from 0.67 to 0.91 against the easy curve.
+    evidence: scripts/verify-tracks.mjs
+  - text: The line stays between -18.2 m and 17.1 m over 3000 m on the hard curve.
+    evidence: scripts/verify-tracks.mjs
+  - text: Each of the eight event kinds passes alone at four leagues and five gravity levels.
+    evidence: scripts/verify-tracks.mjs
+  - text: Each range top is the lowest cap of the four leagues and five gravity levels.
+    evidence: src/tracks.ts
+  - text: The map check and the physics check pass, and the lint passes.
+    evidence: Makefile
+
+references: {}
