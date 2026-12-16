@@ -3,7 +3,7 @@
 import { type LeagueName, leagues } from './inputs.ts';
 import { type Axis, type BikeState, type Controls, type WheelBody, World } from './physics.ts';
 import { Renderer, type Ride, type ViewSize } from './render.ts';
-import { type DifficultyName, difficultySettings, TrackGenerator } from './tracks.ts';
+import { DEFAULT_DIFFICULTY, DIFFICULTY_MAX, DIFFICULTY_MIN, DIFFICULTY_STEP, TrackGenerator } from './tracks.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game');
 if (!canvas) throw new Error('canvas #game is missing');
@@ -14,8 +14,8 @@ const ctx: CanvasRenderingContext2D = context;
 
 const SEED = 4;
 
-// Selector settings. The page opens on Medium, 175cc and 1G.
-let difficulty: DifficultyName = 'medium';
+// Selector settings. The page opens on 0.4, 175cc and 1G.
+let difficulty = DEFAULT_DIFFICULTY;
 let leagueName: LeagueName = '175cc';
 let gravityLevel = 1;
 
@@ -23,7 +23,7 @@ let gravityLevel = 1;
 const bestDistances = new Map<string, number>();
 
 function settingsKey(): string {
-  return `${difficulty}/${leagueName}/${gravityLevel}`;
+  return `${difficulty.toFixed(2)}/${leagueName}/${gravityLevel}`;
 }
 
 function leagueByName(name: LeagueName) {
@@ -225,14 +225,12 @@ function resize(): void {
   gameCanvas.height = Math.round(window.innerHeight * ratio);
 }
 
-// Selector: one button row per setting at the top right, over the canvas.
+// Selector: one row per setting at the top right, over the canvas.
 const selectorElement = document.querySelector<HTMLDivElement>('#selector');
 if (!selectorElement) throw new Error('the #selector element is missing');
 const selector: HTMLDivElement = selectorElement;
 
-const difficultyLabels: Record<DifficultyName, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 const gravityLevels: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5];
-
 interface SelectorButton {
   button: HTMLButtonElement;
   isSelected: () => boolean;
@@ -270,18 +268,32 @@ function refreshSelector(): void {
   }
 }
 
+// The difficulty row holds one slider and a percent readout; each change starts a new ride.
+function addDifficultySlider(row: HTMLElement): void {
+  const input = document.createElement('input');
+  input.type = 'range';
+  input.min = String(DIFFICULTY_MIN);
+  input.max = String(DIFFICULTY_MAX);
+  input.step = String(DIFFICULTY_STEP);
+  input.value = String(difficulty);
+  const readout = document.createElement('span');
+  readout.className = 'row-value';
+  const show = (): void => {
+    readout.textContent = `${Math.round(difficulty * 100)}%`;
+  };
+  input.addEventListener('input', () => {
+    difficulty = Number(input.value);
+    show();
+    startRide();
+  });
+  row.appendChild(input);
+  row.appendChild(readout);
+  show();
+}
+
 function buildSelector(): void {
   const difficultyRow = addRow('Difficulty');
-  for (const setting of difficultySettings) {
-    addLevel(
-      difficultyRow,
-      difficultyLabels[setting.name],
-      () => difficulty === setting.name,
-      () => {
-        difficulty = setting.name;
-      },
-    );
-  }
+  addDifficultySlider(difficultyRow);
   const leagueRow = addRow('League');
   for (const league of leagues) {
     addLevel(
