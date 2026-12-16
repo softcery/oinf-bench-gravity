@@ -1,43 +1,52 @@
 domain: tracks
-purpose: Generate one endless angular track that gets harder with distance, with no track drawn by hand.
-scope: Tracks reads the seed, the difficulty setting and the physical inputs of the bike. It writes the track line ahead of the bike.
+purpose: Generate one endless angular track in the style of Gravity Defied, with rolling noise ground and trials obstacles that grow harder with distance.
+scope: Tracks reads the seed, the difficulty value and the physical inputs of the bike. It writes the track line ahead of the bike.
 
 design:
   - part: Seed
     does: One fixed 32-bit seed names the track. A seeded mulberry32 generator gives each random number, so each ride gets the same track.
   - part: Growth
-    does: The track starts with a flat run-in. The generator adds features ahead of the bike before it comes into view.
+    does: The track starts with a flat run-in. The generator adds ground ahead of the bike before it comes into view.
   - part: Difficulty
     does: >-
-      The difficulty rises with distance from a start level to a top level that it then keeps. The difficulty setting sets the start level, the top level and the distance to the top.
-      Easy stays below Medium. Hard starts above Medium and gets to its top sooner. Each setting keeps the seed, so one setting always gives one track.
-  - part: Feature table
+      One slider sets the start level in 0..1. The level rises with distance to a top level and keeps it.
+      The top level adds 0.45 to the start level, capped at 1. One slider value gives one curve.
+  - part: Rolling ground
     does: >-
-      One table lists the feature kinds. They are rough ground, climb, descent, step up, step down, pit, ramp, drop and spike row.
-      Each kind has a minimum difficulty and a weight. The parameters of each kind grow with the difficulty.
+      Value noise in five octaves rolls the ground, from a 9 metre wave down to a 0.38 metre kink.
+      A slow 45 metre modulation opens calm stretches and wild stretches. The relief grows with the difficulty level.
+      Straight segments join the samples, so the line stays angular.
+    cite: [gd2004]
+  - part: Obstacles
+    does: >-
+      One table lists the obstacle kinds: rough ground, table, blocks, spikes, pit, kicker and drop.
+      Each kind has a minimum level and a weight, and its parameters grow with the level.
   - part: Range tops
     does: >-
       The generator derives the top of each range from what the bike can do. The climb and the ramp slopes come from the wheel force over the weight of the 100cc league at 1.5G.
       The other tops come from the wheel geometry and the suspension travel, and the passability check proves each of them.
       So each feature is passable alone with each league and gravity. The track does not depend on the league or the gravity.
   - part: Sequence
-    does: The generator picks features by weight among the kinds that the difficulty allows. It does not pick one kind twice in a row.
-  - part: Feature shape
     does: >-
-      Each feature is built from straight segments of uneven length with sudden changes of slope. A short rough piece joins two features.
+      The generator picks a kind by weight among the kinds the level allows, and avoids the last kind while another stays allowed.
+      A short rough piece joins two obstacles, and a noise stretch of uneven length rolls between them.
   - part: Rounding
     does: The generator uses integer random numbers and rounds each point to whole millimetres. The same seed gives the same points on each browser engine.
 
 rules:
   - Do not draw, edit or store the points of a track. The generator gives them.
-  - Do not build a feature from smooth curves, sine waves or many equal small segments.
+  - Do not build the ground from smooth curves or sine waves. Noise samples join as straight segments.
+  - Do not build the obstacles from curves. Walls and slopes stay straight segments.
   - The line keeps x strictly increasing.
+  - One slider value gives one difficulty curve. Do not add named tiers.
 
 limits:
   - The range tops make each feature passable alone. A pair of hard features in a row can still stop the bike.
-  - On Easy with a strong league, the track is far below what the bike can do.
+  - On a low slider value with a strong league, the track is far below what the bike can do.
+  - The noise relief and the obstacle table do not depend on the league or the gravity.
 
 issues:
   - text: At 0.5G, gas alone flips the bike in the 220cc and 325cc leagues, so a full-gas ride crashes on any track.
 
-references: {}
+references:
+  gd2004: Codebrew Software 2004. Gravity Defied. Java ME game. Android source, Zinoviev, github.com/evgenyzinoviev/gravitydefied

@@ -36,6 +36,10 @@ const LOOKAHEAD_MAX_M = 3;
 const CAMERA_OMEGA = 5; // spring frequency in rad/s, the damping stays critical
 const FAR_ABOVE_M = 80; // the back line moves toward this point far above the camera
 const BACK_FRACTION = 0.04; // share of the way each front point moves toward the far point
+const CORNER_TURN = 0.45; // slope change that marks a corner, the place of a band tick
+const TICK_SPACING_M = 1.2; // one tick per this many metres, so dense teeth stay clear
+const DENSE_WINDOW_M = 1.5; // half width of the corner window that counts density
+const DENSE_MAX = 5; // corners in the window that mark a dense zone, where ticks stop
 const FRONT_GREEN = '#00c800';
 const BACK_GREEN = '#006400';
 const FLAG_GREEN = '#00c800';
@@ -256,7 +260,7 @@ export class Renderer {
   }
 
   // The terrain band: the front line is the track line, the back line moves toward a point
-  // far above the camera, and a short line joins each front point to its back point.
+  // far above the camera, and a short line joins each corner front point to its back point.
   private drawTerrain(
     points: readonly TrackPoint[],
     xMin: number,
@@ -266,19 +270,35 @@ export class Renderer {
   ): void {
     const farX = this.camera.x;
     const farY = this.camera.y + FAR_ABOVE_M;
-    const front: Vec[] = [];
-    const back: Vec[] = [];
     // Include the vertex before xMin and the one after xMax, so segments that straddle
     // the view borders draw across them.
     const start = Math.max(0, firstPointAtOrAfter(points, xMin) - 1);
     const end = Math.min(points.length - 1, firstPointAtOrAfter(points, xMax) + 1);
+    const slice: TrackPoint[] = [];
     for (let i = start; i <= end; i++) {
       const p = points[i];
       if (!p) break;
+      slice.push(p);
+    }
+    if (slice.length < 2) return;
+    const front: Vec[] = [];
+    const back: Vec[] = [];
+    const corner: boolean[] = [];
+    for (let i = 0; i < slice.length; i++) {
+      const p = slice[i];
+      if (!p) break;
       front.push(toScreen(p));
       back.push(toScreen({ x: p.x + (farX - p.x) * BACK_FRACTION, y: p.y + (farY - p.y) * BACK_FRACTION }));
+      const prev = slice[i - 1];
+      const next = slice[i + 1];
+      let turn = 0;
+      if (prev && next) {
+        const inSlope = (p.y - prev.y) / (p.x - prev.x);
+        const outSlope = (next.y - p.y) / (next.x - p.x);
+        turn = Math.abs(outSlope - inSlope);
+      }
+      corner.push(turn >= CORNER_TURN);
     }
-    if (front.length < 2) return;
     const ctx = this.ctx;
     ctx.lineWidth = 2 * dpr;
     ctx.strokeStyle = FRONT_GREEN;
@@ -286,10 +306,21 @@ export class Renderer {
     ctx.strokeStyle = BACK_GREEN;
     strokePolyline(ctx, back);
     ctx.beginPath();
+    let lastTickX = -1e9;
     for (let i = 0; i < front.length; i++) {
       const f = front[i];
       const b = back[i];
-      if (!f || !b) continue;
+      const p = slice[i];
+      if (!f || !b || !p || !corner[i]) continue;
+      if (p.x - lastTickX < TICK_SPACING_M) continue;
+      let dense = 0;
+      for (let j = 0; j < corner.length; j++) {
+        const q = slice[j];
+        if (!q || !corner[j]) continue;
+        if (Math.abs(q.x - p.x) <= DENSE_WINDOW_M) dense++;
+      }
+      if (dense > DENSE_MAX) continue;
+      lastTickX = p.x;
       ctx.moveTo(f.x, f.y);
       ctx.lineTo(b.x, b.y);
     }

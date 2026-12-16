@@ -17,7 +17,7 @@ design:
   - part: Terrain band
     does: >-
       The front line is the track line in bright green. The back line is a copy of the track line, moved toward a point far above the camera, in darker green.
-      A short line of the darker green joins each front point to its back point. The band has no fill.
+      A short line of the darker green joins each corner point, where the slope turns sharply, to its back point. One joining line draws per 1.2 metres at most, and a dense row of corners draws none. The band has no fill.
   - part: Start flag
     does: A green pennant on a black pole marks the start point. It waves.
   - part: Wheels

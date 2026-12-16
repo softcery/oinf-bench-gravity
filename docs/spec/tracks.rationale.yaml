@@ -1,13 +1,15 @@
 domain: tracks
 
 idea: >-
-  The track is one endless line from a fixed seed. A table of feature kinds and difficulty ranges is the only design input of the track, and what the bike can do caps each range.
+  The track is one endless line from a fixed seed. Value noise rolls the ground and an obstacle table cuts trials features into it, in the style of the exported Gravity Defied levels.
   The line grows ahead of the bike, so the game has no levels and no track files.
 
 invariants:
   - The same seed gives the same track on each machine.
   - No person draws or edits the track.
   - Difficulty rises with distance.
+  - The ground rolls and stays angular, as the exported Gravity Defied levels do.
+  - One slider value gives one difficulty curve.
 
 decisions:
   - decision: The track set
@@ -16,17 +18,27 @@ decisions:
       - option: A fixed set of levels in groups
         reason: Levels need a menu, a difficulty curve per level and a proof that each level can be finished. The game does not need them.
   - decision: The source of the track
-    chosen: Full generation from a seed and a feature table.
+    chosen: Full generation from a seed, value noise and an obstacle table.
     rejected:
       - option: Hand-made point files
         reason: Each track needs many points by hand. That breaks the invariant that no person draws the track.
+  - decision: The shape of the ground
+    chosen: Rolling value noise with straight segments between samples.
+    rejected:
+      - option: Feature emitters on a flat baseline
+        reason: Pasted features on flat ground do not roll. That breaks the invariant that the ground rolls as the exported levels do.
+  - decision: The difficulty control
+    chosen: One slider that sets the start level of the ride.
+    rejected:
+      - option: Three named tiers by button
+        reason: A select offers three points of the curve and hides the levels between them. That breaks the invariant that one slider gives one curve.
   - decision: The proof that the track can be passed
     chosen: Range tops derived from what the bike can do.
     rejected:
       - option: A headless driver that rides the track before the player
         reason: An endless track has no end to ride to. The driver adds code that the range tops make mostly unneeded.
   - decision: The effect of the settings on the track
-    chosen: The difficulty setting sets the difficulty curve. The league and the gravity do not change the track.
+    chosen: The difficulty value sets the difficulty curve. The league and the gravity do not change the track.
     rejected:
       - option: Range tops per league and gravity
         reason: A change of league or gravity then gives a different track, so the best distances of two leagues do not compare.

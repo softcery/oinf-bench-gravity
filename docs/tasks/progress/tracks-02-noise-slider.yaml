@@ -1,0 +1,43 @@
+id: tracks-02
+title: noise ground and difficulty slider
+after: [tracks-01]
+purpose: Give the track the rolling look of Gravity Defied and let one slider set the difficulty.
+scope: The task changes the tracks layer, the selector of the game shell and the terrain band of the render. It changes no physics.
+
+design:
+  - part: Rolling ground
+    does: Value noise in five octaves rolls the ground, and straight segments join the samples past the flat run-in.
+  - part: Obstacles
+    does: The obstacle table cuts blocks, spikes, pits, kickers, drops, tables and rough pieces into the rolling ground.
+  - part: Difficulty slider
+    does: One slider in 0..1 sets the start level, and the level rises with distance to a top level and keeps it.
+  - part: Band ticks
+    does: The render band joins front and back lines only at isolated corners, so dense rows of teeth stay clear.
+
+acceptance:
+  - Two tracks from one seed and one difficulty value give the same points.
+  - The ground rolls at least eight times and spans 0.4 m in each 250 m at every slider value.
+  - Each obstacle kind is passable alone on 100cc at 0.5G and at 1.5G.
+  - The selector shows one difficulty slider, and a move of it starts a new ride with the distance reset.
+
+steps:
+  - Replace the feature emitters on a flat baseline with value noise and drift pieces.
+  - Cut the obstacle kinds into the rolling ground and keep the range tops.
+  - Replace the difficulty tiers with one slider value and rebuild the selector row.
+  - Join the terrain band at isolated corners only.
+  - Rebuild the headless and browser checks of the tracks layer.
+
+limits:
+  - A pair of hard features in a row can still stop the bike.
+
+results:
+  - text: The rolling ground comes from five noise octaves, and the obstacles cut into it as drift pieces.
+    evidence: src/tracks.ts
+  - text: One slider value in 0..1 sets the start level, and the headless checks prove determinism, rolling ground and growth.
+    evidence: scripts/tracks-check.ts
+  - text: Each obstacle kind is passable alone on 100cc at 0.5G and at 1.5G, three seeds each.
+    evidence: scripts/tracks-check.ts
+  - text: The selector shows one difficulty slider, and the browser check moves it and sees the new ride.
+    evidence: scripts/game-check.mjs
+
+references: {}
