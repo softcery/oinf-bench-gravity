@@ -2,11 +2,11 @@
 import { BIKE, LEAGUES, type LeagueId } from './inputs.ts';
 import { type Controls, type Crash, type Vec2, World } from './physics.ts';
 import { type Hud, type Pose, poseOf, Renderer } from './render.ts';
-import { type Difficulty, Track } from './tracks.ts';
+import { Track } from './tracks.ts';
 
 // One level per setting, per game.yaml.
 interface Settings {
-  difficulty: Difficulty;
+  difficulty: number; // zero to one, from the slider
   league: LeagueId;
   gravity: number; // times the gravity of physics
 }
@@ -32,8 +32,8 @@ declare global {
 }
 
 const SEED = 42;
-// Page opens on Medium, 175cc and 1G.
-const settings: Settings = { difficulty: 'medium', league: '175cc', gravity: 1 };
+// Page opens on difficulty 0.5, 175cc and 1G.
+const settings: Settings = { difficulty: 0.5, league: '175cc', gravity: 1 };
 const STEP = BIKE.step;
 const MAX_STEPS = 5; // steps per frame, then drop the rest
 const AHEAD = 100; // track extension past the front wheel, m
@@ -52,9 +52,9 @@ let world = new World(LEAGUES[settings.league], settings.gravity);
 // Best distance per settings set, for the session.
 const bests = new Map<string, number>();
 
-// Key of a settings set.
+// Key of a settings set. The difficulty quantizes to the slider step.
 function settingsKey(s: Settings): string {
-  return `${s.difficulty}:${s.league}:${s.gravity}`;
+  return `${Math.round(s.difficulty * 100)}:${s.league}:${s.gravity}`;
 }
 let distance = 0;
 let message = '';
@@ -114,21 +114,25 @@ window.addEventListener('keyup', (e) => {
 // Focus loss releases each key.
 window.addEventListener('blur', () => held.clear());
 
-// Selector: one button row per setting, top right, over the canvas.
+// Selector: the difficulty slider and one button row per setting, top right,
+// over the canvas.
 const menuEl = document.querySelector<HTMLDivElement>('#menu');
 if (!menuEl) throw new Error('menu #menu is missing');
 const menu = menuEl;
 
-function cap(s: string): string {
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
+const diffElRaw = document.querySelector<HTMLInputElement>('#difficulty');
+const diffValElRaw = document.querySelector<HTMLElement>('#difficulty-value');
+if (!diffElRaw || !diffValElRaw) throw new Error('difficulty slider is missing');
+const diffEl = diffElRaw;
+const diffValEl = diffValElRaw;
 
 // Mark the level selected in each row.
 function mark(): void {
-  const on = [cap(settings.difficulty), settings.league, `${settings.gravity}G`];
+  const on = [settings.league, `${settings.gravity}G`];
   for (const b of menu.querySelectorAll('button')) {
     b.classList.toggle('on', on.includes(b.textContent ?? ''));
   }
+  diffValEl.textContent = String(Math.round(settings.difficulty * 100));
 }
 
 function row(values: string[], pick: (value: string) => void): void {
@@ -145,12 +149,14 @@ function row(values: string[], pick: (value: string) => void): void {
   menu.appendChild(r);
 }
 
-row(['Easy', 'Medium', 'Hard'], (v) => {
-  const d = v.toLowerCase() as Difficulty;
-  if (d !== settings.difficulty) track = new Track(SEED, d); // track points change with difficulty only
-  settings.difficulty = d;
-  newRide();
-  mark();
+diffEl.addEventListener('input', () => {
+  const d = Number.parseFloat(diffEl.value) / 100;
+  if (d !== settings.difficulty) {
+    settings.difficulty = d;
+    track = new Track(SEED, d); // the track points change with the difficulty only
+    newRide();
+    mark();
+  }
 });
 row(['100cc', '175cc', '220cc', '325cc'], (v) => {
   settings.league = v as LeagueId;

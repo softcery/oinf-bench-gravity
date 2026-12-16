@@ -12,11 +12,20 @@
       #menu div { display: flex; gap: 8px; }
       #menu button { font: 13px/1 monospace; padding: 6px 8px; border: 1px solid #111; background: #fff; color: #111; cursor: pointer; }
       #menu button.on { background: #111; color: #fff; }
+      #difficulty-row { display: flex; align-items: center; gap: 8px; border: 1px solid #111; background: #fff; padding: 6px 8px; }
+      #difficulty-row span { font: 13px/1 monospace; color: #111; }
+      #difficulty-row input { width: 120px; margin: 0; }
     </style>
   </head>
   <body>
     <canvas id="game"></canvas>
-    <div id="menu"></div>
+    <div id="menu">
+      <div id="difficulty-row">
+        <span>Difficulty</span>
+        <input id="difficulty" type="range" min="0" max="100" step="1" value="50" />
+        <span id="difficulty-value">50</span>
+      </div>
+    </div>
     <script type="module" src="/src/shell.ts"></script>
   </body>
 </html>

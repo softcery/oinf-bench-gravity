@@ -5,7 +5,7 @@ scope: The game reads the keyboard and the selector clicks. It writes the canvas
 design:
   - part: Layers
     does: >-
-      Four layers. Physics simulates the bike on the track line. Tracks generates the track line from a seed.
+      Four layers. Physics simulates the bike on the track line. Tracks generates the track line from a seed and a difficulty number.
       Render draws the ride. Shell reads the keys, runs the loop and holds the game rules of game.yaml.
   - part: Dependencies
     does: >-

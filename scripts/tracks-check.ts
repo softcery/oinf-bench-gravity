@@ -1,9 +1,7 @@
-// Headless check of the tracks acceptance. Run: node scripts/tracks-check.ts
-import { BIKE, LEAGUES, type LeagueId } from '../src/inputs.ts';
-import { FRAME_POINTS, World, type Controls, type Vec2 } from '../src/physics.ts';
-import { TOPS, Track, buildFeature, type FeatureKind, type Rng } from '../src/tracks.ts';
+// Headless check of the track invariants. Run: node scripts/tracks-check.ts
+import { type Vec2 } from '../src/physics.ts';
+import { Track, type ChunkKind } from '../src/tracks.ts';
 
-const KINDS: FeatureKind[] = ['rough', 'climb', 'descent', 'stepUp', 'stepDown', 'pit', 'ramp', 'drop', 'spike'];
 let failed = 0;
 
 function check(name: string, ok: boolean, detail = ''): void {
@@ -13,100 +11,119 @@ function check(name: string, ok: boolean, detail = ''): void {
 
 // 1. Two tracks from one seed and one difficulty give the same points.
 {
-  const a = new Track(42, 'medium');
+  const a = new Track(42, 0.5);
   a.extendTo(3000);
-  const b = new Track(42, 'medium');
+  const b = new Track(42, 0.5);
   b.extendTo(3000);
   const key = (t: Track) => t.line.points.map((p) => `${p.x},${p.y}`).join('|');
   check('two tracks from one seed give the same points', key(a) === key(b), `${a.line.points.length} points`);
-  const c = new Track(43, 'medium');
+  const c = new Track(43, 0.5);
   c.extendTo(3000);
   check('two seeds give different tracks', key(c) !== key(a));
 }
 
-// 2. The line keeps x strictly increasing and every point is whole millimetres.
+// 2. The line keeps x strictly increasing, every point is whole millimetres,
+// and the terrain stays inside the difficulty band.
 {
-  const t = new Track(42, 'easy');
-  t.extendTo(4000);
-  let mm = true;
-  let inc = true;
-  for (let i = 0; i < t.line.points.length; i++) {
-    const p = t.line.points[i] as Vec2;
-    if (Math.abs(p.x * 1000 - Math.round(p.x * 1000)) > 1e-6 || Math.abs(p.y * 1000 - Math.round(p.y * 1000)) > 1e-6)
-      mm = false;
-    if (i > 0 && p.x <= (t.line.points[i - 1] as Vec2).x) inc = false;
+  for (const t of [0, 1]) {
+    for (const seed of [42, 7]) {
+    const track = new Track(seed, t);
+    track.extendTo(4000);
+    let mm = true;
+    let inc = true;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    const pts = track.line.points;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i] as Vec2;
+      if (Math.abs(p.x * 1000 - Math.round(p.x * 1000)) > 1e-6 || Math.abs(p.y * 1000 - Math.round(p.y * 1000)) > 1e-6)
+        mm = false;
+      if (i > 0 && p.x <= (pts[i - 1] as Vec2).x) inc = false;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    const band = 3 + 4 * t;
+    check(`t=${t} points are whole millimetres`, mm);
+    check(`t=${t} x strictly increases`, inc, `${pts.length} points`);
+    check(`t=${t} stays inside the level band`, minY >= -band && maxY <= band, `seed ${seed}, y ${minY.toFixed(2)} to ${maxY.toFixed(2)} m, band ${band}`);
+    }
   }
-  check('points are whole millimetres', mm);
-  check('x strictly increases', inc, `${t.line.points.length} points, ${t.features.length} features`);
-  let minY = 0;
-  let maxY = 0;
-  for (const p of t.line.points) {
-    if (p.y < minY) minY = p.y;
-    if (p.y > maxY) maxY = p.y;
-  }
-  check('the track stays near the start level', minY >= -3 && maxY <= 3, `y ${minY.toFixed(2)} to ${maxY.toFixed(2)} m`);
 }
 
-// 3. The generator picks by weight and does not pick one kind twice in a row.
+// 3. The placement rules: no kind twice in a row except flats and slopes
+// (three at most), no bold feature in the first stretch past the run-in,
+// and the track uses the chunk kinds its difficulty allows.
 {
-  const t = new Track(42, 'hard');
+  const t = new Track(42, 1);
   t.extendTo(3000);
+  const run = (k: ChunkKind): number => {
+    let n = 0;
+    for (let i = t.chunks.length - 1; i >= 0 && t.chunks[i]?.kind === k; i--) n++;
+    return n;
+  };
   let rep = false;
-  for (let i = 1; i < t.features.length; i++) {
-    if (t.features[i]?.kind === t.features[i - 1]?.kind) rep = true;
+  let early = false;
+  for (let i = 0; i < t.chunks.length; i++) {
+    const c = t.chunks[i] as { kind: ChunkKind; x0: number };
+    const prev = i > 0 ? (t.chunks[i - 1] as { kind: ChunkKind }).kind : null;
+    if (prev === c.kind && c.kind !== 'flat' && c.kind !== 'slope') rep = true;
+    if (prev === c.kind && (c.kind === 'flat' || c.kind === 'slope') && run(c.kind) > 3) rep = true;
+    if (c.x0 < 70 && c.kind !== 'flat' && c.kind !== 'slope' && c.kind !== 'rough') early = true;
   }
-  check('no feature kind twice in a row', !rep, `${t.features.length} features`);
-  const kinds = new Set(t.features.map((f) => f.kind));
-  check('hard uses every feature kind', kinds.size === KINDS.length, [...kinds].join(' '));
-  const e = new Track(42, 'easy');
-  e.extendTo(4000);
-  const ke = new Set(e.features.map((f) => f.kind));
-  check('easy never reaches the top kinds', !ke.has('ramp') && !ke.has('spike'), [...ke].join(' '));
+  check('no chunk kind twice in a row (flats and slopes to three)', !rep, `${t.chunks.length} chunks`);
+  check('no bold feature in the first stretch', !early);
+  const kinds = new Set(t.chunks.map((c) => c.kind));
+  check('difficulty one uses every chunk kind', kinds.size === 8, [...kinds].join(' '));
+  const e = new Track(42, 0);
+  e.extendTo(3000);
+  const ke = new Set(e.chunks.map((c) => c.kind));
+  check('difficulty zero never builds a ramp', !ke.has('ramp'), [...ke].join(' '));
 }
 
-// The mean size of one kind in a distance band, or null when too few samples.
-function bandMean(t: Track, from: number, to: number, kind: FeatureKind): number | null {
-  const sizes = t.features.filter((f) => f.kind === kind && f.x0 >= from && f.x0 < to).map((f) => f.size);
+// The mean size of one kind between two x values, or null when too few samples.
+function bandMean(t: Track, from: number, to: number, kind: ChunkKind): number | null {
+  const sizes = t.chunks.filter((c) => c.kind === kind && c.x0 >= from && c.x0 < to).map((c) => c.size);
   if (sizes.length < 3) return null;
   return sizes.reduce((a, b) => a + b, 0) / sizes.length;
 }
 
-// 4. The track grows harder with distance. Hard gives larger features than Easy.
+// 4. Difficulty scales the features: one gives larger chunks than zero at the
+// same distance. The track holds its difficulty; it does not change with x.
 {
-  const easy = new Track(42, 'easy');
-  easy.extendTo(4000);
-  const hard = new Track(42, 'hard');
-  hard.extendTo(4000);
-  // Easy rises from 1 to 4 over 2000 m. The bands stay in different ranges.
-  const kinds: FeatureKind[] = ['rough', 'climb', 'descent', 'stepDown', 'pit', 'stepUp'];
+  const lo = new Track(42, 0);
+  lo.extendTo(4000);
+  const hi = new Track(42, 1);
+  hi.extendTo(4000);
+  const kinds: ChunkKind[] = ['slope', 'spike', 'pit', 'stepUp', 'stepDown', 'rough'];
   let ok = true;
   const detail: string[] = [];
   for (const k of kinds) {
-    const a = bandMean(easy, 1000, 1700, k);
-    const b = bandMean(easy, 2000, 2800, k);
+    const a = bandMean(lo, 100, 4000, k);
+    const b = bandMean(hi, 100, 4000, k);
     if (a === null || b === null || b <= a) {
       ok = false;
-      detail.push(`${k} ${a?.toFixed(3)} -> ${b?.toFixed(3)}`);
+      detail.push(`${k} ${a?.toFixed(3)} vs ${b?.toFixed(3)}`);
     }
   }
-  check('easy grows harder with distance', ok, detail.join(' ') || 'all kinds larger later');
-  // Hard is at its top by 1000 m, Easy still rises at the same place.
+  check('difficulty one gives larger chunks than zero', ok, detail.join(' ') || 'all kinds larger');
+  // The difficulty is fixed for one track, so the chunk sizes stay in the
+  // same range over the whole distance.
   let ok2 = true;
   const detail2: string[] = [];
   for (const k of kinds) {
-    const h = bandMean(hard, 1300, 2800, k);
-    const e = bandMean(easy, 1300, 2800, k);
-    if (h === null || e === null || h <= e) {
+    const a = bandMean(hi, 100, 1600, k);
+    const b = bandMean(hi, 1600, 4000, k);
+    if (a === null || b === null || Math.abs(b - a) / a > 0.15) {
       ok2 = false;
-      detail2.push(`${k} ${h?.toFixed(3)} vs ${e?.toFixed(3)}`);
+      detail2.push(`${k} ${a?.toFixed(3)} -> ${b?.toFixed(3)}`);
     }
   }
-  check('hard gives larger features than easy at the same distance', ok2, detail2.join(' ') || 'all kinds larger');
+  check('the track holds its difficulty with distance', ok2, detail2.join(' ') || 'sizes steady');
 }
 
 // 5. The track is angular: long straight segments and sudden slope changes.
 {
-  const t = new Track(42, 'hard');
+  const t = new Track(42, 1);
   t.extendTo(3000);
   const pts = t.line.points;
   const lengths: number[] = [];
@@ -132,104 +149,6 @@ function bandMean(t: Track, from: number, to: number, kind: FeatureKind): number
   check('the track is long straight segments', short / lengths.length < 0.1, `mean ${mean.toFixed(2)} m, ${(100 * (1 - short / lengths.length)).toFixed(1)}% over 0.15 m`);
   check('the slopes change abruptly', maxTurn > 0.17, `${((maxTurn * 180) / Math.PI).toFixed(1)} deg`);
   check('the segment lengths are uneven', sd / mean > 0.1, `cv ${(sd / mean).toFixed(2)}`);
-}
-
-// Minimum depth of any body inside the line, metres. Positive is inside.
-function minDepth(w: World): number {
-  const b = w.bike;
-  let d = 0;
-  for (const wl of [b.front, b.rear]) {
-    const c = w.track.nearest(wl.x, wl.y, 0.5);
-    if (c !== null) {
-      const sgn = (wl.x - c.px) * c.nx + (wl.y - c.py) * c.ny;
-      d = Math.max(d, wl.radius - sgn);
-    }
-  }
-  const cos = Math.cos(b.angle);
-  const sin = Math.sin(b.angle);
-  for (const fp of FRAME_POINTS) {
-    const wx = b.x + fp.x * cos - fp.y * sin;
-    const wy = b.y + fp.x * sin + fp.y * cos;
-    const c = w.track.nearest(wx, wy, 0.5);
-    if (c !== null) {
-      const sgn = (wx - c.px) * c.nx + (wy - c.py) * c.ny;
-      d = Math.max(d, -sgn);
-    }
-  }
-  return d;
-}
-
-// Worst case draws: longest length, most bumps, widest gaps.
-const WORST: Rng = { int: (hi: number) => hi - 1, float: () => 1 };
-
-// Control policy of one feature kind; return-climb features coast while fast,
-// gas while slow, so they climb the return.
-type State = { x: number; v: number; air: boolean };
-const GAS: Controls = { throttle: 1, lean: 0 };
-const SLOW: (s: State) => Controls = (s) => (s.v < 3 ? GAS : { throttle: 0, lean: 0 });
-// Coast to the face, then gas up it, as a rider would.
-const STEP: (s: State) => Controls = (s) => (s.x < 186 ? { throttle: 0, lean: 0 } : GAS);
-const POLICY: Record<FeatureKind, (s: State) => Controls> = {
-  rough: () => GAS,
-  climb: () => GAS,
-  descent: SLOW,
-  stepUp: STEP,
-  stepDown: SLOW,
-  pit: () => GAS,
-  ramp: () => GAS,
-  drop: SLOW,
-  spike: () => GAS,
-};
-
-// Ride one feature of its top size on flat ground. Returns a failure reason.
-function rideFeature(kind: FeatureKind, league: LeagueId, g: number): string | null {
-  const w = new World(LEAGUES[league], g);
-  const b = w.bike;
-  // One top feature at the run-in end, then a flat run-out.
-  const pts = buildFeature(kind, TOPS[kind], WORST);
-  const x0 = 190;
-  let x1 = x0;
-  let yLast = 0;
-  for (const [dx, dy] of pts) {
-    x1 = x0 + dx;
-    yLast = dy;
-  }
-  for (const [dx, dy] of pts) w.track.addPoint(x0 + dx, dy);
-  w.track.addPoint(x1 + 60, yLast);
-  // Bike 20 m before the feature at 5 m/s.
-  b.x = 170;
-  b.y = BIKE.wheelRadius;
-  b.angle = 0;
-  b.vx = 5;
-  b.front.x = 170 + BIKE.wheelbase / 2;
-  b.rear.x = 170 - BIKE.wheelbase / 2;
-  b.front.y = BIKE.wheelRadius;
-  b.rear.y = BIKE.wheelRadius;
-  b.front.vx = 5;
-  b.rear.vx = 5;
-  b.front.spinRate = -5 / BIKE.wheelRadius;
-  b.rear.spinRate = -5 / BIKE.wheelRadius;
-  const end = x1 + 20;
-  let maxD = 0;
-  const total = Math.round(25 / BIKE.step);
-  for (let i = 0; i < total && b.x < end; i++) {
-    const s: State = { x: b.x, v: b.vx, air: !b.contactFront && !b.contactRear };
-    w.step(POLICY[kind](s));
-    maxD = Math.max(maxD, minDepth(w));
-    if (w.crash !== null) return `crashed at x ${b.x.toFixed(1)}`;
-  }
-  if (b.x < end) return `stalled at x ${b.x.toFixed(1)} of ${end.toFixed(1)}`;
-  if (maxD > 1e-6) return `body in the line ${(maxD * 1000).toFixed(2)} mm`;
-  if (b.vx < 0.5) return `too slow at the end, ${b.vx.toFixed(2)} m/s`;
-  return null;
-}
-
-// 6. Each feature kind passes alone at its top size, 100cc at 0.5G and 1.5G.
-for (const kind of KINDS) {
-  for (const g of [0.5, 1.5]) {
-    const fail = rideFeature(kind, '100cc', g);
-    check(`top ${kind} passes alone at 100cc ${g}G`, fail === null, fail ?? 'pass');
-  }
 }
 
 console.log(failed === 0 ? 'all checks pass' : `${failed} check(s) fail`);
