@@ -45,8 +45,8 @@ const SHADOW_LENGTH = 0.7;
 const SHADOW_WIDTH = 0.06;
 const SHADOW_DARK = 0.5;
 const SHADOW_FADE = 0.7;
-const FRONT_GREEN = '#00b050';
-const BACK_GREEN = '#00602e';
+const FRONT_GREEN = '#00c000';
+const BACK_GREEN = '#008000';
 const POLE_BLACK = '#111111';
 const FRAME_RED = '#c81e1e';
 const TYRE_BLACK = '#111111';
@@ -267,7 +267,7 @@ export class Renderer {
       y: point.y + (vanish.y - point.y) * BAND_SCALE,
     });
     const context = this.context;
-    const width = Math.max(1, 0.024 * scale);
+    const width = Math.max(1, 0.027 * scale);
     context.lineWidth = width;
     context.lineCap = 'round';
     context.lineJoin = 'round';

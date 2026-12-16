@@ -1,0 +1,48 @@
+id: game-02
+title: difficulty slider
+after: [game-01]
+purpose: Let the player choose the track difficulty with one continuous slider.
+scope: The task changes the shell selector and the difficulty value of the tracks layer. It changes no other layer.
+
+design:
+  - part: Slider
+    does: One range input sets the difficulty from 0 to 100 in steps of 1.
+  - part: Change
+    does: A slider move starts a new ride at once and rebuilds the track at the new value.
+  - part: Best distance
+    does: The best distance keeps one value for each difficulty step and set of settings.
+  - part: Focus
+    does: The slider loses the focus after a drag, so the ride keys act on the ride.
+
+acceptance:
+  - The selector shows Difficulty as a slider with 50 at the start.
+  - A slider move starts a new ride and changes the track points.
+  - The best distance returns when the player returns to a used difficulty step.
+  - The slider stays clear of the message at a 480 by 320 viewport.
+  - The page logs no error.
+
+steps:
+  - Replace the three difficulty buttons with one range input and one output.
+  - Pass the slider value to the track as a fraction from zero to one.
+  - Start a new ride on each slider move and keep the slider in place.
+  - Blur the slider after a drag and keep the ride keys on the page.
+  - Keep one best distance for each difficulty step and set of settings.
+
+limits:
+  - The game stores no settings and no scores.
+
+results:
+  - text: The selector shows one difficulty slider with a percentage output, and 50 is the start value.
+    evidence: src/shell.ts
+  - text: The shell starts a new ride on each slider move and rebuilds the track at the new value.
+    evidence: src/shell.ts
+  - text: The slider blurs after a change, so a ride key moves the bike and not the slider.
+    evidence: src/shell.ts
+  - text: The best distance key includes the difficulty step, the league and the gravity.
+    evidence: src/shell.ts
+  - text: The browser check moves the slider, checks the new ride and the new best key, and finds no page error.
+    evidence: scripts/verify-browser.mjs
+  - text: The selector stays clear of the message at 480 by 320.
+    evidence: scripts/verify-browser.mjs
+
+references: {}
