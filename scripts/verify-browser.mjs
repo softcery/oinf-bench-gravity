@@ -31,6 +31,20 @@ async function pressed(page) {
   );
 }
 
+async function difficultyValue(page) {
+  return page.evaluate(() => Number(document.querySelector('#menu input[type="range"]').value));
+}
+
+async function setDifficulty(page, value) {
+  await page.evaluate((next) => {
+    const slider = document.querySelector('#menu input[type="range"]');
+    slider.value = String(next);
+    slider.dispatchEvent(new Event('input'));
+    slider.dispatchEvent(new Event('change'));
+  }, value);
+  await page.waitForTimeout(60);
+}
+
 async function clickLevel(page, label) {
   await page.evaluate((name) => {
     const button = [...document.querySelectorAll('#menu button')].find((candidate) => candidate.textContent === name);
@@ -51,8 +65,10 @@ try {
 
   const rows = await page.locator('#menu .row').count();
   const startSelected = await pressed(page);
+  const startDifficulty = await difficultyValue(page);
   report('selector rows', rows === 3, `${rows} rows`);
-  report('selector start', startSelected.join(',') === 'Medium,175cc,1G', `selected ${startSelected.join(', ')}`);
+  report('selector start', startSelected.join(',') === '175cc,1G', `selected ${startSelected.join(', ')}`);
+  report('slider start', startDifficulty === 50, `difficulty ${startDifficulty}`);
 
   await page.keyboard.down('ArrowUp');
   await page.waitForFunction(() => Number(document.querySelector('#game').dataset.distance) > 1, null, {
@@ -76,6 +92,43 @@ try {
   await clickLevel(page, '175cc');
   const restored = await state(page);
   report('best distance returns', restored.best === ridden.best, `best ${restored.best} m`);
+
+  await setDifficulty(page, 80);
+  const changedDifficulty = await state(page);
+  const difficultyNow = await difficultyValue(page);
+  report(
+    'slider starts a new ride',
+    difficultyNow === 80 && changedDifficulty.distance === 0,
+    `difficulty ${difficultyNow}, distance ${changedDifficulty.distance} m`,
+  );
+  report('best distance is per slider value', changedDifficulty.best === 0, `best ${changedDifficulty.best} m`);
+  await setDifficulty(page, 50);
+  const sliderRestored = await state(page);
+  report('slider best distance returns', sliderRestored.best === ridden.best, `best ${sliderRestored.best} m`);
+
+  await page.locator('#menu input[type="range"]').focus();
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(60);
+  const keyed = await page.evaluate(() => ({
+    value: document.querySelector('#menu input[type="range"]').value,
+    difficulty: document.querySelector('#game').dataset.difficulty,
+    distance: document.querySelector('#game').dataset.distance,
+    focus: document.activeElement?.tagName ?? '',
+  }));
+  report(
+    'slider arrow keys',
+    keyed.value === '51' && keyed.difficulty === '51' && keyed.distance === '0' && keyed.focus !== 'INPUT',
+    `value ${keyed.value}, difficulty ${keyed.difficulty}, distance ${keyed.distance} m`,
+  );
+  await setDifficulty(page, 50);
+
+  await page.keyboard.down('ArrowUp');
+  await page.waitForFunction(() => Number(document.querySelector('#game').dataset.distance) > 1, null, {
+    timeout: 5000,
+  });
+  await page.keyboard.up('ArrowUp');
+  const afterSlider = await state(page);
+  report('ride keys work after the slider', afterSlider.distance > 1, `distance ${afterSlider.distance} m`);
 
   await clickLevel(page, '325cc');
   await clickLevel(page, '0.5G');
@@ -111,11 +164,7 @@ try {
     restarted.message === '' && restarted.distance === 0,
     `distance ${restarted.distance} m`,
   );
-  report(
-    'selector stays selected',
-    (await pressed(page)).join(',') === 'Medium,325cc,0.5G',
-    (await pressed(page)).join(', '),
-  );
+  report('selector stays selected', (await pressed(page)).join(',') === '325cc,0.5G', (await pressed(page)).join(', '));
 
   await clickLevel(page, '175cc');
   await clickLevel(page, '1G');
@@ -130,7 +179,7 @@ try {
   report('lean scene', lean === '-1', `lean axis ${lean}, shot ${leanShot}`);
 
   await clickLevel(page, '325cc');
-  await clickLevel(page, 'Hard');
+  await setDifficulty(page, 100);
   await page.keyboard.down('ArrowUp');
   const air = await page
     .waitForFunction(() => document.querySelector('#game').dataset.air === 'true', null, {

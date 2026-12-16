@@ -1,33 +1,38 @@
 domain: tracks
-purpose: Generate one endless angular track that gets harder with distance, with no track drawn by hand.
-scope: Tracks reads the seed, the difficulty setting and the physical inputs of the bike. It writes the track line ahead of the bike.
+purpose: Generate one endless angular track with the look of a Gravity Defied level, and with no track drawn by hand.
+scope: Tracks reads the seed, the difficulty slider and the physical inputs of the bike. It writes the track line ahead of the bike and the spans of its features.
 
 design:
   - part: Seed
     does: One fixed 32-bit seed names the track. A seeded mulberry32 generator gives each random number, so each ride gets the same track.
-  - part: Growth
-    does: The track starts with a flat run-in. The generator adds features ahead of the bike before it comes into view.
+  - part: Noise landscape
+    does: >-
+      A seeded value noise sums six bands, from a long band of 80 metres to a short band of 1.5 metres. Each band holds a share of a grade limit, so the line has long climbs, long descents and rough ground.
+    cite: [gdlevels]
+  - part: Warm-up
+    does: >-
+      The base height scales down at the flat run-in and returns to full size over the next 25 metres. The first stretch is gentle, so the bike gains speed before the hard ground.
   - part: Difficulty
     does: >-
-      The difficulty rises with distance from a start level to a top level that it then keeps. The difficulty setting sets the start level, the top level and the distance to the top.
-      Easy stays below Medium. Hard starts above Medium and gets to its top sooner. Each setting keeps the seed, so one setting always gives one track.
+      The difficulty is one number from zero to one, and the selector sets it. The local difficulty starts below the setting and rises to a top above it over a distance. The slider sets both ends, and the ride raises the difficulty.
   - part: Feature table
     does: >-
       One table lists the feature kinds. They are rough ground, climb, descent, step up, step down, pit, ramp, drop and spike row.
-      Each kind has a minimum difficulty, a weight and parameter ranges that grow with the difficulty.
+      Each kind has a minimum difficulty, a weight and a size that grows with the local difficulty.
   - part: Range tops
     does: >-
-      The generator derives the top of each range from what the bike can do. Each top comes from the league and gravity pair that limits it most.
+      The generator derives the top of each size from what the bike can do. Each top comes from the league and gravity pair that limits it most.
       So each feature is passable alone with each league and gravity. The track does not depend on the league or the gravity.
   - part: Sequence
     does: >-
-      The generator picks features by weight among the kinds that the difficulty allows. It does not pick one kind twice in a row.
-      When the difficulty allows one kind only, the joining piece separates the two features.
+      The generator adds one noise stretch, then a feature by weight among the kinds that the local difficulty allows. It does not pick one kind twice in a row, and it places a first feature after the first stretch.
   - part: Feature shape
     does: >-
-      Each feature is built from straight segments of uneven length with sudden changes of slope. A short rough piece joins two features.
+      Each feature is built from straight segments of uneven length with sudden changes of slope. A feature returns to the height where it started, so a run of features does not move the line.
+    cite: [gdlevels]
   - part: Elevation
-    does: The joining piece returns the line toward the run-in height, so a long ride keeps a common level.
+    does: >-
+      The noise bands set the height of the line, and their sum stays bounded. A long ride keeps the line in a band of hills around the run-in height.
   - part: Rounding
     does: The generator uses integer random numbers and rounds each point to whole millimetres. The same seed gives the same points on each browser engine.
 
@@ -35,11 +40,13 @@ rules:
   - Do not draw, edit or store the points of a track. The generator gives them.
   - Do not build a feature from smooth curves, sine waves or many equal small segments.
   - The line keeps x strictly increasing.
+  - The league and the gravity do not change the track points.
 
 limits:
-  - The range tops make each feature passable alone. A pair of hard features in a row can still stop the bike.
-  - On Easy with a strong league, the track is far below what the bike can do.
+  - The range tops make each feature passable alone. A long steep noise slope can still stop the weakest bike.
+  - The slider sets a start difficulty and a top difficulty. It does not choose one fixed set of levels.
 
 issues: []
 
-references: {}
+references:
+  gdlevels: Codebrew Software 2004. Gravity Defied levels. github.com/evgenyzinoviev/gravitydefied

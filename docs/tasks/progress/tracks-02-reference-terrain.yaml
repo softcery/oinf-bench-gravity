@@ -1,0 +1,62 @@
+id: tracks-02
+title: reference terrain generator
+after: [tracks-01]
+purpose: Make the endless track look and ride like a level of Gravity Defied.
+scope: The task changes the track generator, the track checks and the track documents. It does not change the physics, the render layer or the game rules.
+
+design:
+  - part: Noise landscape
+    does: Six value noise bands give the long hills and the rough ground of the reference levels.
+    cite: [gdlevels]
+  - part: Grade limit
+    does: The local difficulty scales the amplitude of each band, so a higher slider gives bigger hills and larger features.
+  - part: Warm-up
+    does: The first stretch of the line is gentle, so the bike gains speed before the hard ground.
+  - part: Feature shapes
+    does: Each feature is an angular local shape that returns to the height where it started.
+    cite: [gdlevels]
+  - part: Difficulty number
+    does: The generator reads one difficulty number from zero to one, and the line rises above it with distance.
+  - part: Checks
+    does: Headless checks compare the line statistics with the reference levels and drive each feature alone.
+
+acceptance:
+  - Two tracks from one seed and one difficulty value give the same points.
+  - A track of 3000 metres has an elevation range above 12 metres and stays within a band of 100 metres.
+  - The median slope is above 0.1 and the ninetieth percentile is above 0.35.
+  - A higher difficulty value gives larger features, rougher ground and a larger elevation range.
+  - Each of the nine feature kinds is passable alone with four leagues and five gravity levels.
+  - The line changes slope at more than 95 percent of its joins.
+
+steps:
+  - Replace the feature sequence with a noise landscape and a feature table.
+  - Derive the band amplitudes from a grade limit that the local difficulty scales.
+  - Scale the first stretch of the line down, so the bike starts on gentle ground.
+  - Close each feature shape at the height where it started.
+  - Rewrite the track checks for the slider, the line statistics and each feature kind.
+
+limits:
+  - The range tops make each feature passable alone. A long steep noise slope can still stop the weakest bike.
+  - The noise bands use fixed wavelengths. The slider changes their amplitude and not their length.
+
+results:
+  - text: The same seed and difficulty value give the same points, and a new seed gives a new line.
+    evidence: scripts/verify-tracks.mjs
+  - text: The line starts with 6 metres of flat run-in and then a gentle noise stretch.
+    evidence: scripts/verify-tracks.mjs
+  - text: The line changes slope at 2795 of 2797 joins and holds 908 different segment lengths.
+    evidence: scripts/verify-tracks.mjs
+  - text: Over 3000 metres the line reaches an elevation range of 57 metres.
+    evidence: scripts/verify-tracks.mjs
+  - text: The median slope is 0.30 and the ninetieth percentile is 0.76 at the top difficulty.
+    evidence: scripts/verify-tracks.mjs
+  - text: The mean feature fraction rises from 0.32 at the bottom slider to 0.82 at the top.
+    evidence: scripts/verify-tracks.mjs
+  - text: The mean feature fraction rises from 0.56 to 0.76 with distance at the middle slider.
+    evidence: scripts/verify-tracks.mjs
+  - text: Each of the nine feature kinds passes alone in five shapes, for four leagues and five gravity levels.
+    evidence: scripts/verify-tracks.mjs
+  - text: The range tops still come from the league and gravity pair that limits each kind most.
+    evidence: src/tracks.ts
+
+references: {}

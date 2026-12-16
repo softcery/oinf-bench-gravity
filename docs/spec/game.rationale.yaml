@@ -8,6 +8,7 @@ invariants:
   - A new ride keeps the settings and the best distances only.
   - One endless ride serves each set of settings.
   - The selector shows the live settings.
+  - The difficulty is one continuous value.
   - The score freezes at the first head contact.
   - Only the shell reads keys and clicks.
   - A game rule has one reader, the shell.
@@ -20,11 +21,16 @@ decisions:
         reason: It breaks the invariant that a game rule has one reader, because the rules are a distance count, a message and a restart in the shell.
       - option: A menu screen with fixed levels
         reason: It breaks the invariant that one endless ride serves each set of settings, and it adds a page that the distance display does not need.
-  - decision: What a click changes
-    chosen: A click changes one setting and starts a new ride at once.
+  - decision: What a change does
+    chosen: A click or a slider change changes one setting and starts a new ride at once.
     rejected:
-      - option: A click applies at the next crash
+      - option: A change applies at the next crash
         reason: It breaks the invariant that the selector shows the live settings, because the selected level and the ride then differ.
+  - decision: The difficulty control
+    chosen: A slider from zero to one hundred.
+    rejected:
+      - option: Three level buttons
+        reason: It breaks the invariant of one continuous difficulty, because three buttons leave every value between them unset.
   - decision: The start of a ride
     chosen: The bike starts at rest on the flat run-in.
     rejected:
@@ -37,8 +43,8 @@ decisions:
         reason: It breaks the invariant that the score freezes at the first head contact, so the best can rise after the ride ends.
 
 tests:
-  - test: A browser run on one page with a click, a gas hold and a crash.
-    found: The selected level changes, the distance rises, and the distance and best stay fixed during the one-second hold.
+  - test: A browser run on one page with a click, a slider move, a gas hold and a crash.
+    found: The selected level and slider change, the distance rises, and the distance and best stay fixed during the one-second hold.
 
 prior_art:
   - product: Gravity Defied, Codebrew Software, 2004
@@ -46,4 +52,6 @@ prior_art:
 
 risks:
   - risk: A setting pair that the bike cannot ride.
-    effect: The player crashes at once on a legal choice. The physics and track checks sweep each pair.
+    effect: The player crashes at once on a legal choice. The physics and track checks sweep each league and gravity pair.
+  - risk: A slider value that gives a track with no passable line.
+    effect: The player cannot score on that value. The track check proves each feature alone and the screenshots show each slider end.

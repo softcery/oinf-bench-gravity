@@ -1,15 +1,17 @@
 domain: tracks
 
 idea: >-
-  The track is one endless line from a fixed seed. A table of feature kinds and difficulty ranges is the only design input of the track, and what the bike can do caps each range.
-  The line grows ahead of the bike, so the game has no levels and no track files.
+  The track is one endless noise landscape from a fixed seed. Six value noise bands give the long hills and the rough ground, and a table of angular features adds the steps, pits and drops of the reference levels.
+  The difficulty slider sets the size of each band and of each feature, and the line grows ahead of the bike.
 
 invariants:
   - The same seed gives the same track on each machine.
   - No person draws or edits the track.
   - One endless track serves each ride.
   - The league and the gravity do not change the track points.
-  - Difficulty rises with distance.
+  - The difficulty is one continuous number from zero to one.
+  - The difficulty rises with distance from the value of the slider.
+  - Each feature is passable alone with each league and gravity.
 
 decisions:
   - decision: The track set
@@ -18,26 +20,58 @@ decisions:
       - option: A fixed set of levels in groups
         reason: It breaks the invariant of one endless track, because levels need a menu, a curve per level and a proof that each level can be finished.
   - decision: The source of the track
-    chosen: Full generation from a seed and a feature table.
+    chosen: A noise landscape with a table of angular features.
     rejected:
       - option: Hand-made point files
         reason: It breaks the invariant that no person draws the track, because each track needs many points by hand.
-  - decision: The proof that the track can be passed
-    chosen: Range tops derived from what the bike can do.
+      - option: A sequence of features alone
+        reason: It breaks the invariant that the track looks like a reference level, because the line then has short equal bumps and no long climbs.
+  - decision: The noise
+    chosen: Value noise on a seeded integer lattice, in six bands.
     rejected:
-      - option: A headless driver that rides the track before the player
+      - option: Smooth sine waves
+        reason: It breaks the invariant that the line is angular, because a sine wave gives rounded hills with no sudden change of slope.
+      - option: The random function of the browser
+        reason: It breaks the invariant that the same seed gives the same track, because the function of the browser takes no seed.
+  - decision: The proof that the track can be passed
+    chosen: Range tops derived from what the bike can do, and one headless drive of each feature alone.
+    rejected:
+      - option: A headless driver that rides the whole track before the player
         reason: It breaks the invariant of one endless track, because an endless track has no end to ride to and the driver adds code for no end.
   - decision: The effect of the settings on the track
-    chosen: The difficulty setting sets the difficulty curve. The league and the gravity do not change the track.
+    chosen: The difficulty slider sets the difficulty curve. The league and the gravity do not change the track.
     rejected:
       - option: Range tops per league and gravity
         reason: It breaks the invariant that the league and gravity do not change the points, so the best distances of two leagues do not compare.
+      - option: Three named difficulty levels
+        reason: It breaks the invariant of one continuous difficulty, because three levels leave every value between them unset.
+  - decision: The shape of a feature
+    chosen: A local shape that returns to the height where it started.
+    rejected:
+      - option: A feature that raises the line for good
+        reason: It breaks the invariant of a line in a band of hills, because each feature then moves the next stretch out of the view.
   - decision: The random number generator
     chosen: Mulberry32 with integer output, and points rounded to whole millimetres.
     rejected:
-      - option: The random function of the browser
-        reason: It breaks the invariant that the same seed gives the same track, because the function of the browser takes no seed.
+      - option: Floating point random output
+        reason: It breaks the invariant that the same seed gives the same track, because the low bits differ between browser engines.
+
+tests:
+  - test: Headless runs of seeds, slope and elevation statistics, feature spans and a drive of each feature.
+    found: The same seed gives the same points, the line is angular with hills of tens of metres, and each feature passes alone.
+  - test: Browser screenshots at three slider values.
+    found: The slider changes the size of the hills and the features.
+
+prior_art:
+  - product: Gravity Defied, Codebrew Software, 2004
+    confirms: Long climbs, rough ground and angular steps give a line that reads as a trials level.
+    sources: Gravity Defied levels, Codebrew Software, 2004
 
 risks:
+  - risk: A long steep noise slope stops the weakest bike.
+    effect: The player crashes on ground that the track cannot pass. Lower the grade limit or use a stronger league.
   - risk: Two hard features in a row stop the bike.
-    effect: The player crashes at a place that cannot be passed. Lower range tops or a longer joining piece fix it.
+    effect: The player crashes at a place that cannot be passed. Lower the range tops or lengthen the noise stretch.
+  - risk: The noise bands give slopes that differ from the reference levels.
+    effect: The map looks like rolling ground and not like Gravity Defied. The headless slope and elevation checks are the only signal.
+
