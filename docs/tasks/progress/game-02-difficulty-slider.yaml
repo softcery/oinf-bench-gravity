@@ -1,0 +1,55 @@
+id: game-02
+title: difficulty slider
+after: [game-01, tracks-02]
+purpose: Replace the three difficulty buttons with one slider from zero to one hundred.
+scope: The task changes the difficulty setting in the shell, the game documents and the browser checks. It does not change the physics, the track generator or the render layer.
+
+design:
+  - part: Slider
+    does: The difficulty row holds one slider, its name and its value, in place of three level buttons.
+  - part: Value
+    does: The slider gives a whole number from zero to one hundred, and the page opens on fifty.
+  - part: Change
+    does: A change of the slider starts a new ride with the new value, and the slider keeps no focus.
+  - part: Best distance
+    does: The best distance belongs to one slider value, one league and one gravity level.
+
+acceptance:
+  - The selector shows a difficulty slider at 50 at the start, during a ride and after a crash.
+  - A move of the slider to 80 starts a new ride at once and shows 80 in the row.
+  - The best distance of one slider value stays apart from the best distance of another value.
+  - The ride keys move the bike after a slider change.
+  - The track points change with the slider value only.
+  - The selector stays clear of the message at a 480 by 320 viewport.
+  - The page logs no error.
+
+steps:
+  - Replace the difficulty buttons with one slider and one value display.
+  - Keep one best distance for each slider value, league and gravity level.
+  - Start a new ride when the slider value changes.
+  - Release the focus from the slider, so the ride keys reach the page.
+  - Check the slider, the new ride and the best distance in the browser.
+
+limits:
+  - The game stores no settings and no scores.
+  - The slider takes a mouse drag or the arrow keys while it holds the focus.
+
+results:
+  - text: The page shows one difficulty row with a slider at 50, above the league and gravity rows.
+    evidence: src/shell.ts
+  - text: A move of the slider to 80 starts a new ride at 0 metres and the row shows 80.
+    evidence: scripts/verify-browser.mjs
+  - text: The best distance of the 50 value returns after a move to 80 and back.
+    evidence: scripts/verify-browser.mjs
+  - text: The ride keys move the bike after a slider change, because the slider releases the focus.
+    evidence: scripts/verify-browser.mjs
+  - text: The browser check finds no page error, and the selector clears the message at 480 by 320.
+    evidence: scripts/verify-browser.mjs
+  - text: A higher slider value gives larger features and rougher ground on the same seed.
+    evidence: scripts/verify-tracks.mjs
+  - text: The same seed gives a different line at each slider value.
+    evidence: scripts/verify-tracks.mjs
+  - text: The arrow keys adjust the focused slider and start a new ride at the new value.
+    evidence: scripts/verify-browser.mjs
+
+references: {}

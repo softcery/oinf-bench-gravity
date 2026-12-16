@@ -7,11 +7,10 @@ import {
   SUSPENSION_TRAVEL,
   WHEEL_RADIUS,
 } from './inputs.ts';
-import { assertTrackLine, type TrackLine } from './line.ts';
+import { assertTrackLine, clamp, type TrackLine } from './line.ts';
 
-export const DIFFICULTY_NAMES = ['easy', 'medium', 'hard'] as const;
-
-export type DifficultyName = (typeof DIFFICULTY_NAMES)[number];
+export const DIFFICULTY_MIN = 0;
+export const DIFFICULTY_MAX = 1;
 
 export const FEATURE_KINDS = [
   'rough',
@@ -41,28 +40,23 @@ export type FeatureInput = {
   readonly base: number;
 };
 
-type DifficultyCurve = {
-  readonly start: number;
-  readonly top: number;
-  readonly reach: number;
-};
-
-const DIFFICULTY: Record<DifficultyName, DifficultyCurve> = {
-  easy: { start: 0.05, top: 0.45, reach: 1500 },
-  medium: { start: 0.2, top: 0.7, reach: 1000 },
-  hard: { start: 0.4, top: 1, reach: 500 },
-};
+const DIFFICULTY_START = 0.05;
+const DIFFICULTY_START_SPAN = 0.55;
+const DIFFICULTY_TOP = 0.35;
+const DIFFICULTY_TOP_SPAN = 0.65;
+const DIFFICULTY_REACH = 900;
+const DIFFICULTY_REACH_SPAN = 500;
 
 export const FEATURES: readonly FeatureInput[] = [
-  { kind: 'rough', minDifficulty: 0, weight: 30, base: 0.35 },
-  { kind: 'climb', minDifficulty: 0.05, weight: 20, base: 0.3 },
-  { kind: 'descent', minDifficulty: 0.05, weight: 20, base: 0.3 },
-  { kind: 'stepUp', minDifficulty: 0.15, weight: 20, base: 0.4 },
-  { kind: 'stepDown', minDifficulty: 0.1, weight: 20, base: 0.4 },
-  { kind: 'pit', minDifficulty: 0.45, weight: 15, base: 0.4 },
-  { kind: 'ramp', minDifficulty: 0.3, weight: 15, base: 0.3 },
-  { kind: 'drop', minDifficulty: 0.2, weight: 15, base: 0.35 },
-  { kind: 'spike', minDifficulty: 0.55, weight: 15, base: 0.45 },
+  { kind: 'rough', minDifficulty: 0, weight: 26, base: 0.25 },
+  { kind: 'climb', minDifficulty: 0.02, weight: 16, base: 0.25 },
+  { kind: 'descent', minDifficulty: 0.02, weight: 16, base: 0.25 },
+  { kind: 'stepDown', minDifficulty: 0.08, weight: 16, base: 0.3 },
+  { kind: 'stepUp', minDifficulty: 0.12, weight: 16, base: 0.3 },
+  { kind: 'drop', minDifficulty: 0.18, weight: 14, base: 0.3 },
+  { kind: 'ramp', minDifficulty: 0.25, weight: 12, base: 0.3 },
+  { kind: 'pit', minDifficulty: 0.32, weight: 14, base: 0.3 },
+  { kind: 'spike', minDifficulty: 0.42, weight: 12, base: 0.3 },
 ];
 
 export type RangeTops = Record<FeatureKind, number>;
@@ -122,10 +116,40 @@ function rangeTops(): RangeTops {
 
 export const RANGE_TOPS: Readonly<RangeTops> = Object.freeze(rangeTops());
 
-function difficultyAt(name: DifficultyName, distance: number): number {
-  const curve = DIFFICULTY[name];
-  const reach = Math.min(1, Math.max(0, distance / curve.reach));
-  return curve.start + (curve.top - curve.start) * reach;
+type NoiseBand = {
+  readonly wavelength: number;
+  readonly share: number;
+  readonly salt: number;
+};
+
+const NOISE_BANDS: readonly NoiseBand[] = [
+  { wavelength: 80_000, share: 0.24, salt: 11 },
+  { wavelength: 34_000, share: 0.18, salt: 23 },
+  { wavelength: 14_000, share: 0.14, salt: 37 },
+  { wavelength: 6_000, share: 0.18, salt: 41 },
+  { wavelength: 2_400, share: 0.16, salt: 53 },
+  { wavelength: 1_500, share: 0.1, salt: 67 },
+];
+
+const GRADE_FLOOR = 1.4;
+const GRADE_SPAN = 1.4;
+const WARMUP_START = 0.7;
+const WARMUP_DISTANCE = 25_000;
+const RUN_IN = 6_000;
+const TERRAIN_LENGTH = { low: 10_000, high: 26_000, fall: 4_000 } as const;
+const TERRAIN_STEP = { low: 300, high: 1_100, fall: 300, rise: 100 } as const;
+
+function difficultyAt(setting: number, distance: number): number {
+  const level = clamp(setting, DIFFICULTY_MIN, DIFFICULTY_MAX);
+  const start = DIFFICULTY_START + DIFFICULTY_START_SPAN * level;
+  const top = DIFFICULTY_TOP + DIFFICULTY_TOP_SPAN * level;
+  const reach = DIFFICULTY_REACH - DIFFICULTY_REACH_SPAN * level;
+  const rise = Math.min(1, Math.max(0, distance / reach));
+  return start + (top - start) * rise;
+}
+
+function gradeLimit(difficulty: number): number {
+  return GRADE_FLOOR + GRADE_SPAN * clamp(difficulty, 0, 1);
 }
 
 class Random {
@@ -152,6 +176,36 @@ class Random {
   }
 }
 
+function lattice(seed: number, index: number, salt: number): number {
+  let value = (seed ^ Math.imul(index, 0x9e3779b1) ^ Math.imul(salt, 0x85ebca6b)) >>> 0;
+  value = Math.imul(value ^ (value >>> 16), 0x7feb352d) >>> 0;
+  value = Math.imul(value ^ (value >>> 15), 0x846ca68b) >>> 0;
+  return (value ^ (value >>> 16)) >>> 0;
+}
+
+function valueNoise(seed: number, position: number, wavelength: number, salt: number): number {
+  const cell = Math.floor(position / wavelength);
+  const fraction = position / wavelength - cell;
+  const first = (lattice(seed, cell, salt) / 0xffffffff) * 2 - 1;
+  const second = (lattice(seed, cell + 1, salt) / 0xffffffff) * 2 - 1;
+  return first + (second - first) * fraction;
+}
+
+function warmup(position: number): number {
+  const distance = Math.min(1, Math.max(0, (position - RUN_IN) / WARMUP_DISTANCE));
+  return WARMUP_START + (1 - WARMUP_START) * distance;
+}
+
+function baseHeight(seed: number, position: number, difficulty: number): number {
+  const limit = gradeLimit(difficulty) * warmup(position);
+  let height = 0;
+  for (const band of NOISE_BANDS) {
+    const amplitude = (band.share * limit * band.wavelength) / 2;
+    height += amplitude * valueNoise(seed, position, band.wavelength, band.salt);
+  }
+  return height;
+}
+
 class LineBuilder {
   readonly points: TrackLine;
   x: number;
@@ -175,98 +229,105 @@ class LineBuilder {
   }
 }
 
-const RUN_IN = 12_000;
-const UP_GRADIENT = 580;
-const DOWN_GRADIENT = 580;
-const PIT_GRADIENT = 340;
-const RAMP_GRADIENT = 577;
-const DROP_GRADIENT = 260;
-
-function roughPiece(line: LineBuilder, amplitude: number, count: number, random: Random, drift = 0): void {
-  let net = 0;
-  for (let index = 0; index < count; index += 1) {
-    const sign = index % 2 === 0 ? 1 : -1;
-    const bump = Math.round((sign * amplitude * random.between(600, 1000)) / 1000);
-    const share = Math.round((drift * (index + 1)) / count) - Math.round((drift * index) / count);
-    line.point(random.between(250, 520), bump + share);
-    net += bump;
-  }
-  line.point(random.between(250, 450), -net);
-}
-
-function slopePiece(line: LineBuilder, rise: number, direction: 1 | -1, slope: number, random: Random): void {
-  const parts = random.between(2, 3);
+function slopePiece(line: LineBuilder, rise: number, slope: number, random: Random): void {
+  const direction = rise >= 0 ? 1 : -1;
+  const height = Math.abs(rise);
+  const parts = height < 400 ? 1 : random.between(2, 3);
   const weights: number[] = [];
   let total = 0;
   for (let index = 0; index < parts; index += 1) {
-    const weight = random.between(500, 1200);
+    const weight = random.between(400, 700);
     weights.push(weight);
     total += weight;
   }
   let used = 0;
   for (let index = 0; index < parts; index += 1) {
     const weight = weights[index] ?? 1;
-    const dy = index === parts - 1 ? rise - used : Math.max(1, Math.round((rise * weight) / total));
-    used += dy;
-    const tangent = slope + random.between(-30, 30);
-    line.point((dy * 1000) / tangent, direction * dy);
+    const share = index === parts - 1 ? height - used : Math.max(1, Math.round((height * weight) / total));
+    used += share;
+    const tangent = slope + random.between(-60, 60) / 1000;
+    line.point(Math.max(20, share / tangent), direction * share);
   }
 }
 
-function climb(line: LineBuilder, rise: number, random: Random): void {
-  slopePiece(line, rise, 1, UP_GRADIENT, random);
-  line.flat(random.between(700, 1400));
+function roughPiece(line: LineBuilder, amplitude: number, random: Random): void {
+  const count = random.between(5, 9);
+  let net = 0;
+  for (let index = 0; index < count; index += 1) {
+    const bump = Math.round(((index % 2 === 0 ? 1 : -1) * amplitude * random.between(500, 1000)) / 1000);
+    line.point(random.between(140, 420), bump);
+    net += bump;
+  }
+  line.point(random.between(140, 320), -net);
 }
 
-function descent(line: LineBuilder, drop: number, random: Random): void {
-  slopePiece(line, drop, -1, DOWN_GRADIENT, random);
-  line.flat(random.between(700, 1400));
+function climb(line: LineBuilder, height: number, random: Random): void {
+  const first = Math.round(height * 0.25);
+  const second = height - first;
+  slopePiece(line, first, 0.28, random);
+  slopePiece(line, second, 0.52, random);
+  line.flat(random.between(900, 2400));
+  const last = Math.round(height * 0.35);
+  slopePiece(line, -last, 0.2, random);
+  slopePiece(line, -(height - last), 0.34, random);
+}
+
+function descent(line: LineBuilder, height: number, random: Random): void {
+  slopePiece(line, -height, 0.38, random);
+  line.flat(random.between(900, 2000));
+  const first = Math.round(height * 0.5);
+  slopePiece(line, first, 0.18, random);
+  slopePiece(line, height - first, 0.27, random);
 }
 
 function stepUp(line: LineBuilder, height: number, random: Random): void {
-  line.point(random.between(40, 90), height);
-  line.flat(random.between(900, 1800));
+  line.point(random.between(60, 130), height);
+  line.flat(random.between(1200, 3200));
+  slopePiece(line, -height, 0.22, random);
 }
 
 function stepDown(line: LineBuilder, height: number, random: Random): void {
-  line.point(random.between(40, 90), -height);
-  line.flat(random.between(900, 1800));
+  line.point(random.between(60, 130), -height);
+  line.flat(random.between(1200, 3200));
+  slopePiece(line, height, 0.22, random);
 }
 
 function pit(line: LineBuilder, depth: number, random: Random): void {
-  slopePiece(line, depth, -1, PIT_GRADIENT, random);
-  line.flat(random.between(600, 1400));
-  slopePiece(line, depth, 1, PIT_GRADIENT, random);
+  slopePiece(line, -depth, 0.34, random);
+  line.flat(random.between(900, 2800));
+  slopePiece(line, depth, 0.34, random);
 }
 
 function ramp(line: LineBuilder, height: number, random: Random): void {
-  slopePiece(line, height, 1, RAMP_GRADIENT, random);
-  line.flat(random.between(100, 300));
-  line.point(random.between(40, 90), -height);
-  line.flat(random.between(1000, 1800));
+  slopePiece(line, height, 0.58, random);
+  line.flat(random.between(200, 600));
+  line.point(random.between(70, 160), -height);
+  line.flat(random.between(1200, 2800));
+  roughPiece(line, Math.min(60, height / 4), random);
 }
 
 function drop(line: LineBuilder, height: number, random: Random): void {
-  line.point(random.between(40, 90), -height);
-  const landing = random.between(900, 1500);
-  line.point(landing, -Math.round((landing * DROP_GRADIENT) / 1000));
-  line.flat(random.between(500, 1000));
+  line.point(random.between(70, 160), -height);
+  line.flat(random.between(800, 2000));
+  const first = Math.round(height * 0.25);
+  slopePiece(line, first, 0.12, random);
+  slopePiece(line, height - first, 0.24, random);
 }
 
 function spikeRow(line: LineBuilder, height: number, random: Random): void {
-  const count = random.between(3, 5);
+  const count = random.between(3, 6);
   for (let index = 0; index < count; index += 1) {
-    line.point(random.between(90, 150), height);
-    line.point(random.between(90, 150), -height);
-    if (index < count - 1) line.flat(random.between(350, 700));
+    line.point(random.between(100, 220), height);
+    line.point(random.between(100, 220), -height);
+    if (index < count - 1) line.flat(random.between(200, 500));
   }
-  line.flat(random.between(900, 1600));
+  line.flat(random.between(500, 1200));
 }
 
 type FeatureBuilder = (line: LineBuilder, size: number, random: Random) => void;
 
 const BUILDERS: Record<FeatureKind, FeatureBuilder> = {
-  rough: (line, size, random) => roughPiece(line, size, random.between(4, 6), random),
+  rough: roughPiece,
   climb,
   descent,
   stepUp,
@@ -277,46 +338,67 @@ const BUILDERS: Record<FeatureKind, FeatureBuilder> = {
   spike: spikeRow,
 };
 
-function buildFeature(kind: FeatureKind, line: LineBuilder, size: number, random: Random): void {
-  BUILDERS[kind](line, size, random);
-}
-
 export class TrackGenerator {
   readonly track: TrackLine = [];
   readonly features: FeatureSpan[] = [];
   private readonly random: Random;
-  private readonly difficulty: DifficultyName;
+  private readonly seed: number;
+  private readonly setting: number;
   private readonly line: LineBuilder;
   private lastKind: FeatureKind | null = null;
 
-  constructor(seed: number, difficulty: DifficultyName) {
+  constructor(seed: number, difficulty: number) {
+    if (!Number.isFinite(difficulty)) throw new Error('the difficulty is invalid');
     this.random = new Random(seed);
-    this.difficulty = difficulty;
+    this.seed = seed >>> 0;
+    this.setting = clamp(difficulty, DIFFICULTY_MIN, DIFFICULTY_MAX);
     this.line = new LineBuilder(this.track, 0, 0);
     this.line.flat(RUN_IN);
   }
 
   extend(x: number): void {
     const target = x * 1000;
+    if (this.line.x >= target) return;
     while (this.line.x < target) {
-      this.join();
-      this.feature();
+      this.cycle();
     }
     assertTrackLine(this.track);
   }
 
-  private join(): void {
-    const correction = Math.max(-300, Math.min(300, Math.round(-this.line.y / 2)));
-    roughPiece(this.line, this.random.between(30, 70), this.random.between(3, 4), this.random, correction);
+  private cycle(): void {
+    const local = difficultyAt(this.setting, this.line.x / 1000);
+    this.terrain(local);
+    if (this.features.length === 0 || this.random.below(100) < 55 + 40 * local) {
+      this.feature(local);
+    }
   }
 
-  private feature(): void {
-    const difficulty = difficultyAt(this.difficulty, this.line.x / 1000);
-    const input = this.choose(difficulty);
-    const growth = input.base + (1 - input.base) * difficulty;
+  private terrain(local: number): void {
+    const length = Math.round(
+      this.random.between(TERRAIN_LENGTH.low, TERRAIN_LENGTH.high) - TERRAIN_LENGTH.fall * local,
+    );
+    const startX = this.line.x;
+    const startY = this.line.y;
+    const base = baseHeight(this.seed, startX, local);
+    const low = Math.round(TERRAIN_STEP.low - TERRAIN_STEP.rise * local);
+    const high = Math.round(TERRAIN_STEP.high - TERRAIN_STEP.fall * local);
+    let position = 0;
+    while (position < length) {
+      const step = Math.min(this.random.between(low, high), length - position);
+      position += step;
+      const x = startX + position;
+      const targetY = startY + Math.round(baseHeight(this.seed, x, local) - base);
+      this.line.point(step, targetY - this.line.y);
+    }
+  }
+
+  private feature(local: number): void {
+    const input = this.choose(local);
+    const growth = input.base + (1 - input.base) * local;
     const size = Math.floor(RANGE_TOPS[input.kind] * 1000 * growth);
+    if (size < 2) return;
     const first = this.track.length - 1;
-    buildFeature(input.kind, this.line, size, this.random);
+    BUILDERS[input.kind](this.line, size, this.random);
     this.features.push({ kind: input.kind, first, last: this.track.length - 1, size: size / 1000 });
     this.lastKind = input.kind;
   }

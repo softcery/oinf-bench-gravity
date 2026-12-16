@@ -12,7 +12,10 @@
         position: fixed; top: 1.2em; right: 1.2em; display: grid; gap: 0.4em; justify-items: end;
         font: max(12px, 3.4vh) sans-serif; user-select: none;
       }
-      #menu .row { display: flex; gap: 0.4em; }
+      #menu .row { display: flex; gap: 0.4em; align-items: center; }
+      #menu .row .name { color: #111; }
+      #menu input[type='range'] { width: 8em; accent-color: #00b050; cursor: pointer; }
+      #menu output { min-width: 2.2em; text-align: right; color: #111; font-variant-numeric: tabular-nums; }
       @media (max-width: 640px) {
         #menu { top: 0.5em; right: 0.5em; }
       }
