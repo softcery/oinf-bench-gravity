@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { createWorld, stepWorld, suspensionCompressionM } from '../src/physics.ts';
+import { createWorld, insideDepthM, stepWorld, suspensionCompressionM } from '../src/physics.ts';
 import {
   DAMPING_RATIO,
   DRY_MASS_KG,
@@ -24,6 +24,8 @@ const LINE = [
 const LEAGUE = LEAGUES['175cc'];
 const IDLE = { throttle: 0, lean: 0 };
 const MIN_AIR_STEPS = 12;
+// Float noise only; a body one step inside the line fails the check.
+const INSIDE_TOL_M = 0.001;
 
 let failed = 0;
 
@@ -44,6 +46,33 @@ function finiteBike(world) {
       if (typeof value === 'number') assert.ok(Number.isFinite(value), `non-finite ${key}`);
     }
   }
+}
+
+// Angular terrain: step up, spike, drop and rough ground on one line.
+function terrainLine() {
+  const pts = [
+    { x: -20, y: 0 },
+    { x: 0, y: 0 },
+  ];
+  let x = 0;
+  let y = 0;
+  const add = (dx, dy) => {
+    x += dx;
+    y += dy;
+    pts.push({ x, y });
+  };
+  add(2, 0); // run-in
+  add(0.5, 0.22); // step up
+  add(1.5, 0);
+  add(0.05, 0.2); // spike up
+  add(0.05, -0.2); // spike down
+  add(1.0, 0);
+  add(0.1, -0.35); // drop
+  add(1.2, 0);
+  for (let i = 0; i < 12; i += 1) add(0.3, i % 2 === 0 ? 0.06 : -0.06); // rough ground
+  add(2, 0);
+  add(110, 0); // run-out
+  return pts;
 }
 
 check('sourced inputs match physics.yaml', () => {
@@ -133,8 +162,8 @@ check('pushed to 5 m/s rolls 3 s or more and stops', () => {
   finiteBike(world);
 });
 
-check('gas alone reaches each league top speed within 5 percent and no more', () => {
-  for (const name of Object.keys(LEAGUES)) {
+check('gas alone reaches top speed of 100cc 175cc 220cc within 5 percent and no more', () => {
+  for (const name of ['100cc', '175cc', '220cc']) {
     const league = LEAGUES[name];
     const world = createWorld(LINE, league, 1);
     let top = 0;
@@ -145,21 +174,45 @@ check('gas alone reaches each league top speed within 5 percent and no more', ()
     const ratio = top / league.topSpeedMs;
     assert.ok(ratio >= 0.95, `${name} reaches ${(ratio * 100).toFixed(1)} percent of top speed`);
     assert.ok(ratio <= 1.05, `${name} passes top speed at ${(ratio * 100).toFixed(1)} percent`);
+    assert.equal(world.crashCause, null, `${name} crashes with gas alone`);
     finiteBike(world);
   }
 });
 
+// The 325cc turns the flat into a loop-out; the head crash ends the ride there.
+check('325cc loops out with gas alone and crashes before top speed', () => {
+  const world = createWorld(LINE, LEAGUES['325cc'], 1);
+  let top = 0;
+  let maxAngle = 0;
+  let deepest = 0;
+  for (let i = 0; i < Math.round(20 / FIXED_STEP_S); i += 1) {
+    stepWorld(world, { throttle: 1, lean: 0 });
+    top = Math.max(top, world.bike.frame.vx);
+    maxAngle = Math.max(maxAngle, Math.abs(world.bike.frame.angle));
+    deepest = Math.max(deepest, insideDepthM(world));
+    if (world.crashCause === 'head') break;
+  }
+  assert.equal(world.crashCause, 'head', 'no head crash in the loop-out');
+  assert.ok(maxAngle > 2, `loop-out angle ${maxAngle.toFixed(2)} rad`);
+  assert.ok(
+    top < 0.95 * LEAGUES['325cc'].topSpeedMs,
+    `reaches ${(top / LEAGUES['325cc'].topSpeedMs).toFixed(3)} of top speed`,
+  );
+  assert.ok(deepest <= INSIDE_TOL_M, `body inside by ${(deepest * 1000).toFixed(1)} mm`);
+  finiteBike(world);
+});
+
 check('held lean back in the air reaches the 175cc spin limit and no more', () => {
-  const world = createWorld(LINE, LEAGUE, 1, { dropHeightM: 20 });
+  const world = createWorld(LINE, LEAGUES['175cc'], 1, { dropHeightM: 20 });
   const limit = LEAGUES['175cc'].leanSpinLimitRadS;
   let maxOmega = 0;
   let reached = false;
   for (let i = 0; i < Math.round(3 / FIXED_STEP_S); i += 1) {
     stepWorld(world, { throttle: 0, lean: -1 });
+    if (world.crashCause !== null || world.bike.front.onGround || world.bike.rear.onGround) break;
     const omega = world.bike.frame.omega;
     maxOmega = Math.max(maxOmega, omega);
     if (omega >= 0.95 * limit) reached = true;
-    if (world.bike.front.onGround || world.bike.rear.onGround) break;
   }
   assert.ok(reached, `lean spin reaches ${(maxOmega / limit).toFixed(3)} of the limit`);
   assert.ok(maxOmega <= 1.05 * limit, `lean spin passes the limit at ${maxOmega.toFixed(3)} rad/s`);
@@ -235,6 +288,80 @@ check('brake stops the bike from top speed and grip limits the stop', () => {
   assert.ok(maxDecel <= 2 * TYRE_FRICTION * GRAVITY_MS2, `decel ${maxDecel.toFixed(2)} m/s2 exceeds the grip scale`);
   // Rest jitter after the brake dive stays near 0.05 rad/s; a real backward roll is far larger.
   assert.ok(minSpin >= -0.1, `spin reverses to ${minSpin.toFixed(3)} rad/s`);
+  finiteBike(world);
+});
+
+check('the bike passes steps spikes drops and rough ground with no body inside', () => {
+  const line = terrainLine();
+  for (const name of Object.keys(LEAGUES)) {
+    for (const speed of [2, 5]) {
+      const world = createWorld(line, LEAGUES[name], 1, { startSpeedMs: speed });
+      let deepest = 0;
+      for (let i = 0; i < Math.round(10 / FIXED_STEP_S); i += 1) {
+        stepWorld(world, { throttle: 1, lean: 0 });
+        deepest = Math.max(deepest, insideDepthM(world));
+      }
+      assert.equal(world.crashCause, null, `${name} at ${speed} m/s crashes on the terrain`);
+      assert.ok(world.bike.frame.x > 12, `${name} at ${speed} m/s stops at ${world.bike.frame.x.toFixed(1)} m`);
+      assert.ok(deepest <= INSIDE_TOL_M, `${name} at ${speed} m/s: body inside by ${(deepest * 1000).toFixed(1)} mm`);
+      finiteBike(world);
+    }
+  }
+});
+
+check('gas with lean back flips the bike into a head crash and controls act on nothing', () => {
+  const gasBack = { throttle: 1, lean: -1 };
+  const crash = createWorld(LINE, LEAGUES['220cc'], 1);
+  const twin = createWorld(LINE, LEAGUES['220cc'], 1);
+  let crashed = false;
+  let deepest = 0;
+  for (let i = 0; i < Math.round(6 / FIXED_STEP_S); i += 1) {
+    stepWorld(crash, gasBack);
+    stepWorld(twin, gasBack);
+    deepest = Math.max(deepest, insideDepthM(crash), insideDepthM(twin));
+    if (crash.crashCause === 'head') {
+      crashed = true;
+      break;
+    }
+  }
+  assert.ok(crashed, 'no head crash from gas with lean back');
+  const rampAtCrash = crash.engineRamp;
+  const x0 = crash.bike.frame.x;
+  const y0 = crash.bike.frame.y;
+  for (let i = 0; i < Math.round(1 / FIXED_STEP_S); i += 1) {
+    stepWorld(crash, IDLE);
+    stepWorld(twin, gasBack);
+    deepest = Math.max(deepest, insideDepthM(crash), insideDepthM(twin));
+  }
+  assert.ok(rampAtCrash > 0.9, `engine ramp at crash ${rampAtCrash}`);
+  assert.equal(crash.engineRamp, 0, 'engine ramp lives on after the crash');
+  assert.ok(
+    Math.abs(crash.bike.frame.x - x0) + Math.abs(crash.bike.frame.y - y0) > 0.001,
+    'world froze after the crash',
+  );
+  assert.equal(JSON.stringify(crash.bike), JSON.stringify(twin.bike), 'controls act on a crashed bike');
+  assert.equal(crash.engineRamp, twin.engineRamp);
+  assert.equal(crash.brakeRamp, twin.brakeRamp);
+  assert.ok(deepest <= INSIDE_TOL_M, `body inside by ${(deepest * 1000).toFixed(1)} mm`);
+  finiteBike(crash);
+  finiteBike(twin);
+});
+
+check('a frame contact under the engine does not end the ride', () => {
+  const world = createWorld(LINE, LEAGUES['220cc'], 1, { dropHeightM: 8 });
+  let engineTouch = false;
+  let deepest = 0;
+  for (let i = 0; i < Math.round(10 / FIXED_STEP_S); i += 1) {
+    stepWorld(world, IDLE);
+    if (world.frameTouches.engineRear || world.frameTouches.engineFront) engineTouch = true;
+    deepest = Math.max(deepest, insideDepthM(world));
+  }
+  assert.ok(engineTouch, 'no engine contact on the drop');
+  assert.equal(world.crashCause, null, 'engine contact ends the ride');
+  assert.ok(deepest <= INSIDE_TOL_M, `body inside by ${(deepest * 1000).toFixed(1)} mm`);
+  const frame = world.bike.frame;
+  assert.ok(Math.abs(frame.vx) < 0.05 && Math.abs(frame.vy) < 0.05, `speed ${Math.hypot(frame.vx, frame.vy)}`);
+  assert.ok(Math.abs(frame.angle) < 0.1, `angle ${frame.angle}`);
   finiteBike(world);
 });
 

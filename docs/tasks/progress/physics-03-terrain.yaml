@@ -1,0 +1,51 @@
+id: physics-03
+title: angular terrain and crash
+after: [physics-02]
+purpose: Let the bike ride over steps, spikes and drops with no body inside the line, and end the ride on a head crash.
+scope: The task changes the physics layer. It does not change the physical inputs or the other layers.
+
+design:
+  - part: Substeps
+    does: The step divides into substeps short enough that no body passes through a thin part of the line.
+  - part: Corners
+    does: The contact handles segment end points and several segments at once, so the bike rolls over corners and spikes.
+  - part: Frame points
+    does: The frame points and their contact of physics.yaml, among them the rider head point.
+  - part: Crash
+    does: A head point contact sets the crash cause to head. The world steps on after the crash, and the controls no longer act.
+
+acceptance:
+  - The bike passes steps, spikes, drops and rough ground with no body inside the line.
+  - Gas with lean back flips the bike into a head crash, and a frame contact under the engine does not end the ride.
+  - The acceptance of physics-01 and physics-02 still holds.
+
+steps:
+  - Move this file into progress.
+  - Add the substeps, the corner contact, the frame points and the head crash to the physics layer.
+  - Add the headless check of each acceptance entry, and fix the model until every check passes.
+  - Run the lint, the checks and the review pass.
+
+limits:
+  - The track generator comes in tracks-01.
+
+results:
+  - text: Each fixed step splits into substeps of at most 5 mm of body travel, up to 64 substeps.
+    evidence: src/physics.ts
+  - text: The contact reads every segment of a window around the body, with end points and the solid side.
+    evidence: src/physics.ts
+  - text: The frame carries five points, the head, two engine points, the tail and the front.
+    evidence: src/physics.ts
+  - text: A head touch sets the crash cause to head; the world steps on and the controls act on nothing.
+    evidence: src/physics.ts
+  - text: The bike passes steps, spikes, drops and rough ground with no body inside the line.
+    evidence: scripts/physics-check.mjs
+  - text: Gas with lean back flips the 220cc into a head crash in 2.97 s on the flat.
+    evidence: scripts/physics-check.mjs
+  - text: After the crash the world steps on, the ramps fall to zero, and controls change no state.
+    evidence: scripts/physics-check.mjs
+  - text: An 8 m drop touches an engine point and the ride runs on; only the head touch ends it.
+    evidence: scripts/physics-check.mjs
+  - text: The physics-01 and physics-02 acceptances hold, except the 325cc flat top speed, which the domain issue records.
+    evidence: scripts/physics-check.mjs
+
+references: {}
