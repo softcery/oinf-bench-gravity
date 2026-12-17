@@ -1,0 +1,87 @@
+from: feat/qwen4-quants
+to: impl/qwen4-fp8-3
+priority: 10
+rows:
+  - id: physics-01-bike
+    agent: qwen4-fp8
+    steps:
+      - &install
+        run: npm ci --no-audit --no-fund
+        timeout: 1800
+        tries: 3
+        wait: 30
+      - "/execute docs/tasks/next/physics-01-bike.yaml. Proceed autonomously, do not wait for operator or ask questions. Get it done. Go ahead - thank you!"
+      - &verify "Solid, simple, clean, correct? If not, fix it up. Thx!"
+      - commit:
+  - id: physics-02-drive
+    agent: qwen4-fp8
+    after: [physics-01-bike]
+    steps:
+      - *install
+      - "/execute docs/tasks/next/physics-02-drive.yaml. Proceed autonomously, do not wait for operator or ask questions. Get it done. Go ahead - thank you!"
+      - *verify
+      - commit:
+  - id: physics-03-terrain
+    agent: qwen4-fp8
+    after: [physics-02-drive]
+    steps:
+      - *install
+      - "/execute docs/tasks/next/physics-03-terrain.yaml. Proceed autonomously, do not wait for operator or ask questions. Get it done. Go ahead - thank you!"
+      - *verify
+      - commit:
+  - id: tracks-01-endless
+    agent: qwen4-fp8
+    after: [physics-03-terrain]
+    steps:
+      - *install
+      - "/execute docs/tasks/next/tracks-01-endless.yaml. Proceed autonomously, do not wait for operator or ask questions. Get it done. Go ahead - thank you!"
+      - *verify
+      - commit:
+  - id: render-01-world
+    agent: qwen4-fp8
+    after: [physics-03-terrain, tracks-01-endless]
+    steps:
+      - *install
+      - "/execute docs/tasks/next/render-01-world.yaml. Proceed autonomously, do not wait for operator or ask questions. Get it done. Go ahead - thank you!"
+      - *verify
+      - commit:
+  - id: render-02-bike
+    agent: qwen4-fp8
+    after: [render-01-world]
+    steps:
+      - *install
+      - "/execute docs/tasks/next/render-02-bike.yaml. Proceed autonomously, do not wait for operator or ask questions. Get it done. Go ahead - thank you!"
+      - *verify
+      - commit:
+  - id: game-01-settings
+    agent: qwen4-fp8
+    after: [render-01-world]
+    steps:
+      - *install
+      - "/execute docs/tasks/next/game-01-settings.yaml. Proceed autonomously, do not wait for operator or ask questions. Get it done. Go ahead - thank you!"
+      - *verify
+      - commit:
+  - id: game-audit
+    agent: qwen4-fp8
+    after: [render-02-bike, game-01-settings]
+    steps:
+      - *install
+      - "/audit Please audit the work of tasks physics-01, physics-02, physics-03, tracks-01, render-01, render-02 and game-01 against their task files in docs/tasks and the domain documents in docs/spec. Document all issues into docs/issues/game.audit.md. Do not change code. Go ahead."
+      - "Audited thoroughly, no holes/gaps? If any, close them, document."
+      - commit:
+  - id: game-fix
+    agent: qwen4-fp8
+    after: [game-audit]
+    steps:
+      - *install
+      - "/execute docs/issues/game.audit.md. Proceed autonomously, do not wait for operator or ask questions. Get it done. Go ahead - thank you!"
+      - "Solid, simple, clean, each finding resolved? If not, fix it up. Thx!"
+      - commit:
+  - id: tracks-02-trials
+    agent: qwen4-fp8
+    after: [game-fix]
+    steps:
+      - *install
+      - "The maps do not look like those in Gravity Defied. Look at the maps from gravity defied, exported to docs/ref/gravity-defied/levels.json (format in docs/ref/gravity-defied/README.md), and rebuild the procedural noise-based map generation that matches how Gravity Defied maps look and feel. This is a trials game, not a racing game. And rework difficulty tiers to be a slider, not select."
+      - *verify
+      - commit:
