@@ -1,8 +1,8 @@
 // Render layer. Thin line art per frame. Owns camera state. Writes canvas pixels only.
 
-import type { BikeState, TrackPoint, World } from './physics.ts';
+import type { Axis, BikeState, TrackPoint, Vec, World } from './physics.ts';
 
-// Draw reads ride only: world, bike states round last step, ride numbers.
+// Draw reads ride only: world, bike states round last step, ride numbers, the lean command.
 export interface RideView {
   world: World;
   prevBike: BikeState;
@@ -11,6 +11,8 @@ export interface RideView {
   distance: number;
   bestDistance: number;
   message: string;
+  // Lean command of the axis, as physics receives it. The rider pose follows it.
+  lean: Axis;
 }
 
 export interface Renderer {
@@ -37,12 +39,37 @@ const PENNANT_REACH_M = 0.8;
 const FRONT_LINE_W_M = 0.045;
 const BACK_LINE_W_M = 0.022;
 const BIKE_LINE_W_M = 0.05;
+const FORK_W_M = 0.04;
+const SWINGARM_W_M = 0.05;
+const BODY_LINE_W_M = 0.028;
+const SPOKE_W_M = 0.016;
+const HUB_R_M = 0.05;
+const HELMET_R_M = 0.105;
+const ARM_W_M = 0.045;
+const TORSO_W_M = 0.075;
+const LEG_W_M = 0.055;
+const SHADOW_W_M = 0.045;
+const SHADOW_REACH_M = 0.95;
+// Shadow: dark at touch, gone past the fade height.
+const SHADOW_ALPHA_MAX = 0.5;
+const SHADOW_FADE_M = 2.2;
+// Rider pose eases toward the lean command with this time constant, seconds.
+const RIDER_EASE_TAU_S = 0.22;
 const POLE_W_PX = 3;
 const COLORS = {
   front: '#00a844',
   back: '#00703c',
   pennant: '#009a38',
   ink: '#000',
+  white: '#fff',
+  red: '#c92a2a',
+  engine: '#8d939c',
+  seat: '#23262b',
+  suit: '#1f57c4',
+  helmet: '#f2c400',
+  visor: '#20242c',
+  hub: '#7d838c',
+  shadow: '70, 74, 80',
 };
 
 // Screen map of world points, fixed per draw.
@@ -52,7 +79,7 @@ interface Map2D {
   ppm: number;
 }
 
-// Interpolated pose: positions blend straight, angles short, radii from after state.
+// Interpolated pose: positions blend straight, angles short, radii from after, spins blend.
 interface Pose {
   frameX: number;
   frameY: number;
@@ -60,9 +87,11 @@ interface Pose {
   frontX: number;
   frontY: number;
   frontR: number;
+  frontSpin: number;
   rearX: number;
   rearY: number;
   rearR: number;
+  rearSpin: number;
 }
 
 interface CamState {
@@ -98,9 +127,11 @@ function mixPose(a: BikeState, b: BikeState, t: number): Pose {
     frontX: lerp(a.front.pos.x, b.front.pos.x, t),
     frontY: lerp(a.front.pos.y, b.front.pos.y, t),
     frontR: b.front.radius,
+    frontSpin: lerp(a.front.spin, b.front.spin, t),
     rearX: lerp(a.rear.pos.x, b.rear.pos.x, t),
     rearY: lerp(a.rear.pos.y, b.rear.pos.y, t),
     rearR: b.rear.radius,
+    rearSpin: lerp(a.rear.spin, b.rear.spin, t),
   };
 }
 
@@ -113,6 +144,96 @@ export function dampAxis(pos: number, vel: number, target: number, dt: number): 
   const nextOff = (off + b * dt) * e;
   const nextVel = b * e - w * nextOff;
   return [target + nextOff, nextVel];
+}
+
+// Rider joints in frame-local metres, y up, origin at the COM.
+export interface RiderJoints {
+  hip: Vec;
+  shoulder: Vec;
+  head: Vec;
+  elbow: Vec;
+  hand: Vec;
+  knee: Vec;
+  foot: Vec;
+}
+
+// Pose keyframes in lean order: back, neutral, forward. Hand rests on the grip, foot on the peg.
+type Triple = readonly [Vec, Vec, Vec];
+
+const POSE_HIP: Triple = [
+  { x: -0.3, y: 0.26 },
+  { x: -0.18, y: 0.28 },
+  { x: -0.02, y: 0.2 },
+];
+const POSE_SHOULDER: Triple = [
+  { x: -0.4, y: 0.62 },
+  { x: -0.16, y: 0.58 },
+  { x: 0.06, y: 0.44 },
+];
+const POSE_HEAD: Triple = [
+  { x: -0.44, y: 0.76 },
+  { x: -0.16, y: 0.76 },
+  { x: 0.1, y: 0.6 },
+];
+const GRIP: Vec = { x: 0.3, y: 0.44 };
+const PEG: Vec = { x: -0.1, y: -0.16 };
+// Arm and knee sag off the chord, metres: back leans keep the arms straight.
+const ARM_BEND: readonly [number, number, number] = [0.005, 0.06, 0.1];
+const KNEE_BEND: readonly [number, number, number] = [0.03, 0.09, 0.13];
+
+function blendTriple(triple: Triple, t: number): Vec {
+  const c = Math.max(-1, Math.min(1, t));
+  const [back, neutral, forward] = triple;
+  return c < 0 ? lerpVec(neutral, back, -c) : lerpVec(neutral, forward, c);
+}
+
+function blendNumber(three: readonly [number, number, number], t: number): number {
+  const c = Math.max(-1, Math.min(1, t));
+  const [back, neutral, forward] = three;
+  return c < 0 ? lerp(neutral, back, -c) : lerp(neutral, forward, c);
+}
+
+function lerpVec(a: Vec, b: Vec, t: number): Vec {
+  return { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) };
+}
+
+// Joint at chord midpoint, sag pushed along normal aimed at one quarter.
+function chordJoint(a: Vec, b: Vec, sag: number, nx: number, ny: number): Vec {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  let px = dy / len;
+  let py = -dx / len;
+  if (px * nx + py * ny < 0) {
+    px = -px;
+    py = -py;
+  }
+  return { x: (a.x + b.x) / 2 + px * sag, y: (a.y + b.y) / 2 + py * sag };
+}
+
+// Rider pose at a lean value: -1 back, 0 neutral, +1 forward, eased along the axis.
+export function riderJoints(lean: number): RiderJoints {
+  const t = Math.max(-1, Math.min(1, lean));
+  const hip = blendTriple(POSE_HIP, t);
+  const shoulder = blendTriple(POSE_SHOULDER, t);
+  const head = blendTriple(POSE_HEAD, t);
+  // Elbow sags below arm chord; knee bulges forward of leg chord.
+  const elbow = chordJoint(shoulder, GRIP, blendNumber(ARM_BEND, t), 0, -1);
+  const knee = chordJoint(hip, PEG, blendNumber(KNEE_BEND, t), 1, 0);
+  return { hip, shoulder, head, elbow, hand: GRIP, knee, foot: PEG };
+}
+
+// Exponential ease of rider lean toward target; no overshoot.
+export function easeLean(current: number, target: number, dt: number): number {
+  if (!(dt > 0)) return current;
+  const k = 1 - Math.exp(-dt / RIDER_EASE_TAU_S);
+  return current + (target - current) * k;
+}
+
+// Shadow tone: dark while a wheel touches, fading to none over the fade height.
+export function shadowAlpha(gapM: number): number {
+  const t = clamp01(gapM / SHADOW_FADE_M);
+  return SHADOW_ALPHA_MAX * (1 - t);
 }
 
 // First point index at or past x, line increasing.
@@ -154,6 +275,10 @@ function context2D(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
 export function createRenderer(canvas: HTMLCanvasElement, dpr: number): Renderer {
   const ctx = context2D(canvas);
   const cam: CamState = { x: 0, y: 0, vx: 0, vy: 0, primed: false, lastTime: 0 };
+  // Rider lean eases on the physics clock; primes to the command on first draw.
+  let riderLean = 0;
+  let leanPrimed = false;
+  let leanTime = 0;
 
   // Camera follows frame centre, look-ahead on physics clock. Jump snaps it.
   function updateCam(pose: Pose, world: World): void {
@@ -255,8 +380,105 @@ export function createRenderer(canvas: HTMLCanvasElement, dpr: number): Renderer
     ctx.fill();
   }
 
-  // Plain bike: wheel rings, axle line, rigid in frame transform. render-02 brings art.
-  function drawBike(pose: Pose, map: Map2D): void {
+  // Grey line on track under bike; tone follows wheel gap.
+  function drawShadow(world: World, pose: Pose, map: Map2D): void {
+    const gapFront = pose.frontY - pose.frontR - groundY(world.track, pose.frontX);
+    const gapRear = pose.rearY - pose.rearR - groundY(world.track, pose.rearX);
+    const alpha = shadowAlpha(Math.min(gapFront, gapRear));
+    if (alpha <= 0.004) return;
+    ctx.beginPath();
+    const steps = 6;
+    for (let i = 0; i <= steps; i++) {
+      const x = pose.frameX - SHADOW_REACH_M + (2 * SHADOW_REACH_M * i) / steps;
+      const y = groundY(world.track, x) + 0.02;
+      if (i === 0) ctx.moveTo(map.sx(x), map.sy(y));
+      else ctx.lineTo(map.sx(x), map.sy(y));
+    }
+    ctx.strokeStyle = `rgba(${COLORS.shadow}, ${alpha.toFixed(3)})`;
+    ctx.lineWidth = SHADOW_W_M * map.ppm;
+    ctx.stroke();
+  }
+
+  // One wheel: white inside masks terrain, black ring, five spokes, grey hub.
+  function drawWheel(cx: number, cy: number, r: number, spin: number): void {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 0.02, 0, Math.PI * 2);
+    ctx.fillStyle = COLORS.white;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.strokeStyle = COLORS.ink;
+    ctx.lineWidth = BIKE_LINE_W_M;
+    ctx.stroke();
+    ctx.beginPath();
+    for (let k = 0; k < 5; k++) {
+      const a = spin + (k * Math.PI * 2) / 5;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      ctx.moveTo(cx + ca * HUB_R_M, cy + sa * HUB_R_M);
+      ctx.lineTo(cx + ca * (r - 0.03), cy + sa * (r - 0.03));
+    }
+    ctx.strokeStyle = COLORS.ink;
+    ctx.lineWidth = SPOKE_W_M;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, HUB_R_M, 0, Math.PI * 2);
+    ctx.fillStyle = COLORS.hub;
+    ctx.fill();
+  }
+
+  function fillPoly(points: readonly Vec[], fill: string): void {
+    ctx.beginPath();
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i];
+      if (!p) continue;
+      if (i === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = COLORS.ink;
+    ctx.lineWidth = BODY_LINE_W_M;
+    ctx.stroke();
+  }
+
+  function strokeSeg(a: Vec, b: Vec, width: number, color: string): void {
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+
+  // Rider of blue suit: leg, torso, neck, arm, then the yellow helmet with a dark visor.
+  function drawRider(j: RiderJoints): void {
+    strokeSeg(j.hip, j.knee, LEG_W_M, COLORS.suit);
+    strokeSeg(j.knee, j.foot, LEG_W_M, COLORS.suit);
+    strokeSeg(j.shoulder, j.hip, TORSO_W_M, COLORS.suit);
+    strokeSeg(j.shoulder, j.head, 0.05, COLORS.suit);
+    strokeSeg(j.shoulder, j.elbow, ARM_W_M, COLORS.suit);
+    strokeSeg(j.elbow, j.hand, ARM_W_M, COLORS.suit);
+    ctx.beginPath();
+    ctx.arc(j.head.x, j.head.y, HELMET_R_M, 0, Math.PI * 2);
+    ctx.fillStyle = COLORS.helmet;
+    ctx.fill();
+    ctx.strokeStyle = COLORS.ink;
+    ctx.lineWidth = 0.02;
+    ctx.stroke();
+    // Visor faces grip; head looks where body leans.
+    const a = Math.atan2(j.hand.y - j.head.y, j.hand.x - j.head.x);
+    ctx.beginPath();
+    ctx.moveTo(j.head.x, j.head.y);
+    ctx.arc(j.head.x, j.head.y, HELMET_R_M * 0.96, a - 0.85, a + 0.85);
+    ctx.closePath();
+    ctx.fillStyle = COLORS.visor;
+    ctx.fill();
+  }
+
+  // Bike and rider in one transform, the frame pose. Never move a part alone.
+  function drawBike(pose: Pose, lean: number, map: Map2D): void {
     ctx.save();
     ctx.translate(map.sx(pose.frameX), map.sy(pose.frameY));
     ctx.scale(map.ppm, -map.ppm);
@@ -270,17 +492,46 @@ export function createRenderer(canvas: HTMLCanvasElement, dpr: number): Renderer
     const fy = ly(pose.frontX, pose.frontY);
     const rx = lx(pose.rearX, pose.rearY);
     const ry = ly(pose.rearX, pose.rearY);
-    ctx.strokeStyle = COLORS.ink;
-    ctx.lineWidth = BIKE_LINE_W_M;
-    ctx.beginPath();
-    ctx.moveTo(rx, ry);
-    ctx.lineTo(fx, fy);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(fx, fy, pose.frontR, 0, Math.PI * 2);
-    ctx.moveTo(rx + pose.rearR, ry);
-    ctx.arc(rx, ry, pose.rearR, 0, Math.PI * 2);
-    ctx.stroke();
+    drawWheel(fx, fy, pose.frontR, pose.frontSpin);
+    drawWheel(rx, ry, pose.rearR, pose.rearSpin);
+    // Fork and swingarm join frame to wheels.
+    const steer: Vec = { x: 0.44, y: 0.16 };
+    strokeSeg(steer, { x: fx, y: fy }, FORK_W_M, COLORS.ink);
+    strokeSeg({ x: -0.26, y: -0.18 }, { x: rx, y: ry }, SWINGARM_W_M, COLORS.ink);
+    // Grey engine marks the physics skid line; red tank and upswept seat sit on it.
+    fillPoly(
+      [
+        { x: -0.3, y: -0.34 },
+        { x: 0.3, y: -0.34 },
+        { x: 0.32, y: -0.04 },
+        { x: -0.24, y: 0.02 },
+      ],
+      COLORS.engine,
+    );
+    fillPoly(
+      [
+        { x: 0.46, y: 0.06 },
+        { x: 0.44, y: 0.22 },
+        { x: 0.18, y: 0.3 },
+        { x: 0.0, y: 0.26 },
+        { x: 0.02, y: 0.08 },
+      ],
+      COLORS.red,
+    );
+    fillPoly(
+      [
+        { x: 0.02, y: 0.24 },
+        { x: 0.0, y: 0.3 },
+        { x: -0.3, y: 0.3 },
+        { x: -0.6, y: 0.44 },
+        { x: -0.66, y: 0.38 },
+        { x: -0.32, y: 0.22 },
+      ],
+      COLORS.seat,
+    );
+    // Handlebar rises from steering point to grip.
+    strokeSeg(steer, GRIP, FORK_W_M, COLORS.ink);
+    drawRider(riderJoints(lean));
     ctx.restore();
   }
 
@@ -315,6 +566,17 @@ export function createRenderer(canvas: HTMLCanvasElement, dpr: number): Renderer
     const ppm = ph / dpr / VIEW_METERS;
     const pose = mixPose(view.prevBike, view.world.bike, clamp01(view.fraction));
     updateCam(pose, view.world);
+    // Ease rider pose toward lean command on physics clock.
+    let leanDt = view.world.time - leanTime;
+    leanTime = view.world.time;
+    if (!(leanDt > 0)) leanDt = 0;
+    if (leanDt > 0.25) leanDt = 0.25;
+    if (!leanPrimed) {
+      riderLean = view.lean;
+      leanPrimed = true;
+    } else {
+      riderLean = easeLean(riderLean, view.lean, leanDt);
+    }
     const cw = pw / dpr;
     const ch = ph / dpr;
     const map: Map2D = {
@@ -324,7 +586,8 @@ export function createRenderer(canvas: HTMLCanvasElement, dpr: number): Renderer
     };
     drawTerrain(view.world, map);
     drawFlag(view.world, map);
-    drawBike(pose, map);
+    drawShadow(view.world, pose, map);
+    drawBike(pose, riderLean, map);
     drawHud(view);
   }
 
