@@ -43,7 +43,17 @@ export const BIKE_SPEC: BikeSpec = Object.freeze({
   staticSagFraction: 1 / 3, // sag at rest with rider
 });
 
+export type FramePointRole = 'head' | 'chassis';
+
+// Point fixed to frame shape; offsets from frame centre, in metres.
+export interface FramePoint {
+  role: FramePointRole;
+  x: number;
+  y: number;
+}
+
 export interface DerivedInputs {
+  framePoints: readonly FramePoint[];
   totalMassKg: number;
   wheelMassKg: number;
   wheelInertiaKgM2: number;
@@ -57,6 +67,14 @@ export interface DerivedInputs {
 }
 
 export function deriveInputs(spec: BikeSpec = BIKE_SPEC): DerivedInputs {
+  const framePoints: readonly FramePoint[] = Object.freeze([
+    // Rider head: seated, 0.85 m above frame line, 0.20 m behind centre.
+    Object.freeze({ role: 'head', x: -0.2, y: 0.85 }),
+    // Engine sump: 0.12 m under line across wheelbase middle; clears ground 0.21 m at full compression.
+    Object.freeze({ role: 'chassis', x: -0.35, y: -0.12 }),
+    Object.freeze({ role: 'chassis', x: 0, y: -0.12 }),
+    Object.freeze({ role: 'chassis', x: 0.35, y: -0.12 }),
+  ]);
   const totalMassKg = spec.dryMassKg + spec.riderMassKg; // dry mass plus rider mass
   const wheelMassKg = 0.05 * spec.dryMassKg; // 5% of dry mass
   const wheelInertiaKgM2 = 0.5 * wheelMassKg * spec.wheelRadiusM ** 2; // solid disc about centre
@@ -68,6 +86,7 @@ export function deriveInputs(spec: BikeSpec = BIKE_SPEC): DerivedInputs {
   const damperNsPerM = Math.sqrt(springRateNm * supportedMassKg); // half critical damping
   const rollingResistCoef = 0.02; // 2% of normal load drag
   return Object.freeze({
+    framePoints,
     totalMassKg,
     wheelMassKg,
     wheelInertiaKgM2,

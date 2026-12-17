@@ -109,6 +109,8 @@ tests:
     sources: [beta2015, dirtrider2020]
   - test: Headless rides of drive, brake and lean at the fixed step.
     found: Each league holds its top speed inside five percent without passing it. Held lean in the air settles the frame spin just below the lean spin limit. Brake torque locks the wheels and grip limits the stop.
+  - test: Headless rides over steps, spikes, drops and rough ground, and held flips at each league.
+    found: No body ends a step inside the line at any face angle up to 68 degrees, nor on seeded angular tracks at the four leagues. A centre across the line pushes back to the open side instead of through it. Gas with lean back at 325cc flips into a head crash; engine point contacts turn and slow the bike without ending the ride.
 
 prior_art:
   - product: Gravity Defied, Codebrew Software, 2004

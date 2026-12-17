@@ -1,7 +1,7 @@
-// Headless check of the physics-01 and physics-02 acceptances. Node runs the TypeScript sources directly.
+// Headless check of the physics-01, physics-02 and physics-03 acceptances. Node runs the TypeScript sources directly.
 import assert from 'node:assert/strict';
 import { BIKE_SPEC, GRAVITY_MS2, LEAGUES } from '../src/bike-inputs.ts';
-import { createWorld, STEP_SECONDS } from '../src/physics.ts';
+import { createWorld, FRAME_POINT_RADIUS_M, STEP_SECONDS } from '../src/physics.ts';
 
 const FLAT = [
   { x: -60, y: 0 },
@@ -180,6 +180,8 @@ for (const leagueName of Object.keys(LEAGUES)) {
   const steps = Math.round(5 / world.stepSeconds);
   for (let i = 0; i < steps; i++) {
     world.step(leanBack);
+    // A held lean can flip the bike into a crash. Measure the air before it.
+    if (world.getCrashCause()) break;
     const bike = world.getBike();
     const airborne = !bike.rear.onGround && !bike.front.onGround;
     if (airborne) {
@@ -302,4 +304,207 @@ function airSpinSample(options, controls, maxSeconds) {
   );
 }
 
-console.log(`All physics-01 and physics-02 acceptances pass at step ${STEP_SECONDS} s.`);
+// physics-03 acceptances.
+
+// Distance from a point to the track line, over the near segments only.
+function distanceToLine(line, px, py) {
+  let best = Infinity;
+  for (let i = 0; i + 1 < line.length; i++) {
+    const p1 = line[i];
+    const p2 = line[i + 1];
+    if (!p1 || !p2) break;
+    if (p1.x > px + 2) break;
+    if (p2.x < px - 2) continue;
+    const dx = p2.x - p1.x;
+    const dy = p2.y - p1.y;
+    const lenSq = dx * dx + dy * dy;
+    let t = lenSq > 0 ? ((px - p1.x) * dx + (py - p1.y) * dy) / lenSq : 0;
+    t = Math.min(1, Math.max(0, t));
+    const d = Math.hypot(px - (p1.x + t * dx), py - (p1.y + t * dy));
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+// Deepest overlap of any body past the line, in metres. Positive means inside.
+function bodyPenetration(line, bike) {
+  let worst = 0;
+  for (const w of [bike.rear, bike.front]) {
+    worst = Math.max(worst, BIKE_SPEC.wheelRadiusM - distanceToLine(line, w.x, w.y));
+  }
+  for (const p of bike.points) {
+    worst = Math.max(worst, FRAME_POINT_RADIUS_M - distanceToLine(line, p.x, p.y));
+  }
+  return worst;
+}
+
+// One course of a step, a spike row, a pit and rough ground, then a flat tail.
+function buildCourse() {
+  const pts = [
+    { x: -20, y: 0 },
+    { x: 8, y: 0 },
+  ];
+  let x = 8;
+  // Step up 0.25 m at 45 degrees, a 2.5 m tread, then a step down at 45 degrees.
+  pts.push({ x: x + 0.25, y: 0.25 }, { x: x + 2.75, y: 0.25 }, { x: x + 3.0, y: 0 });
+  x += 3.0;
+  // Spike row: three spikes 0.25 m tall and 0.3 m wide, with 0.6 m gaps.
+  for (let k = 0; k < 3; k++) {
+    const bx = x + 1 + k * 0.9;
+    pts.push({ x: bx + 0.15, y: 0.25 }, { x: bx + 0.3, y: 0 });
+  }
+  x += 1 + 3 * 0.9;
+  // Pit: down at 45 degrees for 0.5 m, a 1.2 m floor, up at 40 degrees.
+  pts.push({ x: x + 0.5, y: -0.5 }, { x: x + 1.7, y: -0.5 }, { x: x + 2.3, y: 0 });
+  x += 2.3;
+  // Rough ground: a sawtooth of 0.12 m relief every 0.5 m, for 3 m.
+  for (let k = 0; k < 12; k++) {
+    pts.push({ x: x + (k + 1) * 0.25, y: k % 2 === 0 ? 0.08 : -0.04 });
+  }
+  x += 3.0;
+  pts.push({ x: x + 4, y: 0 });
+  return pts;
+}
+
+// Acceptance: the bike passes steps, spikes, drops and rough ground with no body inside the line.
+{
+  const course = buildCourse();
+  const world = createWorld({ line: course, league: '175cc' });
+  const gas = { throttle: 1, lean: 0 };
+  let worst = 0;
+  let reachedAt = null;
+  const steps = Math.round(40 / world.stepSeconds);
+  for (let i = 0; i < steps; i++) {
+    world.step(gas);
+    const bike = world.getBike();
+    worst = Math.max(worst, bodyPenetration(course, bike));
+    if (bike.frame.x > course[course.length - 1].x - 3) {
+      reachedAt = (i + 1) * world.stepSeconds;
+      break;
+    }
+  }
+  assert.ok(reachedAt !== null, 'the bike never passed the course');
+  assert.equal(world.getCrashCause(), null, `the ride ended on the course: ${world.getCrashCause()}`);
+  assert.ok(worst <= 0.005, `a body ended a step inside the line by ${worst} m`);
+  console.log(
+    `PASS: gas alone passes the step, spike row, pit and rough ground in ${reachedAt.toFixed(2)} s, deepest overlap ${worst.toExponential(2)} m`,
+  );
+}
+
+// The same acceptance over seeded angular tracks, the shape tracks-01 will generate.
+{
+  // One fixed generator per seed: x grows, slopes stay under 55 degrees, points round to mm.
+  function buildAngularTrack(seed) {
+    let a = (seed * 7919) >>> 0;
+    const rand = () => {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const pts = [
+      { x: -20, y: 0 },
+      { x: 10, y: 0 },
+    ];
+    let x = 10;
+    let y = 0;
+    for (let k = 0; k < 160; k++) {
+      const len = 0.15 + rand() * 0.75;
+      y += (rand() - 0.5) * 1.4 * len;
+      x += len;
+      pts.push({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 });
+    }
+    return pts;
+  }
+  const leagues = ['100cc', '175cc', '220cc', '325cc'];
+  let overallWorst = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const line = buildAngularTrack(seed);
+    const league = leagues[seed % leagues.length];
+    if (!league) throw new Error('missing league');
+    const world = createWorld({ line, league });
+    const controls = seed % 3 === 0 ? { throttle: 1, lean: 0 } : seed % 3 === 1 ? { throttle: 1, lean: -1 } : NEUTRAL;
+    const steps = Math.round(20 / world.stepSeconds);
+    for (let i = 0; i < steps; i++) {
+      world.step(controls);
+      const bike = world.getBike();
+      const f = bike.frame;
+      for (const v of [f.x, f.y, f.vx, f.vy, f.omega, bike.rear.x, bike.rear.y, bike.front.x, bike.front.y]) {
+        if (!Number.isFinite(v)) throw new Error(`seed ${seed} went non-finite at step ${i}`);
+      }
+      overallWorst = Math.max(overallWorst, bodyPenetration(line, bike));
+    }
+  }
+  assert.ok(overallWorst <= 0.005, `a body ended a step inside an angular line by ${overallWorst} m`);
+  console.log(
+    `PASS: six seeded angular tracks hold every body outside the line, deepest overlap ${overallWorst.toExponential(2)} m`,
+  );
+}
+
+// Acceptance: gas with lean back flips the bike into a head crash, the world steps on, and the controls stop acting.
+{
+  const held = { throttle: 1, lean: -1 };
+  function runToCrash() {
+    const world = createWorld({ line: FLAT, league: '325cc' });
+    const steps = Math.round(10 / world.stepSeconds);
+    for (let i = 0; i < steps; i++) {
+      world.step(held);
+      if (world.getCrashCause() === 'head') return { world, at: (i + 1) * world.stepSeconds };
+    }
+    throw new Error('the flip never crashed');
+  }
+  const crashed = runToCrash();
+  assert.ok(crashed.at < 5, `the flip took ${crashed.at} s to crash`);
+  // The world steps on after the crash.
+  const before = crashed.world.getBike().frame;
+  const onSteps = Math.round(1 / crashed.world.stepSeconds);
+  for (let i = 0; i < onSteps; i++) crashed.world.step(held);
+  const after = crashed.world.getBike().frame;
+  const moved = Math.hypot(after.x - before.x, after.y - before.y);
+  assert.ok(moved > 0.05, `the world stood still after the crash: ${moved} m`);
+  assert.equal(crashed.world.getCrashCause(), 'head', 'the crash cause changed after the crash');
+  // The controls no longer act: two equal runs stay equal under different controls.
+  const left = runToCrash();
+  const right = runToCrash();
+  assert.deepEqual(left.world.getBike(), right.world.getBike(), 'two identical runs diverged before the crash');
+  const branchSteps = Math.round(2 / left.world.stepSeconds);
+  for (let i = 0; i < branchSteps; i++) {
+    left.world.step(held);
+    right.world.step(NEUTRAL);
+  }
+  assert.deepEqual(left.world.getBike(), right.world.getBike(), 'the controls acted after the crash');
+  console.log(
+    `PASS: gas with lean back at 325cc flips into a head crash at ${crashed.at.toFixed(2)} s, the world steps on, and the controls no longer act`,
+  );
+}
+
+// Acceptance: a frame contact under the engine does not end the ride.
+{
+  // A tall step-down at speed lands the bike nose-first onto its engine points.
+  const stepDown = [
+    { x: -20, y: 2.5 },
+    { x: 10, y: 2.5 },
+    { x: 12.5, y: 0 },
+    { x: 80, y: 0 },
+  ];
+  const world = createWorld({ line: stepDown, league: '175cc', startSpeedMs: 11 });
+  const gas = { throttle: 1, lean: 0 };
+  let touchedAt = null;
+  const steps = Math.round(12 / world.stepSeconds);
+  for (let i = 0; i < steps; i++) {
+    world.step(gas);
+    const bike = world.getBike();
+    // points[1..] are the chassis points under the engine.
+    if (touchedAt === null && bike.points.slice(1).some((p) => p.touching)) {
+      touchedAt = (i + 1) * world.stepSeconds;
+    }
+    if (world.getCrashCause() !== null) break;
+  }
+  assert.ok(touchedAt !== null, 'an engine point never touched the track');
+  assert.equal(world.getCrashCause(), null, `the engine contact ended the ride: ${world.getCrashCause()}`);
+  assert.ok(world.getBike().frame.x > 30, `the ride did not go on past ${world.getBike().frame.x} m`);
+  console.log(`PASS: an engine point touches the track at ${touchedAt.toFixed(2)} s and the ride goes on, no crash`);
+}
+
+console.log(`All physics-01, physics-02 and physics-03 acceptances pass at step ${STEP_SECONDS} s.`);
