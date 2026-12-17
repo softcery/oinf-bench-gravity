@@ -18,6 +18,7 @@ SKIP = {
     ".git",
     ".pytest_cache",
     ".ruff_cache",
+    ".cache",
     "node_modules",
     "target",
     "dist",
