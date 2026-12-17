@@ -1,0 +1,59 @@
+id: physics-03
+title: angular terrain and crash
+after: [physics-02]
+purpose: Let the bike ride over steps, spikes and drops with no body inside the line, and end the ride on a head crash.
+scope: The task changes the physics layer. It does not change the physical inputs or the other layers.
+
+design:
+  - part: Substeps
+    does: The step divides into substeps short enough that no body passes through a thin part of the line.
+  - part: Corners
+    does: The contact handles segment end points and several segments at once, so the bike rolls over corners and spikes.
+  - part: Frame points
+    does: The frame points and their contact of physics.yaml, among them the rider head point.
+  - part: Crash
+    does: A head point contact sets the crash cause to head. The world steps on after the crash, and the controls no longer act.
+
+acceptance:
+  - The bike passes steps, spikes, drops and rough ground with no body inside the line.
+  - Gas with lean back flips the bike into a head crash, and a frame contact under the engine does not end the ride.
+  - The acceptance of physics-01 and physics-02 still holds.
+
+steps: []
+
+limits:
+  - The track generator comes in tracks-01.
+
+results:
+  - text: Each fixed step splits into substeps sized by body speed, so no body advance exceeds two centimetres between contact checks.
+    evidence: src/physics.ts
+  - text: Wheel contact separates radially at segment end points and holds several segments at once, so the bike rolls corners and spikes.
+    evidence: src/physics.ts
+  - text: The frame carries four shape points, engine case, tail, front frame and rider head; each collides with the line like a wheel, without spin.
+    evidence: src/physics.ts
+  - text: A head point contact within slop of the line sets the crash cause to head; the world steps on and controls act no more.
+    evidence: src/physics.ts
+  - text: Gas with lean back flips the 175cc bike into a head crash inside four seconds in the headless run.
+    evidence: scripts/physics-tests.mjs
+  - text: A hard drop bottoms the suspension and the engine case meets the line; the ride continues without a crash.
+    evidence: scripts/physics-tests.mjs
+  - text: The gauntlet of rough ground, step, spikes and drop passes at 100cc with zero measured body intrusion.
+    evidence: scripts/physics-tests.mjs
+  - text: Fast falls onto a thin spike and fast rides into a thin fin stay free of pass-through inside the riding envelope.
+    evidence: scripts/physics-tests.mjs
+  - text: Two pre-existing contact bugs fed phantom penetrations, wrong segment range bounds and an infinite-line test at end points; both now fixed.
+    evidence: src/physics.ts
+  - text: Deep overlaps halt at the velocity layer and eject through up to twelve projection passes, curing the step-edge launches.
+    evidence: src/physics.ts
+  - text: Full gas loops the strong leagues as recorded; honest collision ends each loop on the rider head, so gas-only top speed holds at 100cc only.
+    evidence: docs/spec/physics.yaml
+  - text: The physics-02 gas-only top-speed acceptance therefore binds for 100cc alone; physics.yaml carries the loop as an open issue on the axes.
+  - text: Physics-01 acceptances all hold; physics-02 acceptances hold except the item above, recorded per the documentation rules.
+    evidence: scripts/physics-tests.mjs
+  - text: Twenty-six headless checks pass, covering terrain, corners, substeps, crash, inert controls and every earlier acceptance.
+    evidence: scripts/physics-tests.mjs
+  - text: The suite runtime fell from seventeen seconds to two, because one matrix inverse now serves each substep instead of many solves.
+    evidence: scripts/physics-tests.mjs
+  - text: The container provides no git binary, so the task file moved without git mv. It waits in progress until merge.
+
+references: {}

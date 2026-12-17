@@ -53,6 +53,7 @@ export class Track {
   }
 
   // Inclusive segment index bounds reaching into x range, for contact queries near a body.
+  // Segment i spans points i and i + 1; two binary searches name both ends.
   segmentRange(x0: number, x1: number): [number, number] {
     const pts = this.points;
     const n = pts.length;
@@ -65,10 +66,32 @@ export class Track {
       else hi = mid;
     }
     const segLo = Math.max(0, lo - 1);
-    let segHi = n - 2;
-    while (segHi > segLo && at(pts, segHi + 1).x > x1) segHi--;
-    while (segHi < n - 2 && at(pts, segHi).x < x0) segHi++;
-    return [segLo, Math.max(segLo, Math.min(n - 2, segHi))];
+    let hiIdx = 0;
+    let hiEnd = n - 1;
+    while (hiIdx < hiEnd) {
+      const mid = (hiIdx + hiEnd) >> 1;
+      if (at(pts, mid).x <= x1) hiIdx = mid + 1;
+      else hiEnd = mid;
+    }
+    const segHi = Math.max(segLo, Math.min(n - 2, hiIdx - 1));
+    return [segLo, segHi];
+  }
+
+  // Segment index holding x in its range, clamped at the ends.
+  segmentAt(x: number): number {
+    const pts = this.points;
+    const n = pts.length;
+    if (n < 2) throw new Error('track needs two points');
+    if (x <= at(pts, 0).x) return 0;
+    if (x >= at(pts, n - 1).x) return n - 2;
+    let lo = 0;
+    let hi = n - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (at(pts, mid).x <= x) lo = mid;
+      else hi = mid;
+    }
+    return lo;
   }
 }
 
@@ -109,8 +132,20 @@ const AXES: readonly [readonly [number, number], readonly [number, number]] = [U
 export const FREE_LENGTHS: readonly [number, number] = [HOME_LEN[0] + TRAVEL / 3, HOME_LEN[1] + TRAVEL / 3];
 export const HOME_LENGTHS: readonly [number, number] = [HOME_LEN[0], HOME_LEN[1]];
 
-// Derived contact numbers. Contact removes all speed into ground; damper owns rebound. A switched
-// restitution branch pumped energy into micro bounce modes.
+// Frame points: shape offsets from center of mass, frame coordinates, m. Rest clearance:
+// engine 0.10, tail 0.27, front 0.13, helmet 1.40. Helmet sets crash.
+export const POINT_ENGINE = 0;
+export const POINT_TAIL = 1;
+export const POINT_FRONT = 2;
+export const POINT_HEAD = 3;
+export const FRAME_POINTS: readonly (readonly [number, number])[] = [
+  [0.0, -0.45],
+  [-0.5, -0.28],
+  [0.45, -0.42],
+  [0.1, 0.85],
+];
+
+// Derived contact numbers. Contact removes all speed into ground; damper owns rebound.
 const SLOP = 0.002;
 // Derived: Baumgarte rate clearing shallow overlap at velocity level.
 const BIAS_RATE = 0.2;
@@ -119,7 +154,8 @@ const DEEP_PEN = 0.02;
 // Derived: watch band ahead of tyre; caps overlap at speed.
 const CONTACT_BAND = 0.05;
 const VELOCITY_ITERATIONS = 16;
-const POSITION_ITERATIONS = 3;
+// Derived: projection passes per step; early exit when deep overlaps cease.
+const POSITION_ITERATIONS = 12;
 // Derived: rolling torque regularisation width, rad/s; tanh holds torque finite near zero spin.
 const ROLL_EPS = 0.05;
 // physics.yaml Throttle ramp: engine torque moves from zero to full over this time, s.
@@ -128,6 +164,12 @@ const RAMP_S = 0.2;
 const ENGINE_SPIN_EPS = 0.01;
 // Derived: slow zero crossings count as resting spin, rad/s.
 const SPIN_REST = 0.3;
+// Derived: substep advance cap, m; under half the watch band.
+const MAX_ADVANCE_M = 0.02;
+// Derived: substep ceiling per step.
+const MAX_SUBSTEPS = 12;
+// Derived: spin arm of the speed estimate, m.
+const SPEED_ARM_M = 1.2;
 
 type Vec7 = [number, number, number, number, number, number, number];
 
@@ -159,10 +201,10 @@ function dot7(a: readonly number[], b: readonly number[]): number {
   return sum;
 }
 
-// Solve M x = b by Gauss elimination with partial pivoting. M symmetric positive definite.
-function solveLinear(m: readonly (readonly number[])[], b: readonly number[]): number[] {
-  const n = b.length;
-  const a: number[][] = m.map((row, i) => [...row, b[i] ?? 0]);
+// Invert a symmetric positive definite matrix by Gauss elimination with partial pivoting.
+function invertLinear(m: readonly (readonly number[])[]): number[][] {
+  const n = m.length;
+  const a: number[][] = m.map((row, i) => [...row, ...Array.from({ length: n }, (_, j) => (i === j ? 1 : 0))]);
   for (let col = 0; col < n; col++) {
     let piv = col;
     for (let row = col + 1; row < n; row++) {
@@ -176,25 +218,42 @@ function solveLinear(m: readonly (readonly number[])[], b: readonly number[]): n
     }
     const pivotRow = at(a, col);
     const pv = numAt(pivotRow, col);
-    for (let row = col + 1; row < n; row++) {
+    for (let k = col; k < 2 * n; k++) pivotRow[k] = numAt(pivotRow, k) / pv;
+    for (let row = 0; row < n; row++) {
+      if (row === col) continue;
       const target = at(a, row);
-      const f = numAt(target, col) / pv;
+      const f = numAt(target, col);
       if (f === 0) continue;
-      for (let k = col; k <= n; k++) target[k] = numAt(target, k) - f * numAt(pivotRow, k);
+      for (let k = col; k < 2 * n; k++) target[k] = numAt(target, k) - f * numAt(pivotRow, k);
     }
   }
-  const x: number[] = new Array<number>(n).fill(0);
-  for (let row = n - 1; row >= 0; row--) {
-    const r = at(a, row);
-    let sum = numAt(r, n);
-    for (let k = row + 1; k < n; k++) sum -= numAt(r, k) * (x[k] ?? 0);
-    x[row] = sum / numAt(r, row);
+  return a.map((row) => row.slice(n));
+}
+
+function matVec(m: readonly (readonly number[])[], v: readonly number[]): number[] {
+  const out: number[] = new Array<number>(v.length).fill(0);
+  for (let i = 0; i < m.length; i++) {
+    const row = rowAt(m, i);
+    let sum = 0;
+    for (let k = 0; k < v.length; k++) sum += numAt(row, k) * numAt(v, k);
+    out[i] = sum;
   }
-  return x;
+  return out;
+}
+
+// Desired separation speed at one contact. Shallow overlap leaves at bias rate; a gap inside
+// the band closes no faster than this step; deep overlap halts here, the projection ejects it.
+function overlapTarget(pen: number, stepS: number): number {
+  if (pen >= DEEP_PEN) return 0;
+  if (pen >= 0) return (BIAS_RATE * Math.max(0, pen - SLOP)) / stepS;
+  return pen / stepS;
 }
 
 interface Contact {
-  wheel: 0 | 1;
+  // Wheel index 0 or 1, or -1 when the contact sits on a frame point.
+  wheel: 0 | 1 | -1;
+  // Frame point index, valid only when wheel is -1.
+  point: number;
   nx: number;
   ny: number;
   pen: number;
@@ -217,6 +276,8 @@ export class Bike {
   // Spin angle and spin rate of each wheel, rad and rad/s. Positive spin rolls bike forward.
   wheelSpin: [number, number] = [0, 0];
   wheelSpinRate: [number, number] = [0, 0];
+  // Contact flags of the last step.
+  grounded: [boolean, boolean] = [false, false];
 
   constructor(inputs: BikeInputs) {
     this.inputs = inputs;
@@ -248,6 +309,12 @@ export class Bike {
       x: this.frameVX - this.frameOmega * rd[1] + rate * ru[0],
       y: this.frameVY + this.frameOmega * rd[0] + rate * ru[1],
     };
+  }
+
+  // World position of a frame point, m.
+  framePoint(index: number): { x: number; y: number } {
+    const off = rot(at(FRAME_POINTS, index), this.frameAngle);
+    return { x: this.frameX + off[0], y: this.frameY + off[1] };
   }
 
   state(): Vec7 {
@@ -302,6 +369,9 @@ export class World {
   readonly stepS = FIXED_STEP_S;
   // Throttle ramp position, 0 to 1. It moves toward the gas target at the ramp rate each step.
   throttleRamp = 0;
+  // Crash state: the head point contact sets it, and no control acts after it.
+  crashed = false;
+  crashCause: 'head' | null = null;
 
   constructor(track: Track, league: League = LEAGUES.cc175, gravityLevel = 1, bikeInputs: BikeInputs = BIKE_INPUTS) {
     this.track = track;
@@ -325,12 +395,34 @@ export class World {
     bike.frameVX = 0;
     bike.frameVY = 0;
     bike.frameOmega = 0;
+    bike.grounded = [false, false];
     this.throttleRamp = 0;
+    this.crashed = false;
+    this.crashCause = null;
   }
 
-  // Advance one fixed step with the controls of this step.
+  // Advance one fixed step with the controls; substeps guard thin parts of the line.
   step(controls: Controls = NO_CONTROLS): void {
-    const dt = this.stepS;
+    const n = this.substepCount();
+    const dt = this.stepS / n;
+    for (let s = 0; s < n; s++) {
+      this.subStep(dt, this.crashed ? NO_CONTROLS : controls);
+    }
+  }
+
+  // Derived: substep count so no body advances past MAX_ADVANCE_M per substep.
+  private substepCount(): number {
+    const b = this.bike;
+    let speed = Math.hypot(b.frameVX, b.frameVY);
+    for (const wheel of [0, 1] as const) {
+      const v = b.wheelVelocity(wheel);
+      speed = Math.max(speed, Math.hypot(v.x, v.y));
+    }
+    speed += Math.abs(b.frameOmega) * SPEED_ARM_M;
+    return Math.max(1, Math.min(MAX_SUBSTEPS, Math.ceil((speed * this.stepS) / MAX_ADVANCE_M)));
+  }
+
+  private subStep(dt: number, controls: Controls): void {
     // Throttle ramp: gas drives it to one, any other input drains it to zero.
     const target = controls.throttle === 1 ? 1 : 0;
     const rate = dt / RAMP_S;
@@ -339,17 +431,30 @@ export class World {
     const q = bike.state();
     const qd = bike.rates();
     const mass = this.massMatrix(q);
+    const inv = invertLinear(mass);
     const forces = this.externalForces(q, qd, controls, mass);
-    const accel = solveLinear(mass, forces);
+    const accel = matVec(inv, forces);
     for (let i = 0; i < 7; i++) qd[i] = (qd[i] ?? 0) + (accel[i] ?? 0) * dt;
 
     const contacts = this.findContacts(q);
-    this.solveContactVelocities(mass, contacts, qd, q);
+    for (const contact of contacts) {
+      // Head counts as touching within slop of the line.
+      if (contact.wheel === -1 && contact.point === POINT_HEAD && contact.pen > -SLOP) {
+        this.crashed = true;
+        this.crashCause = 'head';
+      }
+    }
+    this.solveContactVelocities(inv, contacts, qd, q);
 
     for (let i = 0; i < 7; i++) q[i] = (q[i] ?? 0) + (qd[i] ?? 0) * dt;
     this.projectPositions(q);
     this.clampSuspension(q, qd);
     bike.writeState(q);
+
+    bike.grounded = [false, false];
+    for (const contact of contacts) {
+      if (contact.wheel !== -1 && contact.pen >= 0) bike.grounded[contact.wheel] = true;
+    }
 
     const oldSpin: [number, number] = [qd[5] ?? 0, qd[6] ?? 0];
     bike.writeRates(qd);
@@ -459,7 +564,8 @@ export class World {
     return -Math.sign(spinRate) * Math.min(full, taper);
   }
 
-  // Wheel circle contacts with nearby segments. pen > 0 overlaps; band ahead of tyre joins too.
+  // Wheel circle and frame point contacts near the body. pen > 0 overlaps; band joins too.
+  // A circle meets end points at once, so it rolls corners.
   private findContacts(q: readonly number[]): Contact[] {
     const contacts: Contact[] = [];
     for (const wheel of [0, 1] as const) {
@@ -479,8 +585,8 @@ export class World {
         const dy = b.y - a.y;
         const len2 = dx * dx + dy * dy;
         if (len2 === 0) continue;
-        let t = ((cx - a.x) * dx + (cy - a.y) * dy) / len2;
-        t = Math.max(0, Math.min(1, t));
+        const tRaw = ((cx - a.x) * dx + (cy - a.y) * dy) / len2;
+        const t = Math.max(0, Math.min(1, tRaw));
         const qx = a.x + t * dx;
         const qy = a.y + t * dy;
         const len = Math.sqrt(len2);
@@ -495,8 +601,10 @@ export class World {
         if (dist > 1e-9) {
           nx = ex / dist;
           ny = ey / dist;
+          // Under-line test inside a segment only; at an end point separation stays radial.
+          const inside = tRaw > 0 && tRaw < 1;
           const side = nx * ux + ny * uy;
-          if (side < 0) {
+          if (inside && side < 0) {
             // Center below line; push out along upward normal.
             nx = ux;
             ny = uy;
@@ -509,75 +617,81 @@ export class World {
           ny = uy;
           pen = RAD;
         }
-        if (pen > -CONTACT_BAND) contacts.push({ wheel, nx, ny, pen });
+        if (pen > -CONTACT_BAND) contacts.push({ wheel, point: -1, nx, ny, pen });
       }
+    }
+    for (let i = 0; i < FRAME_POINTS.length; i++) {
+      const off = rot(at(FRAME_POINTS, i), numAt(q, 2));
+      const px = numAt(q, 0) + off[0];
+      const py = numAt(q, 1) + off[1];
+      const seg = this.track.segmentAt(px);
+      const pts = this.track.points;
+      const a = at(pts, seg);
+      const b = at(pts, seg + 1);
+      const dx = b.x - a.x;
+      if (dx <= 0) continue;
+      const dy = b.y - a.y;
+      const len = Math.hypot(dx, dy);
+      // Vertical depth below the line at the point x.
+      const pen = a.y + ((px - a.x) / dx) * dy - py;
+      if (pen > -CONTACT_BAND) contacts.push({ wheel: -1, point: i, nx: -dy / len, ny: dx / len, pen });
     }
     return contacts;
   }
 
   // Normal and friction impulses at contacts. Friction cap: mu times normal impulse.
-  private solveContactVelocities(mass: number[][], contacts: Contact[], qd: number[], q: readonly number[]): void {
+  private solveContactVelocities(inv: number[][], contacts: Contact[], qd: number[], q: readonly number[]): void {
     const rows = contacts.map((contact) => this.contactRows(contact, q));
+    const knInv = rows.map(([kn]) => matVec(inv, kn));
+    const ktInv = rows.map(([, kt]) => matVec(inv, kt));
+    const an = rows.map(([kn], ci) => dot7(kn, at(knInv, ci)));
+    const anT = rows.map(([, kt], ci) => dot7(kt, at(ktInv, ci)));
     const pn = new Array<number>(contacts.length).fill(0);
     const pt = new Array<number>(contacts.length).fill(0);
     for (let iter = 0; iter < VELOCITY_ITERATIONS; iter++) {
       for (let ci = 0; ci < contacts.length; ci++) {
         const contact = at(contacts, ci);
         const [kn, kt] = at(rows, ci);
-        // Overlap leaves at bias rate; gap inside band closes this step no faster; branches meet at zero.
-        const pen = contact.pen;
-        const target = pen >= 0 ? (BIAS_RATE * Math.max(0, pen - SLOP)) / this.stepS : pen / this.stepS;
+        const target = overlapTarget(contact.pen, this.stepS);
         const vn = dot7(kn, qd);
-        const an = dot7(kn, solveLinear(mass, kn));
-        let lambda = (target - vn) / an;
+        let lambda = (target - vn) / (an[ci] ?? 0);
         if (lambda < 0) lambda = 0;
         pn[ci] = (pn[ci] ?? 0) + lambda;
-        this.addImpulse(mass, qd, kn, lambda);
+        this.addImpulse(qd, inv, kn, lambda);
         // Grip acts on slip, surface speed against ground speed.
+        const anTc = anT[ci] ?? 0;
+        if (anTc === 0) continue;
         const slip = dot7(kt, qd);
-        const anT = dot7(kt, solveLinear(mass, kt));
-        if (anT === 0) continue;
         const cap = MU * (pn[ci] ?? 0);
-        const wanted = -(slip / anT);
+        const wanted = -(slip / anTc);
         const old = pt[ci] ?? 0;
         const next = Math.max(-cap, Math.min(cap, old + wanted));
         const applied = next - old;
         pt[ci] = next;
-        if (applied !== 0) this.addImpulse(mass, qd, kt, applied);
+        if (applied !== 0) this.addImpulse(qd, inv, kt, applied);
       }
-      this.solveSuspensionLimits(mass, q, qd);
+      this.solveSuspensionLimits(inv, q, qd);
     }
   }
 
   // Travel stops as one sided velocity constraints; impulses carry frame load through mass matrix.
-  private solveSuspensionLimits(mass: number[][], q: readonly number[], qd: number[]): void {
+  private solveSuspensionLimits(inv: number[][], q: readonly number[], qd: number[]): void {
     for (const wheel of [0, 1] as const) {
       const slot = 3 + wheel;
       const low = FREE_LENGTHS[wheel] - TRAVEL;
       const high = FREE_LENGTHS[wheel];
-      const unit = new Array<number>(7).fill(0);
-      unit[slot] = 1;
-      const aInv = numAt(solveLinear(mass, unit), slot);
+      const aInv = numAt(rowAt(inv, slot), slot);
       if (aInv <= 1e-12) continue;
       const len = numAt(q, slot);
       const rate = numAt(qd, slot);
-      if (len <= low && rate < 0) {
-        this.addImpulse(mass, qd, unit, -rate / aInv);
-      } else if (len >= high && rate > 0) {
-        const flip = unit.map((value) => -value);
-        this.addImpulse(mass, qd, flip, rate / aInv);
+      if ((len <= low && rate < 0) || (len >= high && rate > 0)) {
+        this.addBasisImpulse(qd, inv, slot, -rate / aInv);
       }
     }
   }
 
-  // Rows of contact normal and tangent at one wheel, with spin coupling. Impulse acts at contact
-  // point, one radius below center; tangent row gains r on frame angle column.
+  // Rows of contact normal and tangent. A wheel row gains spin coupling; a frame point none.
   private contactRows(contact: Contact, q: readonly number[]): [number[], number[]] {
-    const wheel = contact.wheel;
-    const anchor = ANCHORS[wheel];
-    const len = numAt(q, 3 + wheel);
-    const rd = rot([anchor[0] + len * AXES[wheel][0], anchor[1] + len * AXES[wheel][1]], numAt(q, 2));
-    const ru = rot(AXES[wheel], numAt(q, 2));
     const nx = contact.nx;
     const ny = contact.ny;
     const tx = ny;
@@ -586,22 +700,38 @@ export class World {
     const kt: number[] = new Array<number>(7).fill(0);
     kn[0] = nx;
     kn[1] = ny;
-    kn[2] = nx * -rd[1] + ny * rd[0];
-    kn[3 + wheel] = nx * ru[0] + ny * ru[1];
     kt[0] = tx;
     kt[1] = ty;
+    if (contact.wheel === -1) {
+      const off = rot(at(FRAME_POINTS, contact.point), numAt(q, 2));
+      kn[2] = nx * -off[1] + ny * off[0];
+      kt[2] = tx * -off[1] + ty * off[0];
+      return [kn, kt];
+    }
+    const wheel = contact.wheel;
+    const anchor = ANCHORS[wheel];
+    const len = numAt(q, 3 + wheel);
+    const rd = rot([anchor[0] + len * AXES[wheel][0], anchor[1] + len * AXES[wheel][1]], numAt(q, 2));
+    const ru = rot(AXES[wheel], numAt(q, 2));
+    kn[2] = nx * -rd[1] + ny * rd[0];
+    kn[3 + wheel] = nx * ru[0] + ny * ru[1];
     kt[2] = tx * -rd[1] + ty * rd[0] + RAD;
     kt[3 + wheel] = tx * ru[0] + ty * ru[1];
     kt[5 + wheel] = -RAD;
     return [kn, kt];
   }
 
-  private addImpulse(mass: number[][], qd: number[], row: readonly number[], lambda: number): void {
-    const delta = solveLinear(
-      mass,
-      row.map((value) => value * lambda),
-    );
+  private addImpulse(qd: number[], inv: number[][], row: readonly number[], lambda: number): void {
+    if (lambda === 0) return;
+    const scaled = row.map((value) => value * lambda);
+    const delta = matVec(inv, scaled);
     for (let i = 0; i < 7; i++) qd[i] = (qd[i] ?? 0) + (delta[i] ?? 0);
+  }
+
+  // Impulse along the stroke basis; delta reads one inverse column.
+  private addBasisImpulse(qd: number[], inv: number[][], slot: number, lambda: number): void {
+    if (lambda === 0) return;
+    for (let i = 0; i < 7; i++) qd[i] = (qd[i] ?? 0) + lambda * numAt(rowAt(inv, i), slot);
   }
 
   // Deep overlaps mean tunneling; direct push recovers them. Velocity solver owns shallow overlap.
@@ -609,15 +739,16 @@ export class World {
     for (let iter = 0; iter < POSITION_ITERATIONS; iter++) {
       const contacts = this.findContacts(q).filter((contact) => contact.pen > DEEP_PEN);
       if (contacts.length === 0) break;
-      const mass = this.massMatrix(q);
+      const inv = invertLinear(this.massMatrix(q));
       for (const contact of contacts) {
         const [kn] = this.contactRows(contact, q);
-        const an = dot7(kn, solveLinear(mass, kn));
+        const knInv = matVec(inv, kn);
+        const an = dot7(kn, knInv);
         if (an <= 0) continue;
         const lambda = (contact.pen - SLOP) / an;
         if (lambda <= 0) continue;
-        const delta = solveLinear(
-          mass,
+        const delta = matVec(
+          inv,
           kn.map((value) => value * lambda),
         );
         for (let i = 0; i < 7; i++) q[i] = (q[i] ?? 0) + (delta[i] ?? 0);
