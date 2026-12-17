@@ -47,8 +47,7 @@ limits:
   - Floating point results can differ between browser engines, so a recorded control sequence replays exactly on one engine only.
   - The game has no sound.
 
-issues:
-  - text: The render layer is unbuilt, and the shell does not extend the track ahead of the bike yet.
+issues: []
 
 references:
   fiedler2004: Fiedler 2004. Fix Your Timestep. Gaffer On Games
