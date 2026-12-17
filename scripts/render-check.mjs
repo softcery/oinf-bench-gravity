@@ -21,6 +21,17 @@ try {
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${outDir}/01-rest.png` });
 
+  // Lean forward and lean back hold the rider pose over the ground.
+  await page.keyboard.down('ArrowRight');
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `${outDir}/06-lean-forward.png` });
+  await page.keyboard.up('ArrowRight');
+
+  await page.keyboard.down('ArrowLeft');
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `${outDir}/07-lean-back.png` });
+  await page.keyboard.up('ArrowLeft');
+
   // Gas with lean back from rest: wheelie into the head crash near 1.2 s.
   await page.keyboard.down('ArrowUp');
   await page.keyboard.down('ArrowLeft');

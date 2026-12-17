@@ -48,7 +48,7 @@ limits:
   - The game has no sound.
 
 issues:
-  - text: The selector, the settings, the full bike art, the rider and the shadow are unbuilt.
+  - text: The selector and the settings are unbuilt.
 
 references:
   fiedler2004: Fiedler 2004. Fix Your Timestep. Gaffer On Games

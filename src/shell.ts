@@ -167,6 +167,7 @@ function frame(t: number): void {
     best: bestBySetting.get(settingKey) ?? 0,
     message: ride.message,
     time: stepCount * stepTime,
+    lean: ride.world.controls.lean,
   };
   render.draw(view, prevPose, accumulator / stepTime);
 }
