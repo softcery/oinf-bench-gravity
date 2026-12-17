@@ -14,6 +14,7 @@ from pathlib import Path
 
 SKIP = {
     ".venv",
+    ".cache",
     "__pycache__",
     ".git",
     ".pytest_cache",
