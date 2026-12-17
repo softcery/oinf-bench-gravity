@@ -81,6 +81,9 @@ export interface World {
 // One fixed step, in seconds. Semi-implicit Euler integration.
 export const STEP_DT = 1 / 240;
 
+// Throttle ramp time: engine torque ramps zero to full over this time.
+const THROTTLE_RAMP_S = 0.2;
+
 const SLIDE_MIN_M = SPRING_FREE_LENGTH_M - TRAVEL_M;
 const SLIDE_MAX_M = SPRING_FREE_LENGTH_M;
 const REST_SLIDE_M = SPRING_FREE_LENGTH_M - REST_SAG_M;
@@ -104,6 +107,17 @@ interface WheelRuntime {
   fx: number;
   fy: number;
   spinTorque: number;
+}
+
+// Two wheel runtimes of one bike.
+interface WheelPair {
+  front: WheelRuntime;
+  rear: WheelRuntime;
+}
+
+// Drive state between steps: throttle ramp fraction.
+interface DriveState {
+  throttleFraction: number;
 }
 
 function rot(v: Vec, angle: number): Vec {
@@ -220,6 +234,25 @@ function applyImpulse(frame: FrameState, wheel: WheelState, arm: Vec, dir: Vec, 
   wheel.vel = add(wheel.vel, scale(dir, lambda / WHEEL_MASS_KG));
   frame.vel = sub(frame.vel, scale(dir, lambda / FRAME_MASS_KG));
   frame.angVel -= (lambda * crossZ(arm, dir)) / FRAME_INERTIA_KG_M2;
+}
+
+// Pitch inertia of whole bike about frame centre of mass.
+// Wheels act as point masses at their offsets; spin stays free on bearing.
+function assembledPitchInertia(frame: FrameState, pair: WheelPair): number {
+  let inertia = FRAME_INERTIA_KG_M2;
+  for (const rt of [pair.front, pair.rear]) {
+    const dx = rt.wheel.pos.x - frame.pos.x;
+    const dy = rt.wheel.pos.y - frame.pos.y;
+    inertia += WHEEL_MASS_KG * (dx * dx + dy * dy);
+  }
+  return inertia;
+}
+
+// Lean falloff: full torque against a counter spin, zero at the lean spin limit.
+function leanScale(spin: number, dir: number, limitRadS: number): number {
+  const withDir = dir * spin;
+  if (withDir <= 0) return 1;
+  return Math.max(0, 1 - withDir / limitRadS);
 }
 
 // Travel stops and the sliding joint keep each wheel on its axis line.
@@ -340,10 +373,23 @@ function createWorldInternal(options: WorldOptions, rates: SpringRates): World {
     front: buildWheel(WHEELBASE_M / 2),
     rear: buildWheel(-WHEELBASE_M / 2),
   };
-  const runtimes: WheelRuntime[] = [
-    { wheel: bike.front, cfg: makeSuspension(FRONT_ANCHOR, AXIS_DOWN, rates.front), fx: 0, fy: 0, spinTorque: 0 },
-    { wheel: bike.rear, cfg: makeSuspension(REAR_ANCHOR, AXIS_DOWN, rates.rear), fx: 0, fy: 0, spinTorque: 0 },
-  ];
+  const wheels: WheelPair = {
+    front: {
+      wheel: bike.front,
+      cfg: makeSuspension(FRONT_ANCHOR, AXIS_DOWN, rates.front),
+      fx: 0,
+      fy: 0,
+      spinTorque: 0,
+    },
+    rear: {
+      wheel: bike.rear,
+      cfg: makeSuspension(REAR_ANCHOR, AXIS_DOWN, rates.rear),
+      fx: 0,
+      fy: 0,
+      spinTorque: 0,
+    },
+  };
+  const drive: DriveState = { throttleFraction: 0 };
 
   const world: World = {
     bike,
@@ -360,9 +406,8 @@ function createWorldInternal(options: WorldOptions, rates: SpringRates): World {
         x = p.x;
       }
     },
-    step(_controls: Controls): void {
-      // Controls do not act until physics-02.
-      advance(world, runtimes, STEP_DT);
+    step(controls: Controls): void {
+      advance(world, wheels, STEP_DT, controls, drive);
     },
   };
   return world;
@@ -376,7 +421,7 @@ for (let x = -10; x <= 10; x += 1) PROBE_TRACK.push({ x, y: 0 });
 function calibrateRates(): SpringRates {
   let rates = BASE_RATES;
   for (let pass = 0; pass < 4; pass++) {
-    // League acts only from physics-02; probe passes filler league.
+    // Probe holds neutral controls, so no drive or lean torque acts here.
     const world = createWorldInternal({ league: LEAGUES['175cc'], gravityLevel: 1, track: PROBE_TRACK }, rates);
     for (let i = 0; i < 480; i++) world.step({ throttle: 0, lean: 0 });
     const sagFront = SPRING_FREE_LENGTH_M - world.bike.front.slide;
@@ -390,15 +435,16 @@ function calibrateRates(): SpringRates {
 }
 const CALIBRATED_RATES = calibrateRates();
 
-function advance(world: World, runtimes: WheelRuntime[], h: number): void {
+function advance(world: World, wheels: WheelPair, h: number, controls: Controls, drive: DriveState): void {
   const g = STANDARD_GRAVITY_MS2 * world.gravityLevel;
   const frame = world.bike.frame;
+  const pairList = [wheels.front, wheels.rear];
 
   // 1. Forces and torques; gravity on every body.
   let frameFx = 0;
   let frameFy = -FRAME_MASS_KG * g;
   let frameTorque = 0;
-  for (const rt of runtimes) {
+  for (const rt of pairList) {
     const anchor = anchorWorld(frame, rt.cfg);
     const axis = axisWorld(frame, rt.cfg);
     const arm = sub(anchor, frame.pos);
@@ -419,32 +465,68 @@ function advance(world: World, runtimes: WheelRuntime[], h: number): void {
     frameTorque -= axial * crossZ(arm, axis);
   }
 
+  // Engine: one gear. Gas ramps torque over the ramp time; power cap and top
+  // spin bound it. Equal reaction acts on frame.
+  drive.throttleFraction =
+    controls.throttle > 0
+      ? Math.min(1, drive.throttleFraction + h / THROTTLE_RAMP_S)
+      : Math.max(0, drive.throttleFraction - h / THROTTLE_RAMP_S);
+  const rearSpin = Math.abs(wheels.rear.wheel.spinRate);
+  const topSpin = world.league.topSpeedMs / wheels.rear.wheel.radius;
+  if (drive.throttleFraction > 0 && rearSpin < topSpin) {
+    const capped = Math.min(world.league.wheelTorqueNm, world.league.peakPowerW / rearSpin);
+    const engine = drive.throttleFraction * capped;
+    // Engine turns rear wheel forward; reaction lifts nose.
+    wheels.rear.spinTorque -= engine;
+    frameTorque += engine;
+  }
+  // Brake: each wheel takes torque toward zero spin; grip limits stop.
+  if (controls.throttle < 0) {
+    for (const rt of pairList) {
+      const spin = rt.wheel.spinRate;
+      if (spin === 0) continue;
+      const direction = Math.sign(spin);
+      // Guard keeps one step of brake from reversing spin.
+      const guard = (Math.abs(spin) * WHEEL_INERTIA_KG_M2) / h;
+      const brake = Math.min(world.league.wheelTorqueNm, guard);
+      rt.spinTorque -= direction * brake;
+      // Reaction presses nose down.
+      frameTorque += direction * brake;
+    }
+  }
+  // Lean: arcade torque on frame, on ground and in air.
+  if (controls.lean !== 0) {
+    const dir = -controls.lean;
+    const scale = leanScale(frame.angVel, dir, world.league.leanSpinLimitRadS);
+    frameTorque += dir * world.league.leanAccelRadS2 * assembledPitchInertia(frame, wheels) * scale;
+  }
+
   // 2. Velocities from summed forces, semi-implicit Euler.
   frame.vel.x += (frameFx / FRAME_MASS_KG) * h;
   frame.vel.y += (frameFy / FRAME_MASS_KG) * h;
   frame.angVel += (frameTorque / FRAME_INERTIA_KG_M2) * h;
-  for (const rt of runtimes) {
+  for (const rt of pairList) {
     rt.wheel.vel.x += (rt.fx / WHEEL_MASS_KG) * h;
     rt.wheel.vel.y += (rt.fy / WHEEL_MASS_KG) * h;
     rt.wheel.spinRate += (rt.spinTorque / WHEEL_INERTIA_KG_M2) * h;
   }
 
   // 3. Velocity constraints: slides, then contacts.
-  for (const rt of runtimes) solveSlide(frame, rt);
-  for (const rt of runtimes) solveContact(world, rt, h);
+  for (const rt of pairList) solveSlide(frame, rt);
+  for (const rt of pairList) solveContact(world, rt, h);
 
   // 4. Update positions with the new velocities.
   frame.pos.x += frame.vel.x * h;
   frame.pos.y += frame.vel.y * h;
   frame.angle += frame.angVel * h;
-  for (const rt of runtimes) {
+  for (const rt of pairList) {
     rt.wheel.pos.x += rt.wheel.vel.x * h;
     rt.wheel.pos.y += rt.wheel.vel.y * h;
     rt.wheel.spin += rt.wheel.spinRate * h;
   }
 
   // 5. Position constraints after the move.
-  for (const rt of runtimes) projectPositions(world, rt);
+  for (const rt of pairList) projectPositions(world, rt);
 
   world.time += h;
 }
