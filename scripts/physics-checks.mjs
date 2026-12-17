@@ -4,6 +4,7 @@
 import { appendTrackPoint, World } from '../src/physics.ts';
 import {
   DRY_MASS,
+  FRAME_POINTS,
   GRAVITY_BASE,
   LEAGUES,
   RIDER_MASS,
@@ -296,6 +297,178 @@ for (const league of LEAGUES) {
     `brake stops from top speed, ${league.name}`,
     stops && rearLockedMoving && gripLimits,
     `v0 ${v0.toFixed(2)} stop ${stopTime < 0 ? 'none' : `${stopTime.toFixed(2)} s`} peak ${peakDecel.toFixed(2)} m/s2, mu g ${muG.toFixed(2)}`,
+  );
+}
+
+// physics-03: angular terrain and crash.
+
+// A body point may sink this far below the line from solver jitter at contact.
+const BODY_TOL = 0.005;
+
+// Height of the line at x, by interpolation. The line is a function of x.
+function lineHeightAt(line, x) {
+  const first = line.at(0);
+  if (first === undefined) return 0;
+  if (x <= first.x) return first.y;
+  const last = line.at(-1);
+  if (last !== undefined && x >= last.x) return last.y;
+  for (let i = 0; i + 1 < line.length; i += 1) {
+    const a = line[i];
+    const b = line[i + 1];
+    if (a === undefined || b === undefined) continue;
+    if (x <= b.x) {
+      const t = (x - a.x) / (b.x - a.x);
+      return a.y + t * (b.y - a.y);
+    }
+  }
+  return last?.y ?? first.y;
+}
+
+// The least height above the line of any body point: the two wheel centres and
+// the frame points. A negative value means a body point ended below the line.
+function bodyMinHeight(line, world) {
+  const frame = world.bike.frame;
+  const cos = Math.cos(frame.angle);
+  const sin = Math.sin(frame.angle);
+  let min = world.bike.front.y - lineHeightAt(line, world.bike.front.x);
+  min = Math.min(min, world.bike.rear.y - lineHeightAt(line, world.bike.rear.x));
+  for (const p of FRAME_POINTS) {
+    const px = frame.x + p.x * cos - p.y * sin;
+    const py = frame.y + p.x * sin + p.y * cos;
+    min = Math.min(min, py - lineHeightAt(line, px));
+  }
+  return min;
+}
+
+// The bike passes a feature when it ends past the feature, does not crash, and
+// no body point ends a step below the line.
+function passOver(name, line, controls, seconds, league, featureX) {
+  const world = new World(line, league, 1);
+  let minHeight = Infinity;
+  let crash = false;
+  for (let i = 0; i < 240 * seconds; i += 1) {
+    world.step(controls);
+    if (world.crashCause === 'head') crash = true;
+    minHeight = Math.min(minHeight, bodyMinHeight(line, world));
+  }
+  const passed = world.bike.frame.x > featureX;
+  const bodiesOutside = minHeight >= -BODY_TOL;
+  report(
+    name,
+    passed && !crash && bodiesOutside,
+    `endX ${world.bike.frame.x.toFixed(2)} crash ${crash} minHeight ${minHeight.toFixed(4)} m`,
+  );
+}
+
+// A step up: the bike wheelies onto it with gas and lean back and rides on.
+{
+  const line = [];
+  appendTrackPoint(line, -20, 0);
+  appendTrackPoint(line, 8, 0);
+  appendTrackPoint(line, 8.02, 0.3);
+  appendTrackPoint(line, 200, 0.3);
+  passOver('pass a step up', line, { throttle: 1, lean: -1 }, 10, LEAGUES[1], 12);
+}
+
+// A spike row: the bike rolls over the spikes with gas alone.
+{
+  const line = [];
+  appendTrackPoint(line, -20, 0);
+  appendTrackPoint(line, 8, 0);
+  appendTrackPoint(line, 9, 0.12);
+  appendTrackPoint(line, 10, 0);
+  appendTrackPoint(line, 200, 0);
+  passOver('pass a spike', line, GAS, 10, LEAGUES[1], 14);
+}
+
+// A drop: the bike falls off the edge with gas and lands on the lower ground.
+{
+  const line = [];
+  appendTrackPoint(line, -20, 0);
+  appendTrackPoint(line, 8, 0);
+  appendTrackPoint(line, 8.02, -0.6);
+  appendTrackPoint(line, 200, -0.6);
+  passOver('pass a drop', line, GAS, 10, LEAGUES[1], 14);
+}
+
+// Rough ground: the bike rides the bumps with gas alone.
+{
+  const ys = [0.05, 0.015, 0.08, 0.025, 0.06, 0.01, 0.09, 0.03];
+  const line = [];
+  appendTrackPoint(line, -20, 0);
+  appendTrackPoint(line, 5, 0);
+  let x = 5;
+  for (let i = 0; i < 160; i += 1) {
+    x += 0.18 + (i % 3) * 0.06;
+    appendTrackPoint(line, x, ys[i % ys.length]);
+  }
+  appendTrackPoint(line, x + 0.5, 0);
+  appendTrackPoint(line, 200, 0);
+  passOver('pass rough ground', line, GAS, 12, LEAGUES[1], x + 2);
+}
+
+// Gas with lean back flips the bike into a head crash at 325cc.
+{
+  const world = new World(flatLine(-200, 2000), LEAGUES[3], 1);
+  let crashTime = -1;
+  for (let i = 0; i < 240 * 6; i += 1) {
+    world.step({ throttle: 1, lean: -1 });
+    if (crashTime < 0 && world.crashCause === 'head') crashTime = world.time;
+  }
+  report(
+    'gas with lean back flips into a head crash',
+    world.crashCause === 'head',
+    `crash at ${crashTime < 0 ? 'none' : `${crashTime.toFixed(2)} s`}`,
+  );
+}
+
+// A frame contact under the engine does not end the ride. The bike wheelies into
+// a step too tall to roll over, and the rear engine point rests on its face.
+{
+  const line = [];
+  appendTrackPoint(line, -20, 0);
+  appendTrackPoint(line, 8, 0);
+  appendTrackPoint(line, 8.02, 0.5);
+  appendTrackPoint(line, 200, 0.5);
+  const world = new World(line, LEAGUES[1], 1);
+  let frameTouch = 0;
+  for (let i = 0; i < 240 * 10; i += 1) {
+    world.step({ throttle: 1, lean: -1 });
+    if (world.frameContact) frameTouch += 1;
+  }
+  const reached = world.bike.frame.x > 7.5;
+  report(
+    'frame contact under the engine does not end the ride',
+    reached && frameTouch > 0 && world.crashCause === null,
+    `endX ${world.bike.frame.x.toFixed(2)} frameTouch ${frameTouch} crash ${world.crashCause ?? 'none'}`,
+  );
+}
+
+// The world steps on after the crash, and the controls no longer act. A crashed
+// bike held in the air does not spin from a lean and its throttle stays zero, a
+// twin without a crash spins to the lean limit and its throttle ramps up.
+{
+  const air = (crashed) => {
+    const world = new World(flatLine(-200, 2000), LEAGUES[1], 1);
+    world.bike.frame.y += 12;
+    world.bike.front.y += 12;
+    world.bike.rear.y += 12;
+    if (crashed) world.crashCause = 'head';
+    const y0 = world.bike.frame.y;
+    for (let i = 0; i < 240; i += 1) world.step({ throttle: 1, lean: -1 });
+    return { world, fell: y0 - world.bike.frame.y };
+  };
+  const crashed = air(true);
+  const twin = air(false);
+  const spinStopped = Math.abs(crashed.world.bike.frame.spinRate) < 0.05;
+  const throttleOff = crashed.world.throttleLevel === 0;
+  const worldStepsOn = crashed.fell > 1; // gravity still pulls it down
+  const twinSpins = Math.abs(twin.world.bike.frame.spinRate) > 1;
+  const twinGasses = twin.world.throttleLevel > 0.9;
+  report(
+    'the world steps on after the crash and the controls no longer act',
+    spinStopped && throttleOff && worldStepsOn && twinSpins && twinGasses,
+    `crash spin ${crashed.world.bike.frame.spinRate.toFixed(3)} throttle ${crashed.world.throttleLevel.toFixed(2)} fell ${crashed.fell.toFixed(2)} m, twin spin ${twin.world.bike.frame.spinRate.toFixed(3)} throttle ${twin.world.throttleLevel.toFixed(2)}`,
   );
 }
 
