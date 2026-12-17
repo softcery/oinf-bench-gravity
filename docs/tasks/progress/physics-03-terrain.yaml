@@ -63,5 +63,13 @@ results:
       325cc. The wheelie runaway crashes these leagues before top speed, and the physics
       document records it as an issue.
     evidence: scripts/physics-check.ts
+  - text: "Audit finding: the substep bound measures the shortest segment once at construction and never updates as the track grows. The travel cap carries the guarantee today."
+    evidence: docs/issues/game.audit.md
+  - text: "Audit finding: the physics check exits nonzero on the two known wheelie failures, so a new regression hides among them. Report known failures separately."
+    evidence: docs/issues/game.audit.md
+  - text: "Audit finding: the steps name the lint, which documentation.yaml forbids in steps. Drop the lint from the steps."
+    evidence: docs/issues/game.audit.md
+  - text: "Audit finding: the head crash turns the physics-02 wheelie over-rotation into a ride-ending crash, so the physics-02 acceptance no longer holds. Bound the reaction or amend the acceptance."
+    evidence: docs/issues/game.audit.md
 
 references: {}

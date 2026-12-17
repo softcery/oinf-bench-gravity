@@ -68,5 +68,11 @@ results:
     evidence: docs/spec/architecture.yaml
   - text: The environment has no git binary, so the task file moved with a plain move.
     evidence: docs/tasks/progress/game-01-settings.yaml
+  - text: "Audit finding: the window.game test hook ships in the production build and exposes settings, state and the track hash. Gate it behind the dev build."
+    evidence: docs/issues/game.audit.md
+  - text: "Audit note: the selector rows and the centred message can meet on a narrow window, and the check tests one viewport. Test a narrow viewport."
+    evidence: docs/issues/game.audit.md
+  - text: "Audit finding: the steps name the lint, which documentation.yaml forbids in steps. Drop the lint from the steps."
+    evidence: docs/issues/game.audit.md
 
 references: {}

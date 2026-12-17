@@ -48,5 +48,11 @@ results:
   - text: A headless run confirms all four acceptance behaviours, and the world stays stable at each gravity level.
     evidence: scripts/physics-check.ts
   - text: The wheel hangs on one spring to its anchor, with no fork or swingarm axis. The physics document records this as an issue.
+  - text: "Audit finding: the suspension has no travel clamp. A 3 m drop compresses the spring to 0.295 m, past the 0.17 m travel of the spec."
+    evidence: docs/issues/game.audit.md
+  - text: "Audit finding: rolling resistance reads the contact flag of the previous substep, so the load test lags one substep. Harmless at 200 Hz."
+    evidence: docs/issues/game.audit.md
+  - text: "Audit finding: nearestTrackDistance ships in the physics module but serves only the headless checks. Mark it check-only or move it."
+    evidence: docs/issues/game.audit.md
 
 references: {}
