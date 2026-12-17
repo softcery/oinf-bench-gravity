@@ -23,6 +23,17 @@ export const SAG = TRAVEL / 3; // m, third of travel
 export const SPRING_LENGTH = 0.3; // m, gauge
 export const ROLLING_RESISTANCE = 0.03; // loose ground
 export const SPIN_EPS = 0.1; // rad/s, band
+// Pitch inertia of whole bike about rear contact at rest.
+export const PITCH_INERTIA =
+  FRAME_INERTIA +
+  FRAME_MASS * ((WHEELBASE / 2) ** 2 + (WHEEL_RADIUS + SPRING_LENGTH - SAG) ** 2) +
+  WHEEL_INERTIA_FRONT +
+  WHEEL_MASS_FRONT * (WHEELBASE ** 2 + WHEEL_RADIUS ** 2) +
+  WHEEL_INERTIA_REAR +
+  WHEEL_MASS_REAR * WHEEL_RADIUS ** 2;
+
+// Arcade inputs.
+export const THROTTLE_RAMP_TIME = 0.2; // s, gd2004 arcade ramp
 
 export function springRate(gravity: number): number {
   return (FRAME_MASS * gravity) / (2 * SAG); // N/m, two springs at sag

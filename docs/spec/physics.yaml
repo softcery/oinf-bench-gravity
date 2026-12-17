@@ -41,13 +41,13 @@ design:
     does: With gas held, the engine torque rises from zero to full in 0.2 s. With gas released, it falls to zero in 0.2 s.
     cite: [gd2004]
   - part: Brake
-    does: Throttle minus one applies a brake torque on each wheel toward zero spin. The torque can lock a wheel, so grip limits the stop. An equal and opposite torque acts on the frame.
+    does: Throttle minus one applies a brake torque on each wheel toward zero spin. The brake torque equals the friction torque of one wheel at half the bike load. The torque can lock a wheel, so grip limits the stop. An equal and opposite torque acts on the frame.
   - part: Rolling resistance
     does: A small torque on each wheel spin opposes the spin.
   - part: Lean
     does: >-
       Lean is an arcade torque on the frame, on the ground and in the air. Lean plus one turns the nose down, and lean minus one lifts it.
-      The torque gives the whole bike the lean acceleration of the league. It falls linearly to zero as the frame spin in its direction reaches the lean spin limit.
+      The torque gives the whole bike the lean acceleration of the league, sized to its pitch inertia. It falls linearly to zero as the frame spin in its direction reaches the lean spin limit.
     cite: [gd2004]
   - part: Integration
     does: >-
@@ -86,7 +86,7 @@ limits:
   - The league power and torque scale one measured engine by displacement. Real engines of one size differ.
 
 issues:
-  - text: The code does not build the engine, the brake, the lean, the throttle ramp, the frame points, the frame contact or the crash.
+  - text: The code does not build the frame points, the frame contact or the crash.
 
 references:
   hairer2006: Hairer, Lubich, Wanner 2006. Geometric Numerical Integration. Springer. doi 10.1007/3-540-30666-8
