@@ -2,7 +2,16 @@
 // node scripts/physics-check.ts
 
 import { bikeInputs, leagues, type League } from '../src/inputs.ts';
-import { World, stepTime, anchors, type Controls, type TrackPoint } from '../src/physics.ts';
+import {
+  World,
+  stepTime,
+  anchors,
+  framePoints,
+  lineHeight,
+  nearestTrackDistance,
+  type Controls,
+  type TrackPoint,
+} from '../src/physics.ts';
 
 const ZERO: Controls = { throttle: 0, lean: 0 };
 let failures = 0;
@@ -252,6 +261,111 @@ for (const league of leagues) {
   check('brake stops the bike from top speed', stopT > 0 && stopT < 5, `from ${vStart.toFixed(3)} m/s, stop after ${stopT.toFixed(2)} s`);
   check('grip limits the stop', avgDecel <= gripLimit * 1.05, `avg decel ${avgDecel.toFixed(2)} m/s2, grip limit ${gripLimit.toFixed(2)} m/s2`);
   check('brake torque can lock a wheel', locked, `rear spin under 0.5 rad/s while moving`);
+}
+
+// 10. Terrain of steps, spikes, drops and rough ground: bike passes over it
+// and no body ends inside the line.
+{
+  const points: TrackPoint[] = [];
+  for (let x = -140; x < 30; x += 1) points.push({ x, y: 0 });
+  let cx = 30;
+  let cy = 0;
+  const add = (dx: number, dy: number): void => {
+    cx += dx;
+    cy += dy;
+    points.push({ x: cx, y: cy });
+  };
+  add(3, 0);
+  add(0.15, 0.25); add(1.5, 0); add(0.15, -0.25); add(3, 0);
+  add(0.15, 0.2); add(0.15, -0.2); add(3, 0);
+  add(0.4, -0.4); add(1.5, 0); add(0.4, 0.4); add(3, 0);
+  for (let s = 0; s < 16; s += 1) add(0.3, s % 2 === 0 ? 0.05 : -0.05);
+  add(3, 0);
+  const terrainEnd = cx;
+  for (let x = cx + 1; x <= 220; x += 1) points.push({ x, y: 0 });
+  const world = new World(points, leagueByName('175cc'), 1);
+  const v0 = 6;
+  world.frame.vx = v0;
+  world.front.vx = v0;
+  world.rear.vx = v0;
+  world.front.spin = v0 / bikeInputs.wheelRadius;
+  world.rear.spin = v0 / bikeInputs.wheelRadius;
+  const gas: Controls = { throttle: 1, lean: 0 };
+  let inside = false;
+  let worstWheelGap = Infinity;
+  let worstPointDepth = -Infinity;
+  for (let i = 0; i < 4000; i += 1) {
+    world.step(gas);
+    for (const wheel of [world.front, world.rear]) {
+      const gap = nearestTrackDistance(points, wheel.x, wheel.y) - bikeInputs.wheelRadius;
+      if (gap < worstWheelGap) worstWheelGap = gap;
+      if (gap < -1e-6) inside = true;
+    }
+    const cos = Math.cos(world.frame.angle);
+    const sin = Math.sin(world.frame.angle);
+    for (const point of framePoints) {
+      const px = world.frame.x + point.x * cos - point.y * sin;
+      const py = world.frame.y + point.x * sin + point.y * cos;
+      const depth = lineHeight(points, px) - py;
+      if (depth > worstPointDepth) worstPointDepth = depth;
+      if (depth > 1e-6) inside = true;
+    }
+  }
+  check('terrain keeps every body out of the line', !inside, `worst wheel gap ${worstWheelGap.toExponential(2)} m, worst point depth ${worstPointDepth.toExponential(2)} m`);
+  check('terrain is passed', world.front.x > terrainEnd, `front wheel reached ${world.front.x.toFixed(1)} m past the terrain end ${terrainEnd.toFixed(1)} m`);
+}
+
+// 11. Gas with lean back flips bike into head crash.
+{
+  const world = new World(flatLine(-20, 400), leagueByName('175cc'), 1);
+  const back: Controls = { throttle: 1, lean: -1 };
+  let crashT = -1;
+  for (let i = 0; i < 3000; i += 1) {
+    world.step(back);
+    if (crashT < 0 && world.crashCause !== null) crashT = (i + 1) * stepTime;
+  }
+  check('gas with lean back flips into a head crash', world.crashCause === 'head' && crashT > 0, `crash ${world.crashCause ?? 'none'} at ${crashT.toFixed(2)} s`);
+}
+
+// 12. Frame contact under engine does not end the ride.
+{
+  const world = new World(flatLine(-20, 400), leagueByName('175cc'), 1);
+  world.frame.y += 3;
+  world.front.y += 3;
+  world.rear.y += 3;
+  let touched = false;
+  for (let i = 0; i < 1600; i += 1) {
+    world.step(ZERO);
+    if (world.frameContact) touched = true;
+  }
+  check('engine frame contact does not end the ride', touched && world.crashCause === null, `frame contact seen ${touched}, crash ${world.crashCause ?? 'none'}`);
+}
+
+// 13. After the crash, world steps on, controls no longer act.
+{
+  const runAfter = (post: Controls): { state: number[]; moved: number } => {
+    const world = new World(flatLine(-20, 400), leagueByName('175cc'), 1);
+    const back: Controls = { throttle: 1, lean: -1 };
+    let crashX = 0;
+    let crashY = 0;
+    let crashed = false;
+    for (let i = 0; i < 3000 && !crashed; i += 1) {
+      world.step(back);
+      if (world.crashCause !== null) {
+        crashed = true;
+        crashX = world.frame.x;
+        crashY = world.frame.y;
+      }
+    }
+    for (let i = 0; i < 200; i += 1) world.step(post);
+    const state = [world.frame.x, world.frame.y, world.frame.angle, world.frame.vx, world.frame.vy, world.frame.omega];
+    return { state, moved: Math.hypot(world.frame.x - crashX, world.frame.y - crashY) };
+  };
+  const gasLean = runAfter({ throttle: 1, lean: -1 });
+  const brakeLean = runAfter({ throttle: -1, lean: 1 });
+  const spread = gasLean.state.reduce((max, value, i) => Math.max(max, Math.abs(value - brakeLean.state[i]!)), 0);
+  check('controls no longer act after the crash', spread < 1e-9, `gas+lean and brake+lean states spread ${spread.toExponential(1)} m`);
+  check('world steps on after the crash', gasLean.moved > 0.01 && gasLean.state.every(Number.isFinite), `frame moved ${gasLean.moved.toFixed(3)} m in the 1 s after the crash`);
 }
 
 if (failures === 0) console.log('all checks pass');

@@ -86,7 +86,10 @@ limits:
   - The league power and torque scale one measured engine by displacement. Real engines of one size differ.
 
 issues:
-  - text: The code does not build the frame points, the crash and the contact at corners.
+  - text: >-
+      With gas only, the 220cc and 325cc lift the front wheel, rotate past vertical and
+      crash on the head before top speed. The league wheel torque and the equal reaction
+      on the frame cause the runaway wheelie.
 
 references:
   hairer2006: Hairer, Lubich, Wanner 2006. Geometric Numerical Integration. Springer. doi 10.1007/3-540-30666-8
