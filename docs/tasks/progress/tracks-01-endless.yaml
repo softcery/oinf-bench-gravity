@@ -1,0 +1,58 @@
+id: tracks-01
+title: endless track generator
+after: [physics-03]
+purpose: Generate one endless angular track from a seed that gets harder with distance, on the curve of the difficulty setting.
+scope: The task builds the tracks layer. It reads the physical inputs and changes no other layer.
+
+design:
+  - part: Generator
+    does: The generator starts from a seed and a difficulty setting with the run-in. It adds features ahead of a given x.
+  - part: Random numbers
+    does: Mulberry32 from the seed, with integer output and points rounded to whole millimetres.
+  - part: Features
+    does: The feature table, the difficulty curves of Easy, Medium and Hard, and the angular shapes of tracks.yaml.
+  - part: Range tops
+    does: The range tops of tracks.yaml, each from the league and gravity pair that limits it most.
+
+acceptance:
+  - Two tracks from one seed and one difficulty setting give the same points.
+  - The track is angular and grows harder with distance. Hard gives larger features earlier than Easy.
+  - Each feature kind is passable alone on 100cc at 0.5G and at 1.5G.
+
+steps:
+  - Move this file into progress.
+  - Add the seeded random numbers, the difficulty curves and the run-in to the tracks layer.
+  - Add the feature table with ranges that grow with the difficulty.
+  - Derive each range top from the league and gravity pair that limits it most.
+  - Add the headless check of each acceptance entry and fix the ranges until every check passes.
+  - Resolve the range-top issue of the tracks domain document.
+  - Run the lint, the checks and the review pass.
+
+limits:
+  - A pair of hard features in a row can still stop the bike.
+
+results:
+  - text: The tracks layer generates one endless line from a seed and a difficulty setting, with a flat run-in and features ahead of the bike.
+    evidence: src/tracks.ts
+  - text: Random numbers come from a seeded mulberry32, and every point sits on the whole millimetre grid.
+    evidence: src/tracks.ts
+  - text: Easy stays below Medium on the whole range; Hard starts above Medium and reaches its top sooner.
+    evidence: src/tracks.ts
+  - text: Each range top takes the minimum over every league and gravity pair the physical formula limits.
+    evidence: src/tracks.ts
+  - text: Two tracks from one seed and one setting give the same points, at any extension cadence.
+    evidence: scripts/tracks-check.mjs
+  - text: The line keeps x strictly increasing, with no two segments of one slope and no three of one length.
+    evidence: scripts/tracks-check.mjs
+  - text: Difficulty rises with distance on every setting, and Hard gives larger features earlier than Easy.
+    evidence: scripts/tracks-check.mjs
+  - text: Each of the nine feature kinds passes alone on 100cc at 0.5G and at 1.5G, three seeds each.
+    evidence: scripts/tracks-check.mjs
+  - text: The pass check leans back in the air, because gas alone cannot level an uncommanded nose drop.
+    evidence: scripts/tracks-check.mjs
+  - text: The range-top issue of the tracks document is resolved; the document records no issue now.
+    evidence: docs/spec/tracks.yaml
+  - text: The lint and both headless suites pass on the built tracks layer.
+  - text: The git binary is absent in the container, so the task file moved with mv, not git mv.
+
+references: {}
