@@ -4,6 +4,15 @@ agents:
   qwen4:
     exec: node scripts/swarm-agent.mjs --append-system-prompt 'Proceed fully autonomously without interruptions. No person reads your replies or plays the game. Do a good job.' --provider openrouter --model qwen/qwen4-35b-a3b --thinking high
     resume: --session {session}
+  qwen4-bf16:
+    exec: node scripts/swarm-agent.mjs --append-system-prompt 'Proceed fully autonomously without interruptions. No person reads your replies or plays the game. Do a good job.' --provider openrouter --model qwen/qwen4-35b-a3b --thinking high --agent-dir .pi/agent-qwen4-bf16
+    resume: --session {session}
+  qwen4-fp8:
+    exec: node scripts/swarm-agent.mjs --append-system-prompt 'Proceed fully autonomously without interruptions. No person reads your replies or plays the game. Do a good job.' --provider openrouter --model qwen/qwen4-35b-a3b --thinking high --agent-dir .pi/agent-qwen4-fp8
+    resume: --session {session}
+  qwen4-fp4:
+    exec: node scripts/swarm-agent.mjs --append-system-prompt 'Proceed fully autonomously without interruptions. No person reads your replies or plays the game. Do a good job.' --provider openrouter --model qwen/qwen4-35b-a3b --thinking high --agent-dir .pi/agent-qwen4-fp4
+    resume: --session {session}
   qwen38:
     exec: node scripts/swarm-agent.mjs --append-system-prompt 'Proceed fully autonomously without interruptions. No person reads your replies or plays the game. Do a good job.' --provider openrouter --model qwen/qwen3.8-27b --thinking xhigh
     resume: --session {session}

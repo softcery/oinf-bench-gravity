@@ -1,0 +1,6 @@
+{
+  "$schema": "https://pi.dev/schemas/settings.schema.json",
+  "defaultProvider": "openrouter",
+  "defaultTools": ["+grep", "+find", "+ls"],
+  "prompts": ["../../.claude/commands"]
+}
