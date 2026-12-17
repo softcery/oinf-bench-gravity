@@ -37,6 +37,6 @@ limits:
   - On Easy with a strong league, the track is far below what the bike can do.
 
 issues:
-  - text: The code has one difficulty curve and derives the range tops from one bike, not from each league and gravity.
+  - text: Range tops come from the physics as it stands. A change of physics leaves the tops stale until the derivation runs again.
 
 references: {}
