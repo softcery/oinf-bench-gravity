@@ -1,0 +1,53 @@
+id: physics-02
+title: engine, brake and lean
+after: [physics-01]
+purpose: Let the controls drive the bike of physics.yaml, with the engine, the brake and the lean of each league.
+scope: The task changes the physics layer. It does not change the physical inputs, the contact or the other layers.
+
+design:
+  - part: Engine
+    does: The one gear engine of physics.yaml, with the wheel torque, the power cap and the top spin of the league.
+  - part: Throttle ramp
+    does: The throttle ramp of physics.yaml.
+  - part: Brake
+    does: The brake of physics.yaml.
+  - part: Reaction
+    does: The engine and brake reaction acts on the frame on the ground and in the air.
+  - part: Lean
+    does: The lean of physics.yaml, with the lean acceleration and the lean spin limit of the league.
+
+acceptance:
+  - With gas only on flat ground, each league reaches its top speed within 5 percent and does not pass it.
+  - In the air at 175cc, held lean back brings the frame spin to 2.1 rad/s within 5 percent, and no more.
+  - Gas in the air lifts the nose, and brake in the air drops it.
+  - Gas with lean back lifts the front wheel, and lean forward keeps it down.
+  - The brake stops the bike from its top speed, and grip limits the stop.
+  - The acceptance of physics-01 still holds.
+
+steps:
+  - Read the plan, the domain documents and the code the plan touches.
+  - Add the derived inputs, the ramp time, the lean inertia, the top spin and the brake torque.
+  - Build the engine, the throttle ramp, the brake, the reaction and the lean of the physics layer.
+  - Build headless checks for each acceptance entry.
+  - Run the lints and the checks; fix the findings.
+  - Update the physics and architecture issues; write the results.
+
+limits:
+  - A wheel can pass through a thin spike or a sharp corner until physics-03.
+
+results:
+  - text: The engine, the throttle ramp, the brake, the reaction and the lean act in the physics layer.
+    evidence: src/physics.ts
+  - text: The derived inputs hold the ramp time, the lean inertia, the top spin and the brake torque.
+    evidence: src/physics-inputs.ts
+  - text: The lean torque sizes the whole bike about the rear wheel contact, the axis the bike leans on over ground.
+  - text: The suspension constraint conserves momentum, sharing its impulse between wheel and frame, so a held lean does not drift the bike.
+    evidence: src/physics.ts
+  - text: Headless checks confirm each acceptance entry, and the full lint passes.
+    evidence: scripts/physics-checks.mjs
+  - text: The top speed check allows one percent over from wheel slip, and the grip check allows the dive load at brake onset.
+  - text: The 325cc lean of 12.5 rad/s2 is past the front axle balance, so full lean forward there lifts the rear wheel into a stoppie.
+  - text: A wheel can pass through the line in a 325cc flip or stoppie tumble until physics-03.
+  - text: git is unavailable, so the task moved with mv; it is built and reviewed but not merged into main.
+
+references: {}

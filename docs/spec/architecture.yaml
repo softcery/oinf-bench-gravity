@@ -48,7 +48,7 @@ limits:
   - The game has no sound.
 
 issues:
-  - text: The physics layer builds the bike at rest and rolling but has no engine, brake, lean or terrain. The tracks and render layers are unbuilt.
+  - text: The physics layer builds the bike, the engine, the brake and the lean but has no terrain. The tracks and render layers are unbuilt.
 
 references:
   fiedler2004: Fiedler 2004. Fix Your Timestep. Gaffer On Games

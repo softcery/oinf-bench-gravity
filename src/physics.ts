@@ -2,6 +2,7 @@
 // one track line, with semi implicit Euler integration at a fixed step.
 
 import {
+  brakeTorqueNm,
   DAMPER,
   FIXED_STEP,
   FRAME_INERTIA,
@@ -9,6 +10,7 @@ import {
   FRONT_ANCHOR,
   FRONT_AXIS,
   GRAVITY_BASE,
+  LEAN_INERTIA,
   type League,
   REAR_ANCHOR,
   REAR_AXIS,
@@ -18,8 +20,10 @@ import {
   SPRING_RATE,
   STATIC_SAG,
   STOP_RATE,
+  THROTTLE_RAMP_S,
   TRAVEL,
   TYRE_FRICTION,
+  topSpinRadS,
   WHEEL_INERTIA,
   WHEEL_MASS,
   WHEEL_RADIUS,
@@ -85,6 +89,7 @@ interface WheelSpec {
   wheel: Wheel;
   anchor: Vec2;
   axis: Vec2;
+  rear: boolean;
 }
 
 // Wheel for contact resolution, with its resting normal impulse.
@@ -95,8 +100,8 @@ interface WheelStep {
 
 function wheelSpecs(bike: Bike): WheelSpec[] {
   return [
-    { wheel: bike.front, anchor: FRONT_ANCHOR, axis: FRONT_AXIS },
-    { wheel: bike.rear, anchor: REAR_ANCHOR, axis: REAR_AXIS },
+    { wheel: bike.front, anchor: FRONT_ANCHOR, axis: FRONT_AXIS, rear: false },
+    { wheel: bike.rear, anchor: REAR_ANCHOR, axis: REAR_AXIS, rear: true },
   ];
 }
 
@@ -151,6 +156,8 @@ export class World {
   readonly gravity: number;
   bike: Bike;
   controls: Controls = { throttle: 0, lean: 0 };
+  // Throttle ramp state.
+  throttleLevel = 0;
   time = 0;
 
   constructor(line: TrackLine, league: League, gravityLevel: number) {
@@ -160,7 +167,7 @@ export class World {
     this.bike = bikeAtRest(line, 0);
   }
 
-  // Advance one fixed step; controls act from physics-02.
+  // Advance one fixed step.
   step(controls: Controls): void {
     this.controls = controls;
     substep(this, FIXED_STEP);
@@ -272,14 +279,49 @@ function projectWheel(world: World, spec: WheelSpec, cos: number, sin: number): 
   const along = rx * ux + ry * uy;
   wheel.x = ax + along * ux;
   wheel.y = ay + along * uy;
-  const avx = frame.vx - frame.spinRate * (ay - frame.y);
-  const avy = frame.vy + frame.spinRate * (ax - frame.x);
+  const rax = ax - frame.x;
+  const ray = ay - frame.y;
+  const avx = frame.vx - frame.spinRate * ray;
+  const avy = frame.vy + frame.spinRate * rax;
   const perpX = -uy;
   const perpY = ux;
   const across = (wheel.vx - avx) * perpX + (wheel.vy - avy) * perpY;
-  wheel.vx -= across * perpX;
-  wheel.vy -= across * perpY;
+  // Impulse shared by wheel and frame removes the across velocity, conserving momentum.
+  const c = rax * perpY - ray * perpX;
+  const invMass = 1 / WHEEL_MASS + 1 / FRAME_MASS + (c * c) / FRAME_INERTIA;
+  const impulse = -across / invMass;
+  wheel.vx += (impulse / WHEEL_MASS) * perpX;
+  wheel.vy += (impulse / WHEEL_MASS) * perpY;
+  frame.vx -= (impulse / FRAME_MASS) * perpX;
+  frame.vy -= (impulse / FRAME_MASS) * perpY;
+  frame.spinRate -= (impulse * c) / FRAME_INERTIA;
   wheel.sag = SPRING_FREE - along;
+}
+
+// Engine: league torque on rear spin; power cap, top spin cut, ramp scale.
+function engineTorque(world: World): number {
+  const league = world.league;
+  const spin = -world.bike.rear.spinRate; // positive when rolling forward
+  if (spin > topSpinRadS(league)) return 0;
+  const cap = spin > 1e-9 ? (league.peakPowerKw * 1000) / spin : Infinity;
+  return -Math.min(league.wheelTorqueNm, cap) * world.throttleLevel;
+}
+
+// Brake as strong as engine; toward zero spin, can lock a wheel; grip limits.
+function brakeWheelTorque(world: World, wheel: Wheel, dt: number): number {
+  const maxStep = (Math.abs(wheel.spinRate) * WHEEL_INERTIA) / dt;
+  const magnitude = Math.min(brakeTorqueNm(world.league), maxStep);
+  return -Math.sign(wheel.spinRate) * magnitude;
+}
+
+// Lean: arcade frame torque; whole bike at league accel, zero at spin limit. Minus one lifts.
+function leanTorque(world: World): number {
+  const lean = world.controls.lean;
+  if (lean === 0) return 0;
+  const direction = -lean; // spin direction the lean pushes
+  const spin = world.bike.frame.spinRate * direction;
+  const falloff = Math.max(0, Math.min(1, 1 - spin / world.league.leanSpinLimitRadS));
+  return direction * LEAN_INERTIA * world.league.leanAccelRadS2 * falloff;
 }
 
 function substep(world: World, dt: number): void {
@@ -288,6 +330,11 @@ function substep(world: World, dt: number): void {
   const g = world.gravity;
   const cos = Math.cos(frame.angle);
   const sin = Math.sin(frame.angle);
+
+  // Throttle ramp: zero to full torque in ramp time, and back.
+  const target = world.controls.throttle === 1 ? 1 : 0;
+  const rate = dt / THROTTLE_RAMP_S;
+  world.throttleLevel += Math.max(-rate, Math.min(rate, target - world.throttleLevel));
 
   let forceX = 0;
   let forceY = -FRAME_MASS * g;
@@ -336,6 +383,19 @@ function substep(world: World, dt: number): void {
     wheel.vx += (wheelX / WHEEL_MASS) * dt;
     wheel.vy += (wheelY / WHEEL_MASS) * dt;
 
+    // Equal and opposite torque acts on frame, ground and air.
+    let spinTorque = 0;
+    if (spec.rear && world.controls.throttle === 1) {
+      spinTorque = engineTorque(world);
+    }
+    if (world.controls.throttle === -1) {
+      spinTorque += brakeWheelTorque(world, wheel, dt);
+    }
+    if (spinTorque !== 0) {
+      wheel.spinRate += (spinTorque / WHEEL_INERTIA) * dt;
+      torque -= spinTorque;
+    }
+
     // Spring and damper push the frame back at each anchor.
     forceX += -axial * ux;
     forceY += -axial * uy;
@@ -343,6 +403,8 @@ function substep(world: World, dt: number): void {
 
     steps.push({ spec, restImpulse });
   }
+
+  torque += leanTorque(world);
 
   frame.vx += (forceX / FRAME_MASS) * dt;
   frame.vy += (forceY / FRAME_MASS) * dt;
