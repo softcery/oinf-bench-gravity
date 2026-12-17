@@ -11,6 +11,7 @@ import {
   Track,
   World,
 } from '../src/physics.ts';
+import { INTRUSION_LIMIT, intrusion } from './solo-ride.mjs';
 
 let passed = 0;
 function check(name, fn) {
@@ -390,39 +391,6 @@ check('runs with controls are deterministic', () => {
 });
 
 // ---------------------------------------------------------------- physics-03
-
-// Deepest intrusion below the line, m: wheel overlap by circle distance to nearby segments,
-// frame points by depth under the line height at their x.
-function intrusion(w) {
-  const b = w.bike;
-  const rad = BIKE_INPUTS.wheelRadiusM;
-  const pts = w.track.points;
-  let worst = 0;
-  for (const wheel of [0, 1]) {
-    const c = b.wheelCenter(wheel);
-    const [lo, hi] = w.track.segmentRange(c.x - rad - 0.05, c.x + rad + 0.05);
-    for (let i = lo; i <= hi && i < lo + 64; i++) {
-      const a = pts[i];
-      const z = pts[i + 1];
-      if (!a || !z) continue;
-      const dx = z.x - a.x;
-      const dy = z.y - a.y;
-      const len2 = dx * dx + dy * dy;
-      if (len2 === 0) continue;
-      let t = ((c.x - a.x) * dx + (c.y - a.y) * dy) / len2;
-      t = Math.max(0, Math.min(1, t));
-      const d = Math.hypot(c.x - (a.x + t * dx), c.y - (a.y + t * dy));
-      worst = Math.max(worst, rad - d);
-    }
-  }
-  for (let i = 0; i < FRAME_POINTS.length; i++) {
-    const p = b.framePoint(i);
-    worst = Math.max(worst, w.track.yAt(p.x) - p.y);
-  }
-  return worst;
-}
-
-const INTRUSION_LIMIT = 0.01;
 
 // Gauntlet: rough ground, step up and down, spike row, drop, in riding order.
 function gauntletTrack() {

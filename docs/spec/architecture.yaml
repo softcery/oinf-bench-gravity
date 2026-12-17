@@ -48,7 +48,7 @@ limits:
   - The game has no sound.
 
 issues:
-  - text: The physics layer and physical inputs exist as code. Tracks, render, shell rules and most of physics remain unbuilt.
+  - text: Physics, the physical inputs and the tracks layer exist as code. Render, the shell rules and most of physics remain unbuilt.
 
 references:
   fiedler2004: Fiedler 2004. Fix Your Timestep. Gaffer On Games

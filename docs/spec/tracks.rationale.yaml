@@ -36,6 +36,9 @@ decisions:
       - option: The random function of the browser
         reason: It takes no seed. That breaks the invariant that the same seed gives the same track.
 
+tests:
+  - test: Solo rides over every feature kind at growing sizes, on each league and gravity pair.
+    found: The largest passing size differs per pair; the smallest maximum caps the range. Landing dynamics break simple size ordering near the cap, so each top needs a direct retest on every pair.
 risks:
   - risk: Two hard features in a row stop the bike.
     effect: The player crashes at a place that cannot be passed. Lower range tops or a longer joining piece fix it.
