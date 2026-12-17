@@ -28,12 +28,25 @@ acceptance:
   - Dropped from 0.5 m onto the line, the bike comes to rest with one bounce at most.
   - Pushed to 5 m/s on the line, the bike rolls on for 3 s or more and slows to a stop.
 
-steps: []
+steps:
+  - Write the physical inputs of the bike, sourced and derived.
+  - Write the world, the bike, the wheel contact, the grip and the fixed step.
+  - Run the bike headless and confirm each acceptance behaviour.
+  - Record the outcomes in the results.
 
 limits:
   - The controls do not act until physics-02.
   - A wheel can pass through a thin spike or a sharp corner until physics-03.
 
-results: []
+results:
+  - text: The inputs hold every sourced value of physics.yaml unchanged, and each derived input states its derivation.
+    evidence: src/inputs.ts
+  - text: At rest with the rider, each spring sags one third of the travel within 10 percent. The headless run measures 0.0567 m.
+    evidence: scripts/physics-check.ts
+  - text: Dropped from 0.5 m, the bike settles with one small bounce and comes to rest in 2 s.
+  - text: Pushed to 5 m/s, the bike rolls past 3 s and slows to a stop after 27 s.
+  - text: A headless run confirms all four acceptance behaviours, and the world stays stable at each gravity level.
+    evidence: scripts/physics-check.ts
+  - text: The wheel hangs on one spring to its anchor, with no fork or swingarm axis. The physics document records this as an issue.
 
 references: {}
