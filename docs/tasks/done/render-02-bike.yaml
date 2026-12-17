@@ -1,0 +1,44 @@
+id: render-02
+title: bike and rider art
+after: [render-01]
+purpose: Draw the bike and the rider as render.yaml states, with a rider pose that follows the lean.
+scope: The task changes the render layer. It does not change the physics or the terrain drawing.
+
+design:
+  - part: Bike
+    does: The bike shapes of render.yaml in frame coordinates, drawn in one transform with the frame pose.
+  - part: Rider
+    does: The rider of render.yaml with a neutral, a lean forward and a lean back pose. The pose eases between them with the lean axis.
+  - part: Shadow
+    does: The shadow of render.yaml.
+
+acceptance:
+  - The game shows the bike and rider of render.yaml at rest, with lean forward, with lean back and in the air.
+  - The rider moves forward with lean forward and back with lean back.
+
+steps:
+  - Read the plan, the domain documents and the code the plan touches.
+  - Draw the wheels, the bike body and the rider of the render document.
+  - Ease the rider pose between neutral, lean forward and lean back with the lean axis.
+  - Draw the shadow line on the track under the bike.
+  - Confirm the scene with screenshots at rest, with each lean and in the air.
+  - Run the lints and the checks; fix the findings.
+  - Update the render issues; write the results.
+
+limits:
+  - The art is lines and arcs in code. The repository has no image files.
+
+results:
+  - text: The render layer draws the bike, the rider, the wheels with five spokes and the shadow line.
+    evidence: src/render.ts
+  - text: The rider pose eases between neutral, lean forward and lean back with the lean axis.
+  - text: The fork and swingarm lines join the frame to the interpolated wheel positions in the frame transform.
+  - text: The shadow darkens on contact and lightens with height above the track.
+  - text: Screenshots confirm the bike and rider at rest, with lean forward, with lean back and in the air.
+  - text: The rider moves forward with lean forward and back with lean back in the screenshots.
+  - text: The wheelie jump over the step at x 24.5 gives the in-air frame with both wheels off the ground.
+  - text: make lint passes, and the physics and tracks checks still pass.
+  - text: The render issue closes, because every part of the render design is now built.
+  - text: git is unavailable, so the task moved with mv; it is built and reviewed but not merged into main.
+
+references: {}
