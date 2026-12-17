@@ -4,6 +4,7 @@ import {
   DAMPING_RATIO,
   DRY_MASS_KG,
   FIXED_STEP_S,
+  GRAVITY_MS2,
   LEAGUES,
   RIDER_MASS_KG,
   SPRING_RATE_N_M,
@@ -132,14 +133,109 @@ check('pushed to 5 m/s rolls 3 s or more and stops', () => {
   finiteBike(world);
 });
 
-check('controls do not act until physics-02', () => {
-  const idle = createWorld(LINE, LEAGUE, 1, { startSpeedMs: 5 });
-  const active = createWorld(LINE, LEAGUE, 1, { startSpeedMs: 5 });
-  for (let i = 0; i < Math.round(1 / FIXED_STEP_S); i += 1) {
-    stepWorld(idle, IDLE);
-    stepWorld(active, { throttle: 1, lean: -1 });
+check('gas alone reaches each league top speed within 5 percent and no more', () => {
+  for (const name of Object.keys(LEAGUES)) {
+    const league = LEAGUES[name];
+    const world = createWorld(LINE, league, 1);
+    let top = 0;
+    for (let i = 0; i < Math.round(20 / FIXED_STEP_S); i += 1) {
+      stepWorld(world, { throttle: 1, lean: 0 });
+      top = Math.max(top, world.bike.frame.vx);
+    }
+    const ratio = top / league.topSpeedMs;
+    assert.ok(ratio >= 0.95, `${name} reaches ${(ratio * 100).toFixed(1)} percent of top speed`);
+    assert.ok(ratio <= 1.05, `${name} passes top speed at ${(ratio * 100).toFixed(1)} percent`);
+    finiteBike(world);
   }
-  assert.deepEqual(active.bike, idle.bike);
+});
+
+check('held lean back in the air reaches the 175cc spin limit and no more', () => {
+  const world = createWorld(LINE, LEAGUE, 1, { dropHeightM: 20 });
+  const limit = LEAGUES['175cc'].leanSpinLimitRadS;
+  let maxOmega = 0;
+  let reached = false;
+  for (let i = 0; i < Math.round(3 / FIXED_STEP_S); i += 1) {
+    stepWorld(world, { throttle: 0, lean: -1 });
+    const omega = world.bike.frame.omega;
+    maxOmega = Math.max(maxOmega, omega);
+    if (omega >= 0.95 * limit) reached = true;
+    if (world.bike.front.onGround || world.bike.rear.onGround) break;
+  }
+  assert.ok(reached, `lean spin reaches ${(maxOmega / limit).toFixed(3)} of the limit`);
+  assert.ok(maxOmega <= 1.05 * limit, `lean spin passes the limit at ${maxOmega.toFixed(3)} rad/s`);
+  finiteBike(world);
+});
+
+check('gas in the air lifts the nose and brake in the air drops it', () => {
+  const gas = createWorld(LINE, LEAGUE, 1, { dropHeightM: 10 });
+  const brake = createWorld(LINE, LEAGUE, 1, { dropHeightM: 10, startSpeedMs: 5 });
+  let gasOmega = 0;
+  let brakeOmega = 0;
+  for (let i = 0; i < Math.round(0.6 / FIXED_STEP_S); i += 1) {
+    stepWorld(gas, { throttle: 1, lean: 0 });
+    stepWorld(brake, { throttle: -1, lean: 0 });
+    gasOmega = gas.bike.frame.omega;
+    brakeOmega = brake.bike.frame.omega;
+  }
+  assert.ok(gasOmega > 0.05, `gas nose omega ${gasOmega.toFixed(3)} rad/s`);
+  assert.ok(brakeOmega < -0.05, `brake nose omega ${brakeOmega.toFixed(3)} rad/s`);
+  finiteBike(gas);
+  finiteBike(brake);
+});
+
+check('gas with lean back lifts the front wheel and lean forward keeps it down', () => {
+  const back = createWorld(LINE, LEAGUES['220cc'], 1);
+  const forward = createWorld(LINE, LEAGUES['220cc'], 1);
+  let airRun = 0;
+  let maxAir = 0;
+  let frontRun = 0;
+  let maxFrontAir = 0;
+  for (let i = 0; i < Math.round(3 / FIXED_STEP_S); i += 1) {
+    stepWorld(back, { throttle: 1, lean: -1 });
+    stepWorld(forward, { throttle: 1, lean: 1 });
+    if (!back.bike.front.onGround) {
+      airRun += 1;
+      maxAir = Math.max(maxAir, airRun);
+    } else airRun = 0;
+    if (!forward.bike.front.onGround) {
+      frontRun += 1;
+      maxFrontAir = Math.max(maxFrontAir, frontRun);
+    } else frontRun = 0;
+  }
+  assert.ok(maxAir * FIXED_STEP_S >= 0.25, `front lifted ${(maxAir * FIXED_STEP_S).toFixed(2)} s`);
+  assert.ok(
+    maxFrontAir * FIXED_STEP_S < 0.1,
+    `front air with lean forward ${(maxFrontAir * FIXED_STEP_S).toFixed(2)} s`,
+  );
+  finiteBike(back);
+  finiteBike(forward);
+});
+
+check('brake stops the bike from top speed and grip limits the stop', () => {
+  const world = createWorld(LINE, LEAGUE, 1, { startSpeedMs: LEAGUE.topSpeedMs });
+  const startX = world.bike.frame.x;
+  let lastVx = world.bike.frame.vx;
+  let stopTime = -1;
+  let maxDecel = 0;
+  let minSpin = Infinity;
+  let locked = false;
+  for (let i = 0; i < Math.round(10 / FIXED_STEP_S); i += 1) {
+    stepWorld(world, { throttle: -1, lean: 0 });
+    const frame = world.bike.frame;
+    maxDecel = Math.max(maxDecel, (lastVx - frame.vx) / FIXED_STEP_S);
+    lastVx = frame.vx;
+    minSpin = Math.min(minSpin, world.bike.front.spin, world.bike.rear.spin);
+    if (world.bike.rear.spin <= 0.01 && frame.vx > 0.5) locked = true;
+    if (stopTime < 0 && Math.abs(frame.vx) < 0.05) stopTime = (i + 1) * FIXED_STEP_S;
+  }
+  assert.ok(stopTime > 0, 'bike never stops');
+  assert.ok(stopTime <= 5, `stop takes ${stopTime.toFixed(2)} s`);
+  assert.ok(world.bike.frame.x - startX < 20, `stop distance ${(world.bike.frame.x - startX).toFixed(1)} m`);
+  assert.ok(locked, 'no wheel locks against grip');
+  assert.ok(maxDecel <= 2 * TYRE_FRICTION * GRAVITY_MS2, `decel ${maxDecel.toFixed(2)} m/s2 exceeds the grip scale`);
+  // Rest jitter after the brake dive stays near 0.05 rad/s; a real backward roll is far larger.
+  assert.ok(minSpin >= -0.1, `spin reverses to ${minSpin.toFixed(3)} rad/s`);
+  finiteBike(world);
 });
 
 if (failed > 0) {

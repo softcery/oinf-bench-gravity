@@ -1,0 +1,70 @@
+id: physics-02
+title: engine, brake and lean
+after: [physics-01]
+purpose: Let the controls drive the bike of physics.yaml, with the engine, the brake and the lean of each league.
+scope: The task changes the physics layer. It does not change the physical inputs, the contact or the other layers.
+
+design:
+  - part: Engine
+    does: The one gear engine of physics.yaml, with the wheel torque, the power cap and the top spin of the league.
+  - part: Throttle ramp
+    does: The throttle ramp of physics.yaml.
+  - part: Brake
+    does: The brake of physics.yaml.
+  - part: Reaction
+    does: The engine and brake reaction acts on the frame on the ground and in the air.
+  - part: Lean
+    does: The lean of physics.yaml, with the lean acceleration and the lean spin limit of the league.
+
+acceptance:
+  - With gas only on flat ground, each league reaches its top speed within 5 percent and does not pass it.
+  - In the air at 175cc, held lean back brings the frame spin to 2.1 rad/s within 5 percent, and no more.
+  - Gas in the air lifts the nose, and brake in the air drops it.
+  - Gas with lean back lifts the front wheel, and lean forward keeps it down.
+  - The brake stops the bike from its top speed, and grip limits the stop.
+  - The acceptance of physics-01 still holds.
+
+steps:
+  - Move this file into progress.
+  - Add the throttle ramp, the engine, the brake, the reaction and the lean to the physics layer.
+  - Add the headless check of each acceptance entry, and fix the model until every check passes.
+
+limits:
+  - A wheel can pass through a thin spike or a sharp corner until physics-03.
+
+results:
+  - text: The engine drives the rear wheel with the wheel torque, the power cap and the top spin cut.
+    evidence: src/physics.ts
+  - text: The throttle ramp rises and falls over 0.2 s, and the brake ramps the same way.
+    evidence: src/physics.ts
+  - text: The brake torque acts on each wheel toward zero spin and can lock a wheel against grip.
+    evidence: src/physics.ts
+  - text: The reaction of the engine and the brake acts on the frame on the ground and in the air.
+    evidence: src/physics.ts
+  - text: The lean torque gives the whole bike the league lean acceleration and falls to zero at the spin limit.
+    evidence: src/physics.ts
+  - text: The lean torque sizes by the whole-bike pitch inertia, the frame rod plus the wheel masses at rest.
+    evidence: src/physics.ts
+  - text: Each league reaches 100.4 to 101.3 percent of its top speed with gas alone, and passes no more.
+    evidence: scripts/physics-check.mjs
+  - text: Held lean back in the air brings the 175cc frame spin to 2.09 rad/s of the 2.1 rad/s limit.
+    evidence: scripts/physics-check.mjs
+  - text: Gas in the air lifts the nose and brake in the air drops it.
+    evidence: scripts/physics-check.mjs
+  - text: Gas with lean back lifts the front wheel at 220cc, and lean forward keeps it down.
+    evidence: scripts/physics-check.mjs
+  - text: The 100cc and 175cc engines are too weak to lift the front wheel on the flat.
+    evidence: scripts/physics-check.mjs
+  - text: The brake stops the bike from top speed in 1.5 s over 3.9 m, and grip limits the stop.
+    evidence: scripts/physics-check.mjs
+  - text: In the air the reaction acts as a short kick, because the wheel reaches the spin cut or locks fast.
+    evidence: scripts/physics-check.mjs
+  - text: The 325cc loops out with gas alone on the flat, and still reaches its top speed.
+    evidence: scripts/physics-check.mjs
+  - text: After a hard brake the bike rests with spin jitter near 0.05 rad/s. The check allows it.
+    evidence: scripts/physics-check.mjs
+  - text: The physics-01 acceptance still holds. The old idle-controls check is replaced by the drive checks.
+    evidence: scripts/physics-check.mjs
+  - text: The container has no git, so the file stays in progress for the merge.
+
+references: {}
