@@ -48,7 +48,7 @@ limits:
   - The game has no sound.
 
 issues:
-  - text: The wheel art and the selector are unbuilt.
+  - text: The wheel art is unbuilt.
 
 references:
   fiedler2004: Fiedler 2004. Fix Your Timestep. Gaffer On Games

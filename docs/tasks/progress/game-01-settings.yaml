@@ -1,0 +1,57 @@
+id: game-01
+title: settings selector
+after: [render-01]
+purpose: Let the player choose the difficulty, the league and the gravity of game.yaml from the selector.
+scope: The task changes the shell. It does not change the physics, the tracks, the render layer or the ride keys.
+
+design:
+  - part: Selector
+    does: The selector of game.yaml, with one row each for the difficulty, the league and the gravity.
+  - part: Settings
+    does: Each level passes its difficulty setting to tracks, and its league values and gravity to physics.
+  - part: Change
+    does: The change of game.yaml. A click starts a new ride and leaves the focus on the page.
+  - part: Best distance
+    does: The best distance of game.yaml, one for each set of settings.
+
+acceptance:
+  - The selector shows at the top right with the current levels selected, at the start, during a ride and after a crash.
+  - A click on a level selects it and starts a new ride, and the ride keys then move the bike.
+  - The track points change with the difficulty setting only.
+  - The page logs no error.
+
+steps:
+  - Add the selector rows of the three settings at the top right of the page.
+  - Pass the difficulty setting to tracks and the league and gravity values to physics.
+  - Start a new ride on each level click and keep no focus on the page.
+  - Keep one best distance for each set of settings.
+  - Add the browser check for the selector, the change, the track points and the best distances.
+  - Run the browser check and fix every bug it raises.
+  - Update the issues of the game and architecture documents.
+  - Write each outcome into the results.
+
+limits:
+  - The game stores no settings and no scores.
+
+results:
+  - text: The selector shows one row of buttons per setting at the top right, over the canvas, with the current levels selected.
+    evidence: src/shell.ts
+  - text: The page opens on Medium, 175cc and 1G, and each row shows its current level as selected.
+    evidence: scripts/game-check.mjs
+  - text: Each level passes its difficulty setting to tracks, and its league values and gravity to physics.
+    evidence: src/shell.ts
+  - text: A click on a level starts a new ride at once and keeps no focus, so the ride keys move the bike.
+    evidence: scripts/game-check.mjs
+  - text: The best distance is kept per set of settings and returns when the settings return.
+    evidence: src/shell.ts
+  - text: The track points change with the difficulty setting only; league and gravity changes keep the same points.
+    evidence: scripts/game-check.mjs
+  - text: The shell exposes a read-only hook of settings, ride and track for the browser check.
+    evidence: src/shell.ts
+  - text: The game check drives clicks, ride keys, gas, brake and crash, and the page logs no error.
+    evidence: scripts/game-check.mjs
+  - text: The game and architecture issues drop the selector, and the wheel art stays as an open issue.
+    evidence: docs/spec/game.yaml, docs/spec/architecture.yaml
+  - text: The task file moved from next to progress with a plain move; no git binary is in the environment.
+
+references: {}

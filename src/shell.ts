@@ -3,12 +3,17 @@
 import { type Axis, type Bike, type Controls, FIXED_STEP, World } from './physics.ts';
 import { type LeagueName, SPRING_LENGTH, WHEELBASE } from './physics-inputs.ts';
 import { type BikeState, Render, type Ride } from './render.ts';
-import { type Difficulty, TrackGenerator } from './tracks.ts';
+import { type Difficulty, type Point, TrackGenerator } from './tracks.ts';
 
-// Page settings: Medium, 175cc and 1G.
-const DIFFICULTY: Difficulty = 'medium';
-const LEAGUE: LeagueName = '175cc';
-const GRAVITY_LEVEL = 1;
+// The page opens on Medium, 175cc and 1G.
+const DEFAULT_DIFFICULTY: Difficulty = 'medium';
+const DEFAULT_LEAGUE: LeagueName = '175cc';
+const DEFAULT_GRAVITY_LEVEL = 1;
+// The levels of each setting, in selector row order.
+const DIFFICULTY_LEVELS: readonly Difficulty[] = ['easy', 'medium', 'hard'];
+const LEAGUE_LEVELS: readonly LeagueName[] = ['100cc', '175cc', '220cc', '325cc'];
+const GRAVITY_LEVELS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5];
+const DIFFICULTY_LABELS: Record<Difficulty, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 // One fixed 32-bit seed names the track.
 const SEED = 2004;
 // Frame starts on run-in, both wheels on line.
@@ -42,16 +47,28 @@ let generator: TrackGenerator;
 let world: World;
 let appended = 0;
 let distance = 0;
-let best = 0;
 let message = '';
 let crashSteps = 0;
 let prevBike: BikeState | null = null;
+// The current settings and the best distance of each set of settings.
+let difficulty: Difficulty = DEFAULT_DIFFICULTY;
+let league: LeagueName = DEFAULT_LEAGUE;
+let gravityLevel = DEFAULT_GRAVITY_LEVEL;
+const bests = new Map<string, number>();
 
-// New ride: bike drops onto run-in; keeps settings and best distance only.
+function settingsKey(): string {
+  return `${difficulty}|${league}|${gravityLevel}`;
+}
+
+function bestNow(): number {
+  return bests.get(settingsKey()) ?? 0;
+}
+
+// New ride: bike drops onto run-in; keeps settings and best distances only.
 function startRide(): void {
-  generator = new TrackGenerator(SEED, DIFFICULTY);
+  generator = new TrackGenerator(SEED, difficulty);
   generator.ensureAhead(START_X + 80);
-  world = new World(generator.points(), { league: LEAGUE, gravityLevel: GRAVITY_LEVEL });
+  world = new World(generator.points(), { league, gravityLevel });
   appended = world.track.length;
   const bike = world.bike;
   world.placeAtRest(START_X);
@@ -66,6 +83,102 @@ function startRide(): void {
   render.newRide();
 }
 startRide();
+
+// Selector: one row of buttons per setting, at the top right over the canvas.
+function queryMenu(): HTMLDivElement {
+  const menu = document.querySelector<HTMLDivElement>('#menu');
+  if (!menu) throw new Error('#menu is missing');
+  return menu;
+}
+
+const menu = queryMenu();
+const levelButtons: { el: HTMLButtonElement; current: () => boolean }[] = [];
+
+function addRow<T>(
+  label: string,
+  levels: readonly T[],
+  text: (level: T) => string,
+  current: (level: T) => boolean,
+  pick: (level: T) => void,
+): void {
+  const row = document.createElement('div');
+  row.className = 'setting-row';
+  const name = document.createElement('span');
+  name.className = 'setting-name';
+  name.textContent = label;
+  row.appendChild(name);
+  for (const level of levels) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = text(level);
+    // Click keeps no focus, so ride keys go on to the ride.
+    button.addEventListener('mousedown', (e) => e.preventDefault());
+    button.addEventListener('click', () => pick(level));
+    row.appendChild(button);
+    levelButtons.push({ el: button, current: () => current(level) });
+  }
+  menu.appendChild(row);
+}
+
+function syncSelector(): void {
+  for (const { el, current } of levelButtons) el.classList.toggle('selected', current());
+}
+
+// Level click starts a new ride at once with the new settings.
+function changeSetting(apply: () => void): void {
+  apply();
+  syncSelector();
+  startRide();
+}
+
+addRow(
+  'Difficulty',
+  DIFFICULTY_LEVELS,
+  (level) => DIFFICULTY_LABELS[level],
+  (level) => level === difficulty,
+  (level) =>
+    changeSetting(() => {
+      difficulty = level;
+    }),
+);
+addRow(
+  'League',
+  LEAGUE_LEVELS,
+  (level) => level,
+  (level) => level === league,
+  (level) =>
+    changeSetting(() => {
+      league = level;
+    }),
+);
+addRow(
+  'Gravity',
+  GRAVITY_LEVELS,
+  (level) => `${level}G`,
+  (level) => level === gravityLevel,
+  (level) =>
+    changeSetting(() => {
+      gravityLevel = level;
+    }),
+);
+syncSelector();
+
+// Read-only hook for browser check: settings, ride and track.
+interface GameHook {
+  settings: () => { difficulty: Difficulty; league: LeagueName; gravityLevel: number };
+  ride: () => { distance: number; best: number };
+  track: () => Point[];
+}
+declare global {
+  interface Window {
+    __game?: GameHook;
+  }
+}
+window.__game = {
+  settings: () => ({ difficulty, league, gravityLevel }),
+  ride: () => ({ distance, best: bestNow() }),
+  track: () => generator.points(),
+};
 
 const held = new Set<string>();
 
@@ -129,7 +242,7 @@ function afterStep(): void {
   // Distance: x of front wheel past start point, whole metres.
   const d = Math.max(0, Math.floor(world.bike.front.pos.x - FLAG_X));
   distance = d;
-  if (d > best) best = d;
+  if (d > bestNow()) bests.set(settingsKey(), d);
   // Head crash shows Crashed; physics runs on one second, then new ride.
   if (world.crash !== null) {
     if (message === '') {
@@ -164,7 +277,7 @@ function frame(now: number): void {
   // Long pause makes game slower, not faster: drop rest of accumulator.
   if (steps === MAX_STEPS_PER_FRAME && accumulator >= FIXED_STEP) accumulator = 0;
   const after = snapshot(world.bike);
-  const ride: Ride = { distance, best, message, startX: FLAG_X };
+  const ride: Ride = { distance, best: bestNow(), message, startX: FLAG_X };
   render.draw({
     before: prevBike ?? after,
     after,
