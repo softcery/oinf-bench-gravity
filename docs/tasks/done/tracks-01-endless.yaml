@@ -1,0 +1,55 @@
+id: tracks-01
+title: endless track generator
+after: [physics-03]
+purpose: Generate one endless angular track from a seed that gets harder with distance, on the curve of the difficulty setting.
+scope: The task builds the tracks layer. It reads the physical inputs and changes no other layer.
+
+design:
+  - part: Generator
+    does: The generator starts from a seed and a difficulty setting with the run-in. It adds features ahead of a given x.
+  - part: Random numbers
+    does: Mulberry32 from the seed, with integer output and points rounded to whole millimetres.
+  - part: Features
+    does: The feature table, the difficulty curves of Easy, Medium and Hard, and the angular shapes of tracks.yaml.
+  - part: Range tops
+    does: The range tops of tracks.yaml, each from the league and gravity pair that limits it most.
+
+acceptance:
+  - Two tracks from one seed and one difficulty setting give the same points.
+  - The track is angular and grows harder with distance. Hard gives larger features earlier than Easy.
+  - Each feature kind is passable alone on 100cc at 0.5G and at 1.5G.
+
+steps:
+  - Add the tracks layer source with a seeded mulberry32 and integer output.
+  - Add the difficulty curves of Easy, Medium and Hard over distance.
+  - Derive each feature range top from every league and gravity pair.
+  - Build the nine feature kinds from straight segments and rough joins.
+  - Grow the line ahead of a given x and round points to whole millimetres.
+  - Add the headless check of the acceptances of this task.
+  - Record outcomes in the domain documents and in this task.
+
+limits:
+  - A pair of hard features in a row can still stop the bike.
+
+results:
+  - text: The tracks layer writes one endless angular line from a seed and a difficulty setting.
+    evidence: src/tracks.ts
+  - text: Mulberry32 from the seed drives every draw; integer outputs and millimetre rounding fix each point.
+  - text: Three curves raise difficulty with distance; Easy stays below Medium and Hard starts above Medium, topping sooner.
+  - text: Nine kinds carry a minimum difficulty, a weight and ranges that grow with difficulty.
+  - text: Capability tops take the value that the most limiting league and gravity pair allows.
+  - text: The pick never repeats a kind in a row, and a rough piece joins two features.
+  - text: The line stays hilly over ride distances and trends gently downhill with distance.
+  - text: The generator grows the line a fixed lookahead past any given x.
+  - text: Two generators from one seed and one difficulty give equal points, whole or grown step by step.
+    evidence: scripts/tracks-check.mjs
+  - text: Every point sits on the millimetre grid and x grows strictly along the line.
+  - text: Feature severity grows with distance on each setting; Hard leads Easy early on every tested seed.
+  - text: A maximal instance of each kind passes alone on 100cc at 0.5G and 1.5G, from rest and at speed.
+    evidence: scripts/tracks-check.mjs
+  - text: The check rider holds gas and leans only to level the frame while airborne.
+  - text: Headless probes bound each cap; stalled steps, hung spikes and thrown drops set the limits.
+  - text: Physics rides a generated hard line for six seconds with finite state throughout.
+  - text: Doc lint, comment budget, code lint and both headless checks pass on the changed files.
+
+references: {}
