@@ -8,6 +8,11 @@
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; }
       canvas { display: block; width: 100vw; height: 100vh; }
+      #menu { position: fixed; top: 10px; right: 10px; z-index: 2; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+      .setting-row { display: flex; align-items: center; gap: 6px; }
+      .setting-name { font: 12px sans-serif; color: #000; }
+      #menu button { font: 12px sans-serif; color: #000; background: #fff; border: 1px solid #006400; padding: 2px 7px; cursor: pointer; }
+      #menu button.selected { background: #006400; color: #fff; }
     </style>
   </head>
   <body>
