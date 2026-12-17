@@ -1,6 +1,6 @@
 # Gravity Bench
 
-Five AI models each build Gravity Defied, the 2004 motorbike trials game by Codebrew Software, as a browser game. Each model gets the same spec and the same tasks, and works with no person at the keyboard.
+Five AI models each build Gravity Defied, the 2004 motorbike trials game by Codebrew Software, as a browser game. Each model gets the same spec and tasks, and works without human input.
 
 Play what each model built at [oinf.org/bench/gravity](https://oinf.org/bench/gravity).
 
