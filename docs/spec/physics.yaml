@@ -58,6 +58,9 @@ design:
       Each fixed step sums the forces and torques, then updates the velocities, then updates the positions with the new velocities.
       This is semi-implicit Euler integration.
     cite: [hairer2006]
+  - part: Substeps
+    does: >-
+      One fixed step divides into substeps short enough that no body moves far enough to cross a thin part of the line.
   - part: Wheel contact
     does: >-
       A wheel touches the track when the circle overlaps a segment or its end point. Physics pushes the wheel out along the contact normal and removes most of the speed into the ground.
@@ -90,7 +93,7 @@ limits:
   - The league power and torque scale one measured engine by displacement. Real engines of one size differ.
 
 issues:
-  - text: The code does not build the frame points, the corner contacts, the substeps or the crash. A wheel can pass through a thin spike or a sharp corner.
+  - text: The world places the bike at a fixed height at the spawn. A track that runs at another height there starts the bike off its rest state.
 
 references:
   hairer2006: Hairer, Lubich, Wanner 2006. Geometric Numerical Integration. Springer. doi 10.1007/3-540-30666-8

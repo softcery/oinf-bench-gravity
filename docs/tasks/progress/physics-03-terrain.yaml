@@ -1,0 +1,66 @@
+id: physics-03
+title: angular terrain and crash
+after: [physics-02]
+purpose: Let the bike ride over steps, spikes and drops with no body inside the line, and end the ride on a head crash.
+scope: The task changes the physics layer. It does not change the physical inputs or the other layers.
+
+design:
+  - part: Substeps
+    does: The step divides into substeps short enough that no body passes through a thin part of the line.
+  - part: Corners
+    does: The contact handles segment end points and several segments at once, so the bike rolls over corners and spikes.
+  - part: Frame points
+    does: The frame points and their contact of physics.yaml, among them the rider head point.
+  - part: Crash
+    does: A head point contact sets the crash cause to head. The world steps on after the crash, and the controls no longer act.
+
+acceptance:
+  - The bike passes steps, spikes, drops and rough ground with no body inside the line.
+  - Gas with lean back flips the bike into a head crash, and a frame contact under the engine does not end the ride.
+  - The acceptance of physics-01 and physics-02 still holds.
+
+steps:
+  - Build the substeps, the corner contacts, the frame points and the crash in the physics layer.
+  - Add a headless check of every acceptance entry of this task.
+  - Fix every finding of the headless check until all entries pass.
+  - Record outcomes in this task and update the changed domain documents.
+
+limits:
+  - The track generator comes in tracks-01.
+
+results:
+  - text: Built the substeps of physics.yaml. One fixed step divides into substeps bounded by the fastest body move.
+    evidence: src/physics.ts
+  - text: Contact now reads the nearest feature of several segments, end points included, so the bike rolls over corners and spikes.
+    evidence: src/physics.ts
+  - text: A centre that crossed the line or wrapped around a corner now gets pushed back out; the old radial normal drove it deeper in.
+    evidence: src/physics.ts
+  - text: Projection seats the wheel joint first, then the track owns the last word and repeats features until the wheel stands clear.
+    evidence: src/physics.ts
+  - text: Built the frame points, the frame contact and the crash of physics.yaml. Only the head point ends a ride.
+    evidence: src/physics.ts
+  - text: Derived the frame shape. The head sits 0.7 m above the COM; the engine points mark the underside 0.34 m below it.
+    evidence: src/physics.ts
+  - text: The world writes the crash state and the wheel contact flags. After a crash the world steps on and the controls act no more.
+    evidence: src/physics.ts
+  - text: All eight headless checks pass, covering the gauntlet, the drops, the flip crash, the engine contact, the dead controls, the flags and determinism.
+    evidence: scripts/check-physics-03.mjs
+  - text: On the gauntlet the worst clearance of any body stays at floating point noise, near zero metres, over 20 s runs at two leagues.
+    evidence: scripts/check-physics-03.mjs
+  - text: Gas with lean back at 325cc flips the bike past vertical and ends it on a head touch at 1.07 s, engine points clear throughout.
+    evidence: scripts/check-physics-03.mjs
+  - text: An angular hump high-centers the chassis; the engine front touches at 4.97 s and the ride runs on, never crashing, and passes the hump.
+    evidence: scripts/check-physics-03.mjs
+  - text: The physics-01 checks still pass, six of six, and the physics-02 checks still pass, eleven of eleven.
+    evidence: scripts/check-physics-01.mjs
+  - text: Updated the physics design with the substeps part and replaced the closed issue with the spawn height gap.
+    evidence: docs/spec/physics.yaml
+  - text: Recorded the frame point placement decision in the physics rationale.
+    evidence: docs/spec/physics.rationale.yaml
+  - text: Found a spawn gap. The bike spawns at a fixed height. A track at another height at the spawn starts it off rest.
+    evidence: docs/spec/physics.yaml
+  - text: Recorded the spawn gap as a domain issue for tracks-01.
+    evidence: docs/spec/physics.yaml
+  - text: The task file moves from next to progress; no git command exists in this container.
+
+references: {}
