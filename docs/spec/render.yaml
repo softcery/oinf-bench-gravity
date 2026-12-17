@@ -46,6 +46,7 @@ limits:
   - The art is vector lines and arcs drawn in code. The game has no image files.
   - The game has one fixed zoom. The player cannot zoom.
 
-issues: []
+issues:
+  - text: The render layer draws no rider or shadow yet, and draws the wheels and the bike body as plain lines only.
 
 references: {}
