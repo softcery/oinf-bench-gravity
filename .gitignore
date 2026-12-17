@@ -9,3 +9,7 @@ dist/
 !.pi/agent/models.json
 docs/ref/gravity-defied/*
 !docs/ref/gravity-defied/README.md
+.npm/
+.pi/agent-*/*
+!.pi/agent-*/settings.json
+!.pi/agent-*/models.json
