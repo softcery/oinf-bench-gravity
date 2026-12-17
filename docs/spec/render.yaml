@@ -46,9 +46,6 @@ limits:
   - The art is vector lines and arcs drawn in code. The game has no image files.
   - The game has one fixed zoom. The player cannot zoom.
 
-issues:
-  - text: The bike body draws as plain lines. The tank, the engine, the seat and the handlebar are unbuilt.
-  - text: The rider figure is unbuilt.
-  - text: The shadow under the bike is unbuilt.
+issues: []
 
 references: {}

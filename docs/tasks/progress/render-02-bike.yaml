@@ -1,0 +1,59 @@
+id: render-02
+title: bike and rider art
+after: [render-01]
+purpose: Draw the bike and the rider as render.yaml states, with a rider pose that follows the lean.
+scope: The task changes the render layer. It does not change the physics or the terrain drawing.
+
+design:
+  - part: Bike
+    does: The bike shapes of render.yaml in frame coordinates, drawn in one transform with the frame pose.
+  - part: Rider
+    does: The rider of render.yaml with a neutral, a lean forward and a lean back pose. The pose eases between them with the lean axis.
+  - part: Shadow
+    does: The shadow of render.yaml.
+
+acceptance:
+  - The game shows the bike and rider of render.yaml at rest, with lean forward, with lean back and in the air.
+  - The rider moves forward with lean forward and back with lean back.
+
+steps:
+  - Draw the bike body in the frame pose, with tank, engine, seat tail, handlebar, fork and swingarm lines.
+  - Add the rider with neutral, lean forward and lean back poses, eased with the lean axis.
+  - Add the shadow line on the track under the bike.
+  - Pass the lean axis from the shell to the render view.
+  - Extend the headless check with the lean forward and lean back scenes.
+  - Run the lint, the checks and the screenshots, and confirm each acceptance.
+  - Record the outcomes in the task results and the changed documents.
+
+limits:
+  - The art is lines and arcs in code. The repository has no image files.
+
+results:
+  - text: >-
+      The bike draws as a red dirt bike with tank, grey engine, upswept seat tail,
+      handlebar, fork and swingarm lines.
+    evidence: src/render.ts
+  - text: >-
+      The rider draws in a blue suit with a yellow helmet and dark visor, in three
+      poses eased with the lean axis.
+    evidence: src/render.ts
+  - text: >-
+      The shadow draws as a grey line on the track under the bike, dark at rest and
+      light with height.
+    evidence: src/render.ts
+  - text: The shell passes the lean axis of the last step to the render view.
+    evidence: src/shell.ts
+  - text: >-
+      Screenshots show the bike and rider at rest, lean forward, lean back and in
+      the air.
+    evidence: .cache/render-check
+  - text: The rider moves forward with lean forward and back with lean back in the screenshots.
+    evidence: .cache/render-check
+  - text: The headless check drives the lean keys and fails on any page error.
+    evidence: scripts/render-check.mjs
+  - text: The render document drops the bike, rider and shadow issues.
+    evidence: docs/spec/render.yaml
+  - text: The architecture document drops the bike art, rider and shadow from its issue.
+    evidence: docs/spec/architecture.yaml
+
+references: {}
