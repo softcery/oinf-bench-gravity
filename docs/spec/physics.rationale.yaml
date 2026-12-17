@@ -66,10 +66,12 @@ decisions:
         reason: A held key then spins the bike faster and faster. The original game stops the lean push at a spin limit.
     sources: [gd2004]
   - decision: The size of the lean torque
-    chosen: The lean acceleration times the pitch inertia of the bike about the rear contact, so the ground pitch gets the league lean acceleration and gas with lean back lifts the front wheel.
+    chosen: The lean acceleration times the pitch inertia of the bike about the rear contact. On the ground a nose-up lean adds the weight moment about that contact. The ground pitch then gets the league lean acceleration, gas with lean back lifts the front wheel, and a held lean flips the bike.
     rejected:
       - option: The lean acceleration times the inertia about the centre of mass
         reason: The torque stays below the gravity moment, and the front wheel never lifts under gas and lean back.
+      - option: The lean acceleration times the pitch inertia, with no ground weight moment
+        reason: The gravity moment cancels the lean torque, the ground pitch stays below the league value, and the bike never flips at the weaker leagues.
   - decision: The engine and brake reaction
     chosen: The reaction torque acts on the frame at each moment, on the ground and in the air.
     rejected:
