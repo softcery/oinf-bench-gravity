@@ -70,6 +70,11 @@ decisions:
     rejected:
       - option: The reaction acts only while the rear wheel touches the ground
         reason: A real bike pitches up on gas and down on brake in the air. Removing it breaks the real model with no gain.
+  - decision: The brake strength
+    chosen: The league wheel torque acts on each wheel toward zero spin, with a step guard that keeps one step from reversing the spin.
+    rejected:
+      - option: A hand brake figure per league
+        reason: It has no source and breaks the rule that every physical input derives from a sourced one.
   - decision: The throttle
     chosen: A ramp of 0.2 s from zero to full torque and back.
     rejected:
