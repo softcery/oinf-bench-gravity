@@ -8,11 +8,13 @@ import {
   LEAGUES,
   type LeagueName,
   type LeagueValues,
+  PITCH_INERTIA,
   rollingTorque,
   SAG,
   SPIN_EPS,
   SPRING_LENGTH,
   springRate,
+  THROTTLE_RAMP_TIME,
   TOTAL_MASS,
   TRAVEL,
   TYRE_FRICTION,
@@ -127,9 +129,12 @@ export class World {
   gravity: number;
   league: LeagueValues;
   controls: Controls = { throttle: 0, lean: 0 };
+  throttleLevel = 0;
   private readonly k: number;
   private readonly c: number;
   private readonly tauRoll: number;
+  private readonly tauBrake: number;
+  private readonly tauLean: number;
 
   constructor(track: Point[], options: WorldOptions = {}) {
     if (track.length < 2) throw new Error('track needs at least two points');
@@ -145,6 +150,10 @@ export class World {
     this.k = springRate(this.gravity);
     this.c = damperRate(this.gravity);
     this.tauRoll = rollingTorque(this.gravity);
+    // Brake torque per wheel, sized to lock a wheel at its static load share.
+    this.tauBrake = (TYRE_FRICTION * TOTAL_MASS * this.gravity * WHEEL_RADIUS) / 2;
+    // Lean torque sizes league lean acceleration to pitch inertia.
+    this.tauLean = this.league.leanAccel * PITCH_INERTIA;
     this.placeAtRest(0);
   }
 
@@ -174,6 +183,7 @@ export class World {
       w.spin = 0;
       w.spinRate = 0;
     }
+    this.throttleLevel = 0;
     this.syncWheelStates();
   }
 
@@ -219,6 +229,28 @@ export class World {
     // Horizontal friction on whole bike, from wheel contacts.
     let frictionX = 0;
 
+    // Throttle ramp: engine torque rises to full and falls to zero over the ramp time.
+    const rampStep = dt / THROTTLE_RAMP_TIME;
+    const throttleTarget = Math.max(0, this.controls.throttle);
+    this.throttleLevel += clamp(throttleTarget - this.throttleLevel, -rampStep, rampStep);
+
+    // Engine: one gear on the rear wheel, capped by peak power, cut above the top spin.
+    const topSpin = this.league.topSpeed / WHEEL_RADIUS;
+    let engineTorque = 0;
+    if (this.throttleLevel > 0 && bike.rear.spinRate < topSpin) {
+      const powerCap = bike.rear.spinRate > 0 ? this.league.peakPower / bike.rear.spinRate : Number.POSITIVE_INFINITY;
+      engineTorque = Math.min(this.league.wheelTorque, powerCap) * this.throttleLevel;
+    }
+    // Brake input, from throttle minus one.
+    const brakeInput = Math.max(0, -this.controls.throttle);
+
+    // Lean: arcade torque on frame, in air and on the ground.
+    const leanDir = -this.controls.lean;
+    if (leanDir !== 0) {
+      const decay = clamp(1 - (bike.angularVel * leanDir) / this.league.leanSpinLimit, 0, 1);
+      torque += leanDir * this.tauLean * decay;
+    }
+
     for (const w of [bike.rear, bike.front]) {
       // Spring and damper along suspension axis, on wheel.
       const axisF = this.k * (SPRING_LENGTH - w.len) - this.c * w.lenRate;
@@ -246,8 +278,16 @@ export class World {
       const j = clamp(-contact.slip * mEff, -jMax, jMax);
       frictionX += j;
       // Rolling resistance torque opposes spin.
-      const rollTorque = -this.tauRoll * clamp(w.spinRate / SPIN_EPS, -1, 1);
-      w.spinRate += (-j * w.radius + rollTorque * dt) / w.inertia;
+      const spinTorque = -this.tauRoll * clamp(w.spinRate / SPIN_EPS, -1, 1);
+      // Engine drives the rear wheel; brake acts toward zero spin on each wheel.
+      let driveTorque = 0;
+      if (w === bike.rear) driveTorque += engineTorque;
+      // Brake cannot reverse wheel spin within one substep.
+      const brakeCap = (Math.abs(w.spinRate) * w.inertia) / dt;
+      driveTorque += -Math.sign(w.spinRate) * Math.min(this.tauBrake, brakeCap) * brakeInput;
+      // Engine and brake reaction acts on frame, on ground and in air.
+      torque += driveTorque;
+      w.spinRate += ((spinTorque + driveTorque) * dt - j * w.radius) / w.inertia;
       w.len += w.lenRate * dt;
       w.spin += w.spinRate * dt;
     }

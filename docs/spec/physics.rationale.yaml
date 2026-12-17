@@ -65,11 +65,21 @@ decisions:
       - option: A constant torque
         reason: A held key then spins the bike faster and faster. The original game stops the lean push at a spin limit.
     sources: [gd2004]
+  - decision: The size of the lean torque
+    chosen: The lean acceleration times the pitch inertia of the bike about the rear contact, so the ground pitch gets the league lean acceleration and gas with lean back lifts the front wheel.
+    rejected:
+      - option: The lean acceleration times the inertia about the centre of mass
+        reason: The torque stays below the gravity moment, and the front wheel never lifts under gas and lean back.
   - decision: The engine and brake reaction
     chosen: The reaction torque acts on the frame at each moment, on the ground and in the air.
     rejected:
       - option: The reaction acts only while the rear wheel touches the ground
         reason: A real bike pitches up on gas and down on brake in the air. Removing it breaks the real model with no gain.
+  - decision: The brake torque
+    chosen: The friction torque of one wheel at half the bike load, so the brake locks the rear wheel once braking load transfer unloads it.
+    rejected:
+      - option: The torque that locks a wheel under the full bike load
+        reason: The brake reaction on the frame then matches the gravity moment, and hard braking lifts the rear wheel.
   - decision: The throttle
     chosen: A ramp of 0.2 s from zero to full torque and back.
     rejected:
