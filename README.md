@@ -4,6 +4,8 @@ Five AI models each build Gravity Defied, the 2004 motorbike trials game by Code
 
 Play what each model built at [oinf.org/bench/gravity](https://oinf.org/bench/gravity).
 
+[![Gravity Bench on oinf.org: the game of Qwen4 35B-A3B, with one tab per model](.github/preview.png)](https://oinf.org/bench/gravity)
+
 Gravity Bench is part of [OINF](https://oinf.org), by [Softcery](https://softcery.com). It is not affiliated with Codebrew Software.
 
 ## Models
