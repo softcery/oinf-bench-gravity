@@ -32,6 +32,7 @@ export interface BikeInputs {
   springRateNPerM: [number, number];
   damperNsPerM: [number, number];
   rollingTorqueNm: number;
+  brakeTorqueNm: number;
 }
 
 const DRY = 68.5;
@@ -57,6 +58,8 @@ const SPRING_RATE = STATIC_LOAD_N / (TRAVEL / 3);
 const DAMPER = 1.5 * Math.sqrt(SPRING_RATE * (WHEEL_MASS + FRAME_MASS / 2));
 // Derived: rolling torque = 0.02 * half total weight * radius.
 const ROLLING_TORQUE = 0.02 * ((TOTAL_MASS * EARTH_GRAVITY_MS2) / 2) * RADIUS;
+// Derived: brake 1.5 x grip torque at half weight; brake locks wheel, grip caps stop.
+const BRAKE_TORQUE = 1.5 * MU * ((TOTAL_MASS * EARTH_GRAVITY_MS2) / 2) * RADIUS;
 
 export const BIKE_INPUTS: BikeInputs = {
   dryMassKg: DRY,
@@ -72,4 +75,5 @@ export const BIKE_INPUTS: BikeInputs = {
   springRateNPerM: [SPRING_RATE, SPRING_RATE],
   damperNsPerM: [DAMPER, DAMPER],
   rollingTorqueNm: ROLLING_TORQUE,
+  brakeTorqueNm: BRAKE_TORQUE,
 };

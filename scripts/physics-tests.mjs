@@ -1,7 +1,7 @@
-// Headless checks for the physics-01 acceptances. Node runs the TypeScript sources directly.
+// Headless checks for the physics-01 and physics-02 acceptances. Node runs the TypeScript sources directly.
 import assert from 'node:assert/strict';
 import { BIKE_INPUTS, EARTH_GRAVITY_MS2, LEAGUES } from '../src/bike-inputs.ts';
-import { FIXED_STEP_S, FREE_LENGTHS, HOME_LENGTHS, NO_CONTROLS, Track, World } from '../src/physics.ts';
+import { FIXED_STEP_S, FREE_LENGTHS, HOME_LENGTHS, Track, World } from '../src/physics.ts';
 
 let passed = 0;
 function check(name, fn) {
@@ -210,15 +210,152 @@ check('gravity scales with the level', () => {
   assert.ok(Math.abs(g2 / g1 - 2) < 0.02, `ratio ${g2 / g1}`);
 });
 
-// Limits: the controls do not act until physics-02.
-check('controls stay inert in physics-01', () => {
-  const a = new World(flatTrack(-10, 10));
-  const b = new World(flatTrack(-10, 10));
-  stepSeconds(a, 2);
-  for (let i = 0; i < Math.round(2 / a.stepS); i++) b.step({ throttle: 1, lean: -1 });
+// ---------------------------------------------------------------- physics-02
+
+const GAS = { throttle: 1, lean: 0 };
+const BRAKE = { throttle: -1, lean: 0 };
+
+// Acceptance 1: with gas only on flat ground, each league reaches its top speed
+// within 5 percent and does not pass it.
+check('each league reaches its top speed on gas', () => {
+  for (const key of ['cc100', 'cc175', 'cc220', 'cc325']) {
+    const w = new World(flatTrack(-20, 3000), LEAGUES[key]);
+    const b = w.bike;
+    const top = LEAGUES[key].topSpeedMs;
+    let peak = 0;
+    const n = Math.round(30 / w.stepS);
+    for (let i = 0; i < n; i++) {
+      w.step(GAS);
+      peak = Math.max(peak, Math.abs(b.frameVX));
+    }
+    const final = Math.abs(b.frameVX);
+    assert.ok(final >= 0.95 * top, `${key} final ${final} vs top ${top}`);
+    assert.ok(peak <= 1.05 * top, `${key} peak ${peak} passes top ${top}`);
+  }
+});
+
+// The throttle ramp moves from zero to full in 0.2 s and back.
+check('throttle ramp spans 0.2 s each way', () => {
+  const w = new World(flatTrack(-20, 500), LEAGUES.cc175);
+  for (let i = 0; i < Math.round(0.1 / w.stepS); i++) w.step(GAS);
+  assert.ok(Math.abs(w.throttleRamp - 0.5) < 0.02, `ramp at half after 0.1 s: ${w.throttleRamp}`);
+  for (let i = 0; i < Math.round(0.15 / w.stepS); i++) w.step({ throttle: 0, lean: 0 });
+  assert.equal(w.throttleRamp, 0);
+});
+
+// Acceptance 2: in the air at 175cc, held lean back brings the frame spin to
+// 2.1 rad/s within 5 percent, and no more.
+check('held lean back in the air reaches the spin limit', () => {
+  const w = new World(flatTrack(-50, 3000), LEAGUES.cc175);
+  const b = w.bike;
+  b.frameY += 1;
+  b.frameVY = 14;
+  const limit = LEAGUES.cc175.leanSpinLimitRadS;
+  let peak = 0;
+  const n = Math.round(2.4 / w.stepS);
+  for (let i = 0; i < n; i++) {
+    w.step({ throttle: 0, lean: -1 });
+    peak = Math.max(peak, b.frameOmega);
+  }
+  assert.ok(peak <= limit * 1.001, `spin ${peak} passes the limit ${limit}`);
+  assert.ok(b.frameOmega >= 0.95 * limit, `spin ${b.frameOmega} short of ${limit}`);
+  assert.ok(b.wheelCenter(0).y > 0.5 && b.wheelCenter(1).y > 0.5, 'still in the air');
+});
+
+// Acceptance 3: gas in the air lifts the nose, and brake in the air drops it.
+check('gas lifts the nose and brake drops it in the air', () => {
+  const up = new World(flatTrack(-50, 3000), LEAGUES.cc175);
+  up.bike.frameY += 1;
+  up.bike.frameVY = 14;
+  for (let i = 0; i < Math.round(0.6 / up.stepS); i++) up.step(GAS);
+  assert.ok(up.bike.frameAngle > 0.05, `gas angle ${up.bike.frameAngle}`);
+
+  const down = new World(flatTrack(-50, 3000), LEAGUES.cc175);
+  down.bike.frameY += 1;
+  down.bike.frameVY = 14;
+  down.bike.frameVX = 6;
+  down.bike.wheelSpinRate = [6 / 0.33, 6 / 0.33];
+  for (let i = 0; i < Math.round(0.6 / down.stepS); i++) down.step(BRAKE);
+  assert.ok(down.bike.frameAngle < -0.05, `brake angle ${down.bike.frameAngle}`);
+});
+
+// Acceptance 4: gas with lean back lifts the front wheel, and lean forward keeps
+// it down. Tested at 175cc.
+check('gas with lean back lifts the front wheel', () => {
+  const w = new World(flatTrack(-20, 500), LEAGUES.cc175);
+  const b = w.bike;
+  let liftoff = -1;
+  let flip = -1;
+  const n = Math.round(2 / w.stepS);
+  for (let i = 0; i < n; i++) {
+    w.step({ throttle: 1, lean: -1 });
+    const t = (i + 1) * w.stepS;
+    if (liftoff < 0 && b.wheelCenter(0).y - 0.33 > 0.3) liftoff = t;
+    if (flip < 0 && b.frameAngle > Math.PI / 2) flip = t;
+  }
+  assert.ok(liftoff > 0 && liftoff < 0.7, `front lift at ${liftoff} s`);
+  // Feel: held long enough it flips the bike.
+  assert.ok(flip > 0 && flip < 1.5, `past vertical at ${flip} s`);
+});
+
+check('lean forward keeps the front wheel down under gas', () => {
+  const w = new World(flatTrack(-20, 3000), LEAGUES.cc175);
+  const b = w.bike;
+  // The launch transient lifts the nose once; after it settles the front stays down.
+  for (let i = 0; i < Math.round(3 / w.stepS); i++) w.step({ throttle: 1, lean: 1 });
+  const n = Math.round(5 / w.stepS);
+  let maxLift = 0;
+  let maxAngle = 0;
+  for (let i = 0; i < n; i++) {
+    w.step({ throttle: 1, lean: 1 });
+    maxLift = Math.max(maxLift, b.wheelCenter(0).y - 0.33);
+    maxAngle = Math.max(maxAngle, Math.abs(b.frameAngle));
+  }
+  assert.ok(maxLift < 0.02, `front lift ${maxLift} m`);
+  assert.ok(maxAngle < 0.05, `frame angle ${maxAngle} rad`);
+});
+
+// Acceptance 5: the brake stops the bike from its top speed, and grip limits
+// the stop. Starts at the top speed state, as the roll check starts at 5 m/s.
+check('brake stops from top speed within grip', () => {
+  const w = new World(flatTrack(-20, 500), LEAGUES.cc175);
+  const b = w.bike;
+  const top = LEAGUES.cc175.topSpeedMs;
+  b.frameVX = top;
+  b.wheelSpinRate = [top / 0.33, top / 0.33];
+  let prev = top;
+  let peakDecel = 0;
+  let stopT = -1;
+  let lockT = -1;
+  const n = Math.round(5 / w.stepS);
+  for (let i = 0; i < n; i++) {
+    w.step(BRAKE);
+    const v = Math.abs(b.frameVX);
+    if (v > 0.1) peakDecel = Math.max(peakDecel, (prev - v) / w.stepS);
+    if (lockT < 0 && v > 1 && Math.abs(b.wheelSpinRate[1]) < 0.5) lockT = (i + 1) * w.stepS;
+    if (stopT < 0 && v < 0.05) stopT = (i + 1) * w.stepS;
+    prev = v;
+  }
+  assert.ok(stopT > 0 && stopT < 3.5, `stops at ${stopT} s`);
+  assert.ok(lockT > 0 && lockT < 1, `wheel locks at ${lockT} s`);
+  const muG = BIKE_INPUTS.frictionMu * EARTH_GRAVITY_MS2;
+  assert.ok(top / stopT <= muG, `mean decel ${top / stopT} over grip ${muG}`);
+  assert.ok(peakDecel <= 1.35 * muG, `peak decel ${peakDecel} over grip ${muG}`);
+});
+
+// The same control sequence gives the same ride, controls acting.
+check('runs with controls are deterministic', () => {
+  const mk = () => new World(flatTrack(-20, 300), LEAGUES.cc175);
+  const a = mk();
+  const b = mk();
+  const n = Math.round(3 / a.stepS);
+  for (let i = 0; i < n; i++) {
+    const c = { throttle: i % 2 === 0 ? 1 : -1, lean: i % 3 === 0 ? -1 : i % 3 === 1 ? 1 : 0 };
+    a.step(c);
+    b.step(c);
+  }
   const snap = (w) => JSON.stringify([w.bike.state(), w.bike.rates()]);
   assert.equal(snap(a), snap(b));
-  assert.deepEqual(NO_CONTROLS, { throttle: 0, lean: 0 });
 });
 
 console.log(`\n${passed} checks passed, fixed step ${FIXED_STEP_S.toFixed(6)} s`);

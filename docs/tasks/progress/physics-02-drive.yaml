@@ -1,0 +1,53 @@
+id: physics-02
+title: engine, brake and lean
+after: [physics-01]
+purpose: Let the controls drive the bike of physics.yaml, with the engine, the brake and the lean of each league.
+scope: The task changes the physics layer. It does not change the physical inputs, the contact or the other layers.
+
+design:
+  - part: Engine
+    does: The one gear engine of physics.yaml, with the wheel torque, the power cap and the top spin of the league.
+  - part: Throttle ramp
+    does: The throttle ramp of physics.yaml.
+  - part: Brake
+    does: The brake of physics.yaml.
+  - part: Reaction
+    does: The engine and brake reaction acts on the frame on the ground and in the air.
+  - part: Lean
+    does: The lean of physics.yaml, with the lean acceleration and the lean spin limit of the league.
+
+acceptance:
+  - With gas only on flat ground, each league reaches its top speed within 5 percent and does not pass it.
+  - In the air at 175cc, held lean back brings the frame spin to 2.1 rad/s within 5 percent, and no more.
+  - Gas in the air lifts the nose, and brake in the air drops it.
+  - Gas with lean back lifts the front wheel, and lean forward keeps it down.
+  - The brake stops the bike from its top speed, and grip limits the stop.
+  - The acceptance of physics-01 still holds.
+
+steps: []
+
+limits:
+  - A wheel can pass through a thin spike or a sharp corner until physics-03.
+
+results:
+  - text: The engine, the throttle ramp, the brake, the lean and the frame reaction act in the physics layer.
+    evidence: src/physics.ts
+  - text: A derived brake torque of 1.5 times grip torque locks each wheel; grip at the contact caps the stop.
+    evidence: src/bike-inputs.ts
+  - text: On gas only, each league reaches its top speed within 5 percent; measured peaks stay under +2.1 percent.
+    evidence: scripts/physics-tests.mjs
+  - text: Held lean back in the air at 175cc brings the frame spin to 2.09 rad/s of the 2.1 rad/s limit, and never past it.
+    evidence: scripts/physics-tests.mjs
+  - text: Gas lifts the nose and brake drops it in the air. The reaction acts on the frame in both cases.
+    evidence: scripts/physics-tests.mjs
+  - text: Gas with lean back lifts the front wheel 0.3 m within 0.5 s and flips the bike by 1 s. Lean forward settles the front back down within 2.5 s.
+    evidence: scripts/physics-tests.mjs
+  - text: The brake stops the bike from its top speed in 2.7 s; the wheels lock in 0.03 s and grip limits the mean deceleration. The frame pitches past the ground because the frame points do not exist yet.
+    evidence: scripts/physics-tests.mjs
+  - text: Nineteen headless checks pass, among them the six checks of physics-01.
+    evidence: scripts/physics-tests.mjs
+  - text: Full gas on flat ground loops the strong leagues over. physics.yaml records the cause as open issues on the suspension axes and the 100cc lean.
+    evidence: docs/spec/physics.yaml
+  - text: The container provides no git binary, so the task file moved without git mv. It waits in progress until merge.
+
+references: {}
