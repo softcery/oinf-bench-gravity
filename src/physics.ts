@@ -7,8 +7,11 @@ import {
   FIXED_STEP,
   FRAME_INERTIA,
   FRAME_MASS,
+  FRAME_POINTS,
+  FRAME_REACH,
   FRONT_ANCHOR,
   FRONT_AXIS,
+  type FramePoint,
   GRAVITY_BASE,
   LEAN_INERTIA,
   type League,
@@ -20,6 +23,8 @@ import {
   SPRING_RATE,
   STATIC_SAG,
   STOP_RATE,
+  SUBSTEP_MAX_COUNT,
+  SUBSTEP_MAX_MOVE,
   THROTTLE_RAMP_S,
   TRAVEL,
   TYRE_FRICTION,
@@ -84,6 +89,12 @@ export interface Bike {
   front: Wheel;
   rear: Wheel;
 }
+
+// Head crash: ride ends when rider head point touches track.
+export type CrashCause = 'head';
+
+// Controls after crash: no longer act.
+const IDLE_CONTROLS: Controls = { throttle: 0, lean: 0 };
 
 interface WheelSpec {
   wheel: Wheel;
@@ -159,6 +170,11 @@ export class World {
   // Throttle ramp state.
   throttleLevel = 0;
   time = 0;
+  // Last step contact flags and crash cause.
+  frontContact = false;
+  rearContact = false;
+  frameContact = false;
+  crashCause: CrashCause | null = null;
 
   constructor(line: TrackLine, league: League, gravityLevel: number) {
     this.line = line;
@@ -167,12 +183,30 @@ export class World {
     this.bike = bikeAtRest(line, 0);
   }
 
-  // Advance one fixed step.
+  // Advance one fixed step in substeps; no body passes through a thin line part.
+  // After a crash controls no longer act, and the world still steps.
   step(controls: Controls): void {
-    this.controls = controls;
-    substep(this, FIXED_STEP);
+    this.controls = this.crashCause === null ? controls : IDLE_CONTROLS;
+    this.frontContact = false;
+    this.rearContact = false;
+    this.frameContact = false;
+    const count = substepCount(this.bike);
+    const dt = FIXED_STEP / count;
+    for (let i = 0; i < count; i += 1) {
+      substep(this, dt);
+    }
     this.time += FIXED_STEP;
   }
+}
+
+function substepCount(bike: Bike): number {
+  const frame = bike.frame;
+  const frameSpeed = Math.hypot(frame.vx, frame.vy) + Math.abs(frame.spinRate) * FRAME_REACH;
+  const frontSpeed = Math.hypot(bike.front.vx, bike.front.vy);
+  const rearSpeed = Math.hypot(bike.rear.vx, bike.rear.vy);
+  const speed = Math.max(frameSpeed, frontSpeed, rearSpeed);
+  const needed = Math.ceil((speed * FIXED_STEP) / SUBSTEP_MAX_MOVE);
+  return Math.max(1, Math.min(SUBSTEP_MAX_COUNT, needed));
 }
 
 interface Contact {
@@ -183,75 +217,99 @@ interface Contact {
   depth: number;
 }
 
-// Line segment under x, by binary search.
-function segmentAt(line: TrackLine, x: number): [TrackPoint, TrackPoint] | undefined {
-  if (line.length < 2) return undefined;
+// Segment indices whose x span reaches into [x0, x1].
+function nearbySegments(line: TrackLine, x0: number, x1: number): [number, number] | undefined {
+  const last = line.length - 2;
+  if (last < 0) return undefined;
   const first = line.at(0);
-  const last = line.at(-1);
-  if (first === undefined || last === undefined) return undefined;
-  if (x < first.x || x > last.x) return undefined;
+  const end = line.at(-1);
+  if (first === undefined || end === undefined) return undefined;
+  if (x1 < first.x || x0 > end.x) return undefined;
+  // First segment whose end x is at least x0.
   let lo = 0;
-  let hi = line.length - 2;
+  let hi = last;
   while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    const p = line[mid];
-    if (p === undefined) return undefined;
-    if (p.x <= x) lo = mid;
-    else hi = mid - 1;
+    const mid = (lo + hi) >> 1;
+    const b = line[mid + 1];
+    if (b !== undefined && b.x < x0) lo = mid + 1;
+    else hi = mid;
   }
-  const a = line[lo];
-  const b = line[lo + 1];
-  if (a === undefined || b === undefined) return undefined;
-  return [a, b];
+  // Last segment whose start x is at most x1.
+  let hi2 = last;
+  let lo2 = 0;
+  while (lo2 < hi2) {
+    const mid = (lo2 + hi2 + 1) >> 1;
+    const a = line[mid];
+    if (a !== undefined && a.x <= x1) lo2 = mid;
+    else hi2 = mid - 1;
+  }
+  if (lo > lo2) return undefined;
+  return [lo, lo2];
 }
 
-// Contact skin: a wheel just above the line still counts as contact.
+// Contact skin: body just above line still counts as contact.
 const CONTACT_SKIN = 1e-4;
 
-// Wheel contact: circle overlaps a segment or end point. Returns normal, tangent, depth.
-function findContact(line: TrackLine, wx: number, wy: number): Contact | undefined {
-  const segment = segmentAt(line, wx);
-  if (segment === undefined) return undefined;
-  const [a, b] = segment;
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const len2 = dx * dx + dy * dy;
-  if (len2 === 0) return undefined;
-  let t = ((wx - a.x) * dx + (wy - a.y) * dy) / len2;
-  t = Math.max(0, Math.min(1, t));
-  const qx = a.x + t * dx;
-  const qy = a.y + t * dy;
-  const cx = wx - qx;
-  const cy = wy - qy;
-  const dist = Math.hypot(cx, cy);
-  if (dist > WHEEL_RADIUS + CONTACT_SKIN || dist === 0) return undefined;
-  const len = Math.sqrt(len2);
-  return {
-    nx: cx / dist,
-    ny: cy / dist,
-    tx: dx / len,
-    ty: dy / len,
-    depth: WHEEL_RADIUS - dist,
-  };
+// Wheel contact: deepest overlap of circle with nearby segments and end points.
+// Returns normal, tangent, depth.
+function findWheelContact(line: TrackLine, wx: number, wy: number): Contact | undefined {
+  const range = nearbySegments(line, wx - WHEEL_RADIUS - CONTACT_SKIN, wx + WHEEL_RADIUS + CONTACT_SKIN);
+  if (range === undefined) return undefined;
+  const [lo, hi] = range;
+  let best: Contact | undefined;
+  let bestDist = Infinity;
+  for (let i = lo; i <= hi; i += 1) {
+    const a = line[i];
+    const b = line[i + 1];
+    if (a === undefined || b === undefined) continue;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    if (len2 === 0) continue;
+    const len = Math.sqrt(len2);
+    let t = ((wx - a.x) * dx + (wy - a.y) * dy) / len2;
+    t = Math.max(0, Math.min(1, t));
+    const cx = wx - (a.x + t * dx);
+    const cy = wy - (a.y + t * dy);
+    const dist = Math.hypot(cx, cy);
+    if (dist > WHEEL_RADIUS + CONTACT_SKIN || dist >= bestDist) continue;
+    bestDist = dist;
+    if (dist === 0) {
+      // Centre on line: push out along upward segment normal.
+      best = { nx: -dy / len, ny: dx / len, tx: dx / len, ty: dy / len, depth: WHEEL_RADIUS };
+    } else {
+      best = { nx: cx / dist, ny: cy / dist, tx: dx / len, ty: dy / len, depth: WHEEL_RADIUS - dist };
+    }
+  }
+  return best;
 }
 
-// Push wheel out; remove most speed into ground. Grip acts on slip, limited by
-// friction times normal impulse, changing bike speed and wheel spin.
-function resolveContact(world: World, wheel: Wheel, restImpulse: number): void {
-  const contact = findContact(world.line, wheel.x, wheel.y);
-  if (contact === undefined) return;
-  const { nx, ny, tx, ty, depth } = contact;
-  wheel.x += nx * depth;
-  wheel.y += ny * depth;
-  const vn = wheel.vx * nx + wheel.vy * ny;
+// Push wheel out; remove speed into ground. Passes repeat so a wheel over a
+// corner clears every segment. Grip acts once, capped by friction times normal impulse.
+function resolveContact(world: World, spec: WheelSpec, restImpulse: number): void {
+  const { wheel, rear } = spec;
   let normalImpulse = restImpulse;
-  if (vn < 0) {
-    const impulse = -vn * WHEEL_MASS * (1 + RESTITUTION);
-    wheel.vx += (impulse / WHEEL_MASS) * nx;
-    wheel.vy += (impulse / WHEEL_MASS) * ny;
-    normalImpulse += impulse;
+  let first: Contact | undefined;
+  for (let pass = 0; pass < 3; pass += 1) {
+    const contact = findWheelContact(world.line, wheel.x, wheel.y);
+    if (contact === undefined) return;
+    if (rear) world.rearContact = true;
+    else world.frontContact = true;
+    if (first === undefined) first = contact;
+    const { nx, ny, depth } = contact;
+    wheel.x += nx * depth;
+    wheel.y += ny * depth;
+    const vn = wheel.vx * nx + wheel.vy * ny;
+    if (vn < 0) {
+      const impulse = -vn * WHEEL_MASS * (1 + RESTITUTION);
+      wheel.vx += (impulse / WHEEL_MASS) * nx;
+      wheel.vy += (impulse / WHEEL_MASS) * ny;
+      normalImpulse += impulse;
+    }
+    if (depth <= 0) break; // skin only; no more segments to clear
   }
-  if (normalImpulse <= 0) return;
+  if (first === undefined || normalImpulse <= 0) return;
+  const { nx, ny, tx, ty } = first;
   const frame = world.bike.frame;
   const systemMass = FRAME_MASS + 2 * WHEEL_MASS;
   const vt = frame.vx * tx + frame.vy * ty;
@@ -264,6 +322,87 @@ function resolveContact(world: World, wheel: Wheel, restImpulse: number): void {
   frame.vx += (tangentImpulse / systemMass) * tx;
   frame.vy += (tangentImpulse / systemMass) * ty;
   wheel.spinRate += (-WHEEL_RADIUS * tangentImpulse * cross) / WHEEL_INERTIA;
+}
+
+// Frame point contact with the line, end points included. Solid side below, so
+// normal points up. Deepest gap under skin gives push depth.
+function findPointContact(line: TrackLine, px: number, py: number): Contact | undefined {
+  const range = nearbySegments(line, px - CONTACT_SKIN, px + CONTACT_SKIN);
+  if (range === undefined) return undefined;
+  const [lo, hi] = range;
+  let best: Contact | undefined;
+  let bestGap = Infinity;
+  for (let i = lo; i <= hi; i += 1) {
+    const a = line[i];
+    const b = line[i + 1];
+    if (a === undefined || b === undefined) continue;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    if (len2 === 0) continue;
+    const len = Math.sqrt(len2);
+    const t = ((px - a.x) * dx + (py - a.y) * dy) / len2;
+    if (t > 0 && t < 1) {
+      // Interior: signed gap along upward normal.
+      const gap = ((px - a.x) * -dy + (py - a.y) * dx) / len;
+      if (gap >= CONTACT_SKIN || gap >= bestGap) continue;
+      bestGap = gap;
+      best = { nx: -dy / len, ny: dx / len, tx: dx / len, ty: dy / len, depth: CONTACT_SKIN - gap };
+    } else {
+      // End point: gap to end point.
+      const tc = Math.max(0, Math.min(1, t));
+      const cx = px - (a.x + tc * dx);
+      const cy = py - (a.y + tc * dy);
+      const dist = Math.hypot(cx, cy);
+      if (dist >= bestGap || dist > CONTACT_SKIN || dist === 0) continue;
+      bestGap = dist;
+      best = { nx: cx / dist, ny: cy / dist, tx: dx / len, ty: dy / len, depth: CONTACT_SKIN - dist };
+    }
+  }
+  return best;
+}
+
+// Frame point collides with line like a wheel, no spin. Impulse turns and slows
+// the frame; does not end ride except at head.
+function resolveFramePoint(world: World, point: FramePoint): void {
+  const frame = world.bike.frame;
+  const cos = Math.cos(frame.angle);
+  const sin = Math.sin(frame.angle);
+  const px = frame.x + point.x * cos - point.y * sin;
+  const py = frame.y + point.x * sin + point.y * cos;
+  const contact = findPointContact(world.line, px, py);
+  if (contact === undefined) return;
+  world.frameContact = true;
+  if (point.head) world.crashCause = 'head';
+  const { nx, ny, tx, ty, depth } = contact;
+  // Lever arm from centre of mass to point; push translation leaves it unchanged.
+  const rx = px - frame.x;
+  const ry = py - frame.y;
+  frame.x += nx * depth;
+  frame.y += ny * depth;
+  const avx = frame.vx - frame.spinRate * ry;
+  const avy = frame.vy + frame.spinRate * rx;
+  const vn = avx * nx + avy * ny;
+  let normalImpulse = 0;
+  if (vn < 0) {
+    const cross = rx * ny - ry * nx;
+    const invMass = 1 / FRAME_MASS + (cross * cross) / FRAME_INERTIA;
+    const impulse = (-vn * (1 + RESTITUTION)) / invMass;
+    frame.vx += (impulse / FRAME_MASS) * nx;
+    frame.vy += (impulse / FRAME_MASS) * ny;
+    frame.spinRate += (impulse * cross) / FRAME_INERTIA;
+    normalImpulse = impulse;
+  }
+  if (normalImpulse <= 0) return;
+  const vt = avx * tx + avy * ty;
+  const crossT = rx * ty - ry * tx;
+  const invMassT = 1 / FRAME_MASS + (crossT * crossT) / FRAME_INERTIA;
+  const stopImpulse = -vt / invMassT;
+  const limit = TYRE_FRICTION * normalImpulse;
+  const tangentImpulse = Math.abs(stopImpulse) <= limit ? stopImpulse : -Math.sign(vt) * limit;
+  frame.vx += (tangentImpulse / FRAME_MASS) * tx;
+  frame.vy += (tangentImpulse / FRAME_MASS) * ty;
+  frame.spinRate += (tangentImpulse * crossT) / FRAME_INERTIA;
 }
 
 // Keep each wheel on its suspension axis: it slides along the axis, not across it.
@@ -364,7 +503,7 @@ function substep(world: World, dt: number): void {
     let wheelX = axial * ux;
     let wheelY = axial * uy - WHEEL_MASS * g;
 
-    const contact = findContact(world.line, wheel.x, wheel.y);
+    const contact = findWheelContact(world.line, wheel.x, wheel.y);
     let restImpulse = 0;
     if (contact !== undefined) {
       // Resting normal force cancels push into line, settling wheel.
@@ -421,7 +560,10 @@ function substep(world: World, dt: number): void {
   }
 
   for (const { spec, restImpulse } of steps) {
-    resolveContact(world, spec.wheel, restImpulse);
+    resolveContact(world, spec, restImpulse);
     projectWheel(world, spec, cos, sin);
+  }
+  for (const point of FRAME_POINTS) {
+    resolveFramePoint(world, point);
   }
 }

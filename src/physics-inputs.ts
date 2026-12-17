@@ -65,3 +65,21 @@ export function topSpinRadS(league: League): number {
 export function brakeTorqueNm(league: League): number {
   return league.wheelTorqueNm;
 }
+
+// Frame points on the shape, metres from centre of mass.
+export interface FramePoint {
+  x: number;
+  y: number;
+  head: boolean;
+}
+
+export const FRAME_POINTS: readonly FramePoint[] = [
+  { x: -0.1, y: 1.0, head: true },
+  { x: -0.2, y: -0.35, head: false },
+  { x: 0.2, y: -0.35, head: false },
+];
+
+export const FRAME_REACH = Math.max(...FRAME_POINTS.map((p) => Math.hypot(p.x, p.y)));
+
+export const SUBSTEP_MAX_MOVE = WHEEL_RADIUS / 8;
+export const SUBSTEP_MAX_COUNT = 16;
