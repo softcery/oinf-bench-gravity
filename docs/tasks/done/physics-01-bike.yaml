@@ -28,12 +28,32 @@ acceptance:
   - Dropped from 0.5 m onto the line, the bike comes to rest with one bounce at most.
   - Pushed to 5 m/s on the line, the bike rolls on for 3 s or more and slows to a stop.
 
-steps: []
+steps:
+  - Read the plan, the domain documents and the code the plan touches.
+  - Build the physical inputs holding sourced values, derived values and the league table.
+  - Build the physics layer holding world, track line, bike, suspension, wheel contact, grip and integration.
+  - Build headless checks for each acceptance entry.
+  - Rework the contact model so a resting wheel holds and grip slows the bike.
+  - Run make lint and the checks; fix the findings.
+  - Update the physics and architecture issues; write the results.
 
 limits:
   - The controls do not act until physics-02.
   - A wheel can pass through a thin spike or a sharp corner until physics-03.
 
-results: []
+results:
+  - text: The physical inputs hold the sourced values unchanged; each derived value states its derivation.
+    evidence: src/physics-inputs.ts
+  - text: The physics layer builds the world, the track line, the bike, the suspension, the wheel contact, the grip and the integration.
+    evidence: src/physics.ts
+  - text: A vertical suspension axis and a resting normal force hold a resting wheel; a contact skin steadies contact detection.
+    evidence: src/physics.ts
+  - text: Grip acts on the slip and changes bike speed and wheel spin; the friction cone uses the normal load.
+    evidence: src/physics.ts
+  - text: Headless checks confirm the static sag, the drop and the roll acceptance, and the full lint passes.
+    evidence: scripts/physics-checks.mjs
+  - text: The comment budget skips the uv package cache, a build artifact, in the prose scan.
+    evidence: scripts/comment-budget.py
+  - text: git is unavailable, so the task moved with mv instead of git mv; it is built and reviewed but not merged into main.
 
 references: {}
