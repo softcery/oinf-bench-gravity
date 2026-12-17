@@ -20,7 +20,7 @@ Gravity Bench is part of [OINF](https://oinf.org), by [Softcery](https://softcer
 
 - `main` holds the start: the spec in `docs/spec/`, the tasks in `docs/tasks/next/`, the project instructions in `AGENTS.md` and a blank canvas page.
 - `track/<model>` holds `SWARM.yaml` only. It lists 10 rows in order. The five track files differ only in the agent.
-- Each row is one agent session in a container. The agent runs `/execute` on a task, then answers a check prompt. Then the swarm commits the work with a message from the model.
+- [scswarm](https://github.com/softcery/scswarm) runs each row as one agent session in a container. The agent runs `/execute` on a task, then answers a check prompt. Then scswarm commits the work with a message from the model.
 - Rows 1 to 7 are the tasks: the bike, the drive, the terrain, the endless track, the world, the bike drawing and the settings.
 - Row 8 audits the work into `docs/issues/game.audit.md`. Row 9 fixes the findings.
 - Row 10 asks for terrain that looks like the original levels, and for a difficulty slider in place of the tier select.
@@ -49,7 +49,7 @@ Row 10 compares the terrain with the 30 levels of the original game. They are no
 - `.pi/agent/models.json`: the DeepSeek V4.1 Flash 1214 entry, and Alibaba-only routing for the Qwen models, with no fallback.
 
 ## Swarm
-- `scswarm` runs the tracks of this repo with no person at the keyboard. It is the Softcery swarm runner and is not public. The files below give the agent commands and the image, so another runner can repeat a run.
+- [scswarm](https://github.com/softcery/scswarm) runs the tracks of this repo with no person at the keyboard. To repeat a run, add this repo as a project in the scswarm host file and push a track branch. The pi agents need `OPENROUTER_API_KEY`, the opus agent needs `CLAUDE_CODE_OAUTH_TOKEN`.
 - `scswarm.yaml`: one agent per model, the commit prompt, the step timeouts and the merge steps.
 - `scripts/swarm-agent.mjs`: runs one pi turn in JSON mode and prints `session_id` and `result`, as scswarm reads them.
 - `Containerfile.swarm`: Fedora 44 with Node 24, uv, Chromium and Claude Code. A slot runs `npm ci` before its first turn.
