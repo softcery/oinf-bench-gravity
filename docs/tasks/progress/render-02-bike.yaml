@@ -1,0 +1,52 @@
+id: render-02
+title: bike and rider art
+after: [render-01]
+purpose: Draw the bike and the rider as render.yaml states, with a rider pose that follows the lean.
+scope: The task changes the render layer. It does not change the physics or the terrain drawing.
+
+design:
+  - part: Bike
+    does: The bike shapes of render.yaml in frame coordinates, drawn in one transform with the frame pose.
+  - part: Rider
+    does: The rider of render.yaml with a neutral, a lean forward and a lean back pose. The pose eases between them with the lean axis.
+  - part: Shadow
+    does: The shadow of render.yaml.
+
+acceptance:
+  - The game shows the bike and rider of render.yaml at rest, with lean forward, with lean back and in the air.
+  - The rider moves forward with lean forward and back with lean back.
+
+steps:
+  - Draw the bike body, the wheels and the rider in one frame-pose transform.
+  - Ease the rider pose between neutral, lean forward and lean back with the lean axis.
+  - Draw the shadow line on the track under the bike.
+  - Send the held lean control to render on each frame.
+  - Add the browser check for the rest, lean and air states.
+  - Run the browser check and fix every bug it raises.
+  - Update the issues of the render and architecture documents.
+  - Write each outcome into the results.
+
+limits:
+  - The art is lines and arcs in code. The repository has no image files.
+
+results:
+  - text: The bike draws the red tank, grey engine, upswept-tail seat, handlebar and the fork and swingarm lines in one frame-pose transform.
+    evidence: src/render.ts
+  - text: The rider has neutral, lean-forward and lean-back poses that ease with the lean axis; lean back keeps the arms straight.
+    evidence: src/render.ts
+  - text: The shadow draws as a grey line on the track under the bike, dark at contact and light with height.
+    evidence: src/render.ts
+  - text: The shell sends the held lean control to render on each frame.
+    evidence: src/shell.ts
+  - text: The browser check reads canvas pixels at rest, with lean forward, with lean back, in the air and the shadow.
+    evidence: scripts/render-bike-check.mjs
+  - text: The check counts grey shadow rows at rest and finds the dark shadow under the bike.
+    evidence: scripts/render-bike-check.mjs
+  - text: The rider centroid moves forward 5 px with lean forward and back 12 px with lean back.
+    evidence: scripts/render-bike-check.mjs
+  - text: The render and architecture issues now name the wheel art and the selector as the unbuilt parts.
+    evidence: docs/spec/render.yaml
+  - text: A held wheelie can slide the bike past the track start, where the ground height clamp rests it on invisible ground.
+  - text: The task file moved from next to progress with a plain move; no git binary is in the environment.
+
+references: {}

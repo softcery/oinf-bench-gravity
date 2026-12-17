@@ -1,6 +1,6 @@
 domain: render
 purpose: Draw each frame of a ride as thin line art in the style of the original phone game, with smooth motion at each refresh rate.
-scope: Render reads the ride, the bike before the last step, the step fraction, the track, the frame time and the canvas size. It writes the pixels of the canvas.
+scope: Render reads the ride, the lean control, the bike before the last step, the step fraction, the track, the frame time and the canvas size. It writes the pixels of the canvas.
 
 design:
   - part: Canvas
@@ -47,6 +47,6 @@ limits:
   - The game has one fixed zoom. The player cannot zoom.
 
 issues:
-  - text: The wheel, bike, rider and shadow art is unbuilt. The bike is plain lines.
+  - text: The wheel art is unbuilt. The wheels are plain rings.
 
 references: {}
