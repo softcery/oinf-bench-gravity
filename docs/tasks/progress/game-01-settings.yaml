@@ -1,0 +1,72 @@
+id: game-01
+title: settings selector
+after: [render-01]
+purpose: Let the player choose the difficulty, the league and the gravity of game.yaml from the selector.
+scope: The task changes the shell. It does not change the physics, the tracks, the render layer or the ride keys.
+
+design:
+  - part: Selector
+    does: The selector of game.yaml, with one row each for the difficulty, the league and the gravity.
+  - part: Settings
+    does: Each level passes its difficulty setting to tracks, and its league values and gravity to physics.
+  - part: Change
+    does: The change of game.yaml. A click starts a new ride and leaves the focus on the page.
+  - part: Best distance
+    does: The best distance of game.yaml, one for each set of settings.
+
+acceptance:
+  - The selector shows at the top right with the current levels selected, at the start, during a ride and after a crash.
+  - A click on a level selects it and starts a new ride, and the ride keys then move the bike.
+  - The track points change with the difficulty setting only.
+  - The page logs no error.
+
+steps:
+  - Move the task file into progress.
+  - Build the selector with one row of buttons per setting.
+  - Pass the difficulty to the track and the league and gravity to physics.
+  - Start a new ride on each level click and release the focus.
+  - Keep one best distance for each set of settings.
+  - Add a headless browser check of the acceptance behaviour.
+  - Run the headless checks, the lint and the screenshots, and confirm each acceptance.
+  - Record the outcomes in the task results and the changed documents.
+
+limits:
+  - The game stores no settings and no scores.
+
+results:
+  - text: >-
+      The selector shows one row of buttons per setting at the top right, over
+      the canvas. The current level of each row shows as selected.
+    evidence: src/shell.ts
+  - text: >-
+      The page opens on Medium, 175cc and 1G, and the selector shows at the
+      start, during a ride and after a crash.
+    evidence: src/shell.ts
+  - text: >-
+      A click on a level selects it and starts a new ride at once. The click
+      does not keep the focus, so the ride keys go on to the ride.
+    evidence: src/shell.ts
+  - text: >-
+      The difficulty passes to the track, and the league values and the gravity
+      pass to physics.
+    evidence: src/shell.ts
+  - text: >-
+      The best distance keeps one value for each set of settings and ends with
+      the session.
+    evidence: src/shell.ts
+  - text: >-
+      The headless browser check clicks every level, drives the ride keys and
+      fails on any page error.
+    evidence: scripts/game-check.mjs
+  - text: >-
+      Screenshots show the selector at the start, during a ride and after a
+      crash, with the current levels selected.
+    evidence: .cache/game-check
+  - text: The game document drops the issue of the unbuilt selector and settings.
+    evidence: docs/spec/game.yaml
+  - text: The architecture document drops the issue of the unbuilt selector and settings.
+    evidence: docs/spec/architecture.yaml
+  - text: The environment has no git binary, so the task file moved with a plain move.
+    evidence: docs/tasks/progress/game-01-settings.yaml
+
+references: {}
