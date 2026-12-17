@@ -48,7 +48,7 @@ limits:
   - The game has no sound.
 
 issues:
-  - text: The tracks and render layers are unbuilt. Physics reads a track line that no layer writes yet.
+  - text: The render layer is unbuilt, and the shell does not extend the track ahead of the bike yet.
 
 references:
   fiedler2004: Fiedler 2004. Fix Your Timestep. Gaffer On Games

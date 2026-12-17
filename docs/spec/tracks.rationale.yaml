@@ -36,6 +36,19 @@ decisions:
       - option: The random function of the browser
         reason: It takes no seed. That breaks the invariant that the same seed gives the same track.
 
+tests:
+  - test: Headless runs of each feature kind at growing sizes, on 100cc at 0.5G and 1.5G.
+    found: >-
+      Step up passes to 0.2 m at 0.5G and to 0.3 m at 1.5G. Drop passes to 2.0 m at 1.5G.
+      Rough bumps pass to 0.3 m and spikes to 0.19 m. Climbs stall past slope 0.4 over 20 m at 1.5G.
+      Pit walls pass to slope 0.6. Ramp gaps pass to 3.5 m at both gravities.
+  - test: The derived range tops against the measured limits of the runs.
+    found: >-
+      The climb slope top 0.28 comes from the statics of the weakest league at 1.5G.
+      The step, rough, spike and drop tops are wheel-radius fractions.
+      The ramp gap top 3.1 comes from the ballistic range at 1.5G.
+      Every feature kind passes alone at 0.5G and 1.5G.
+
 risks:
   - risk: Two hard features in a row stop the bike.
     effect: The player crashes at a place that cannot be passed. Lower range tops or a longer joining piece fix it.
