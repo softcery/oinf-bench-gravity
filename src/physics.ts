@@ -1,0 +1,590 @@
+// Physics layer: one trials bike on one track line. Semi-implicit Euler, fixed step.
+// Units m, s, kg, rad. Y up. Positive angle counterclockwise.
+
+import { BIKE_INPUTS, type BikeInputs, EARTH_GRAVITY_MS2, LEAGUES, type League } from './bike-inputs.ts';
+
+// Derived: step keeps real spring rates stable in semi-implicit Euler.
+export const FIXED_STEP_S = 1 / 240;
+
+export type Axis = -1 | 0 | 1;
+
+// Control axes of architecture.yaml Controls. Each axis minus one, zero or plus one.
+export interface Controls {
+  throttle: Axis;
+  lean: Axis;
+}
+
+export const NO_CONTROLS: Controls = { throttle: 0, lean: 0 };
+
+export interface TrackPoint {
+  x: number;
+  y: number;
+}
+
+// Track line: polyline, x strictly increasing, solid side below.
+export class Track {
+  readonly points: TrackPoint[] = [];
+
+  append(x: number, y: number): void {
+    const last = this.points[this.points.length - 1];
+    if (last !== undefined && x <= last.x) {
+      throw new Error(`track x must strictly increase: ${x} after ${last.x}`);
+    }
+    this.points.push({ x, y });
+  }
+
+  // Line height at x, linear between points, clamped at ends.
+  yAt(x: number): number {
+    const pts = this.points;
+    if (pts.length === 0) throw new Error('track is empty');
+    if (x <= at(pts, 0).x) return at(pts, 0).y;
+    if (x >= at(pts, pts.length - 1).x) return at(pts, pts.length - 1).y;
+    let lo = 0;
+    let hi = pts.length - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (at(pts, mid).x <= x) lo = mid;
+      else hi = mid;
+    }
+    const a = at(pts, lo);
+    const b = at(pts, hi);
+    const t = (x - a.x) / (b.x - a.x);
+    return a.y + t * (b.y - a.y);
+  }
+
+  // Inclusive segment index bounds reaching into x range, for contact queries near a body.
+  segmentRange(x0: number, x1: number): [number, number] {
+    const pts = this.points;
+    const n = pts.length;
+    if (n < 2 || x1 < at(pts, 0).x || x0 > at(pts, n - 1).x) return [1, 0];
+    let lo = 0;
+    let hi = n;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (at(pts, mid).x < x0) lo = mid + 1;
+      else hi = mid;
+    }
+    const segLo = Math.max(0, lo - 1);
+    let segHi = n - 2;
+    while (segHi > segLo && at(pts, segHi + 1).x > x1) segHi--;
+    while (segHi < n - 2 && at(pts, segHi).x < x0) segHi++;
+    return [segLo, Math.max(segLo, Math.min(n - 2, segHi))];
+  }
+}
+
+// Derived geometry: frame origin at center of mass, 0.55 m above ground at rest. Axes stand vertical;
+// a frictionless slide on an inclined axis carries no static load in this reduction.
+const REST_FRAME_Y = 0.55;
+const FRONT_HOME_LEN = 0.35;
+const REAR_HOME_LEN = 0.45;
+
+const WB = BIKE_INPUTS.wheelbaseM;
+const RAD = BIKE_INPUTS.wheelRadiusM;
+const TRAVEL = BIKE_INPUTS.travelM;
+const WHEEL_MASS = BIKE_INPUTS.wheelMassKg;
+const FRAME_MASS = BIKE_INPUTS.frameMassKg;
+const MU = BIKE_INPUTS.frictionMu;
+const WHEEL_INERTIA = BIKE_INPUTS.wheelInertiaKgM2;
+const FRAME_INERTIA = BIKE_INPUTS.frameInertiaKgM2;
+
+// Axis unit vectors, anchor to wheel, frame coordinates, pointing down.
+const U_FRONT: readonly [number, number] = [0, -1];
+const U_REAR: readonly [number, number] = [0, -1];
+// Static wheel centers, frame coordinates, one radius above ground.
+const AXLE_FRONT: readonly [number, number] = [WB / 2, RAD - REST_FRAME_Y];
+const AXLE_REAR: readonly [number, number] = [-WB / 2, RAD - REST_FRAME_Y];
+const HOME_LEN: readonly [number, number] = [FRONT_HOME_LEN, REAR_HOME_LEN];
+// Anchors on frame; rest pose puts wheel centers on axle homes.
+const ANCHOR_FRONT: readonly [number, number] = [
+  AXLE_FRONT[0] - HOME_LEN[0] * U_FRONT[0],
+  AXLE_FRONT[1] - HOME_LEN[0] * U_FRONT[1],
+];
+const ANCHOR_REAR: readonly [number, number] = [
+  AXLE_REAR[0] - HOME_LEN[1] * U_REAR[0],
+  AXLE_REAR[1] - HOME_LEN[1] * U_REAR[1],
+];
+const ANCHORS: readonly [readonly [number, number], readonly [number, number]] = [ANCHOR_FRONT, ANCHOR_REAR];
+const AXES: readonly [readonly [number, number], readonly [number, number]] = [U_FRONT, U_REAR];
+// Free length sets static sag at one third of travel.
+export const FREE_LENGTHS: readonly [number, number] = [HOME_LEN[0] + TRAVEL / 3, HOME_LEN[1] + TRAVEL / 3];
+export const HOME_LENGTHS: readonly [number, number] = [HOME_LEN[0], HOME_LEN[1]];
+
+// Derived contact numbers. Contact removes all speed into ground; damper owns rebound. A switched
+// restitution branch pumped energy into micro bounce modes.
+const SLOP = 0.002;
+// Derived: Baumgarte rate clearing shallow overlap at velocity level.
+const BIAS_RATE = 0.2;
+// Derived: deeper overlaps count as tunneling and take a direct position push.
+const DEEP_PEN = 0.02;
+// Derived: watch band ahead of tyre; caps overlap at speed.
+const CONTACT_BAND = 0.05;
+const VELOCITY_ITERATIONS = 16;
+const POSITION_ITERATIONS = 3;
+// Derived: rolling torque regularisation width, rad/s; tanh holds torque finite near zero spin.
+const ROLL_EPS = 0.05;
+// Derived: slow zero crossings count as resting spin, rad/s.
+const SPIN_REST = 0.3;
+
+type Vec7 = [number, number, number, number, number, number, number];
+
+function at<T>(a: readonly T[], i: number): T {
+  const v = a[i];
+  if (v === undefined) throw new RangeError(`index ${i} out of range`);
+  return v;
+}
+
+function numAt(a: readonly number[], i: number): number {
+  return at(a, i);
+}
+
+function rot(v: readonly [number, number], angle: number): [number, number] {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  return [v[0] * c - v[1] * s, v[0] * s + v[1] * c];
+}
+
+function dot7(a: readonly number[], b: readonly number[]): number {
+  let sum = 0;
+  for (let i = 0; i < 7; i++) sum += numAt(a, i) * numAt(b, i);
+  return sum;
+}
+
+// Solve M x = b by Gauss elimination with partial pivoting. M symmetric positive definite.
+function solveLinear(m: readonly (readonly number[])[], b: readonly number[]): number[] {
+  const n = b.length;
+  const a: number[][] = m.map((row, i) => [...row, b[i] ?? 0]);
+  for (let col = 0; col < n; col++) {
+    let piv = col;
+    for (let row = col + 1; row < n; row++) {
+      if (Math.abs(numAt(at(a, row), col)) > Math.abs(numAt(at(a, piv), col))) piv = row;
+    }
+    if (piv !== col) {
+      const rowCol = at(a, col);
+      const rowPiv = at(a, piv);
+      a[col] = rowPiv;
+      a[piv] = rowCol;
+    }
+    const pivotRow = at(a, col);
+    const pv = numAt(pivotRow, col);
+    for (let row = col + 1; row < n; row++) {
+      const target = at(a, row);
+      const f = numAt(target, col) / pv;
+      if (f === 0) continue;
+      for (let k = col; k <= n; k++) target[k] = numAt(target, k) - f * numAt(pivotRow, k);
+    }
+  }
+  const x: number[] = new Array<number>(n).fill(0);
+  for (let row = n - 1; row >= 0; row--) {
+    const r = at(a, row);
+    let sum = numAt(r, n);
+    for (let k = row + 1; k < n; k++) sum -= numAt(r, k) * (x[k] ?? 0);
+    x[row] = sum / numAt(r, row);
+  }
+  return x;
+}
+
+interface Contact {
+  wheel: 0 | 1;
+  nx: number;
+  ny: number;
+  pen: number;
+}
+
+// One trials bike: rigid frame with rider, two wheels on springs and dampers sliding on axes.
+// Coordinates: frameX, frameY, frameAngle, frontLen, rearLen, frontSpin, rearSpin.
+export class Bike {
+  readonly inputs: BikeInputs;
+
+  frameX = 0;
+  frameY = 0;
+  frameAngle = 0;
+  frameVX = 0;
+  frameVY = 0;
+  frameOmega = 0;
+  // Spring length and length rate of each wheel, anchor to wheel center, m and m/s.
+  wheelLen: [number, number] = [HOME_LEN[0], HOME_LEN[1]];
+  wheelLenRate: [number, number] = [0, 0];
+  // Spin angle and spin rate of each wheel, rad and rad/s. Positive spin rolls bike forward.
+  wheelSpin: [number, number] = [0, 0];
+  wheelSpinRate: [number, number] = [0, 0];
+
+  constructor(inputs: BikeInputs) {
+    this.inputs = inputs;
+  }
+
+  // Wheel center in world coordinates, m.
+  wheelCenter(wheel: 0 | 1): { x: number; y: number } {
+    const d = this.wheelOffset(wheel);
+    return { x: this.frameX + d[0], y: this.frameY + d[1] };
+  }
+
+  // Vector from center of mass to wheel center, world coordinates.
+  wheelOffset(wheel: 0 | 1): [number, number] {
+    const anchor = ANCHORS[wheel];
+    const axis = AXES[wheel];
+    const local: [number, number] = [
+      anchor[0] + this.wheelLen[wheel] * axis[0],
+      anchor[1] + this.wheelLen[wheel] * axis[1],
+    ];
+    return rot(local, this.frameAngle);
+  }
+
+  // Wheel center velocity in world coordinates, m/s.
+  wheelVelocity(wheel: 0 | 1): { x: number; y: number } {
+    const rd = this.wheelOffset(wheel);
+    const ru = rot(AXES[wheel], this.frameAngle);
+    const rate = this.wheelLenRate[wheel];
+    return {
+      x: this.frameVX - this.frameOmega * rd[1] + rate * ru[0],
+      y: this.frameVY + this.frameOmega * rd[0] + rate * ru[1],
+    };
+  }
+
+  state(): Vec7 {
+    return [
+      this.frameX,
+      this.frameY,
+      this.frameAngle,
+      this.wheelLen[0],
+      this.wheelLen[1],
+      this.wheelSpin[0],
+      this.wheelSpin[1],
+    ];
+  }
+
+  writeState(q: readonly number[]): void {
+    this.frameX = q[0] ?? 0;
+    this.frameY = q[1] ?? 0;
+    this.frameAngle = q[2] ?? 0;
+    this.wheelLen = [q[3] ?? 0, q[4] ?? 0];
+    this.wheelSpin = [q[5] ?? 0, q[6] ?? 0];
+  }
+
+  rates(): Vec7 {
+    return [
+      this.frameVX,
+      this.frameVY,
+      this.frameOmega,
+      this.wheelLenRate[0],
+      this.wheelLenRate[1],
+      this.wheelSpinRate[0],
+      this.wheelSpinRate[1],
+    ];
+  }
+
+  writeRates(qd: readonly number[]): void {
+    this.frameVX = qd[0] ?? 0;
+    this.frameVY = qd[1] ?? 0;
+    this.frameOmega = qd[2] ?? 0;
+    this.wheelLenRate = [qd[3] ?? 0, qd[4] ?? 0];
+    this.wheelSpinRate = [qd[5] ?? 0, qd[6] ?? 0];
+  }
+}
+
+// World holds track line and bike, starting with bike at rest on line. Inputs: league values, gravity.
+export class World {
+  readonly track: Track;
+  readonly bike: Bike;
+  // League values. Engine arrives in physics-02, so bike holds league until then.
+  readonly league: League;
+  // Gravity m/s2, 9.81 times gravity level.
+  readonly gravity: number;
+  readonly stepS = FIXED_STEP_S;
+
+  constructor(track: Track, league: League = LEAGUES.cc175, gravityLevel = 1, bikeInputs: BikeInputs = BIKE_INPUTS) {
+    this.track = track;
+    this.league = league;
+    this.bike = new Bike(bikeInputs);
+    this.gravity = EARTH_GRAVITY_MS2 * gravityLevel;
+    this.placeAtRest();
+  }
+
+  // Rest on line: wheels under axle homes, springs at home lengths, speeds zero.
+  placeAtRest(frameX = 0): void {
+    const bike = this.bike;
+    const frontAxleX = frameX + AXLE_FRONT[0] + HOME_LEN[0] * U_FRONT[0];
+    bike.frameX = frameX;
+    bike.frameAngle = 0;
+    bike.frameY = this.track.yAt(frontAxleX) + RAD - (ANCHOR_FRONT[1] + HOME_LEN[0] * U_FRONT[1]);
+    bike.wheelLen = [HOME_LEN[0], HOME_LEN[1]];
+    bike.wheelLenRate = [0, 0];
+    bike.wheelSpin = [0, 0];
+    bike.wheelSpinRate = [0, 0];
+    bike.frameVX = 0;
+    bike.frameVY = 0;
+    bike.frameOmega = 0;
+  }
+
+  // Advance one fixed step.
+  step(controls: Controls = NO_CONTROLS): void {
+    // Controls act from physics-02; this step ignores them.
+    void controls;
+    const dt = this.stepS;
+    const bike = this.bike;
+    const q = bike.state();
+    const qd = bike.rates();
+    const mass = this.massMatrix(q);
+    const forces = this.externalForces(q, qd);
+    const accel = solveLinear(mass, forces);
+    for (let i = 0; i < 7; i++) qd[i] = (qd[i] ?? 0) + (accel[i] ?? 0) * dt;
+
+    const contacts = this.findContacts(q);
+    this.solveContactVelocities(mass, contacts, qd, q);
+
+    for (let i = 0; i < 7; i++) q[i] = (q[i] ?? 0) + (qd[i] ?? 0) * dt;
+    this.projectPositions(q);
+    this.clampSuspension(q, qd);
+    bike.writeState(q);
+
+    const oldSpin: [number, number] = [qd[5] ?? 0, qd[6] ?? 0];
+    bike.writeRates(qd);
+    // Rest spin crossing zero slowly; Coulomb torque there jitters.
+    for (const wheel of [0, 1] as const) {
+      const next = bike.wheelSpinRate[wheel];
+      if (oldSpin[wheel] * next < 0 && Math.abs(oldSpin[wheel]) < SPIN_REST) {
+        bike.wheelSpinRate[wheel] = 0;
+      }
+    }
+  }
+
+  // Mass matrix: frame plus rider, two wheels on axes.
+  private massMatrix(q: readonly number[]): number[][] {
+    const m: number[][] = Array.from({ length: 7 }, () => new Array<number>(7).fill(0));
+    at(m, 0)[0] = FRAME_MASS;
+    at(m, 1)[1] = FRAME_MASS;
+    at(m, 2)[2] = FRAME_INERTIA;
+    at(m, 5)[5] = WHEEL_INERTIA;
+    at(m, 6)[6] = WHEEL_INERTIA;
+    for (const wheel of [0, 1] as const) {
+      const anchor = ANCHORS[wheel];
+      const len = numAt(q, 3 + wheel);
+      const rd = rot([anchor[0] + len * AXES[wheel][0], anchor[1] + len * AXES[wheel][1]], numAt(q, 2));
+      const ru = rot(AXES[wheel], numAt(q, 2));
+      // Jacobian columns of wheel velocity: translate, rotate, slide.
+      const cols: readonly [
+        readonly [number, number],
+        readonly [number, number],
+        readonly [number, number],
+        readonly [number, number],
+      ] = [[1, 0], [0, 1], [-rd[1], rd[0]], ru];
+      const colIndex = [0, 1, 2, 3 + wheel];
+      for (let a = 0; a < 4; a++) {
+        for (let b = 0; b < 4; b++) {
+          const ia = numAt(colIndex, a);
+          const ib = numAt(colIndex, b);
+          const ca = at(cols, a);
+          const cb = at(cols, b);
+          const cell = at(m, ia);
+          cell[ib] = (cell[ib] ?? 0) + WHEEL_MASS * (ca[0] * cb[0] + ca[1] * cb[1]);
+        }
+      }
+    }
+    return m;
+  }
+
+  // Generalised forces: gravity, spring and damper on stroke coordinate, rolling torques.
+  private externalForces(q: readonly number[], qd: readonly number[]): number[] {
+    const g = this.gravity;
+    const f: number[] = new Array<number>(7).fill(0);
+    f[1] = -FRAME_MASS * g;
+    for (const wheel of [0, 1] as const) {
+      const anchor = ANCHORS[wheel];
+      const len = numAt(q, 3 + wheel);
+      const rd = rot([anchor[0] + len * AXES[wheel][0], anchor[1] + len * AXES[wheel][1]], numAt(q, 2));
+      const ru = rot(AXES[wheel], numAt(q, 2));
+      f[1] = (f[1] ?? 0) - WHEEL_MASS * g;
+      f[2] = (f[2] ?? 0) + rd[0] * -WHEEL_MASS * g;
+      f[3 + wheel] = (f[3 + wheel] ?? 0) - WHEEL_MASS * g * ru[1];
+      // Spring and damper live on the stroke coordinate; mass matrix carries reaction to frame.
+      const k = this.bike.inputs.springRateNPerM[wheel];
+      const c = this.bike.inputs.damperNsPerM[wheel];
+      const s = k * (FREE_LENGTHS[wheel] - numAt(q, 3 + wheel)) - c * numAt(qd, 3 + wheel);
+      f[3 + wheel] = (f[3 + wheel] ?? 0) + s;
+      const tau = -this.bike.inputs.rollingTorqueNm * Math.tanh(numAt(qd, 5 + wheel) / ROLL_EPS);
+      f[5 + wheel] = (f[5 + wheel] ?? 0) + tau;
+    }
+    return f;
+  }
+
+  // Wheel circle contacts with nearby segments. pen > 0 overlaps; band ahead of tyre joins too.
+  private findContacts(q: readonly number[]): Contact[] {
+    const contacts: Contact[] = [];
+    for (const wheel of [0, 1] as const) {
+      const anchor = ANCHORS[wheel];
+      const len = numAt(q, 3 + wheel);
+      const rd = rot([anchor[0] + len * AXES[wheel][0], anchor[1] + len * AXES[wheel][1]], numAt(q, 2));
+      const cx = numAt(q, 0) + rd[0];
+      const cy = numAt(q, 1) + rd[1];
+      const [segLo, segHi] = this.track.segmentRange(cx - RAD - 0.05, cx + RAD + 0.05);
+      const pts = this.track.points;
+      // The scan cap bounds work per wheel on very dense tracks.
+      for (let i = segLo; i <= segHi && i < segLo + 64; i++) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        if (!a || !b) continue;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const len2 = dx * dx + dy * dy;
+        if (len2 === 0) continue;
+        let t = ((cx - a.x) * dx + (cy - a.y) * dy) / len2;
+        t = Math.max(0, Math.min(1, t));
+        const qx = a.x + t * dx;
+        const qy = a.y + t * dy;
+        const len = Math.sqrt(len2);
+        const ux = -dy / len;
+        const uy = dx / len;
+        const ex = cx - qx;
+        const ey = cy - qy;
+        const dist = Math.hypot(ex, ey);
+        let nx: number;
+        let ny: number;
+        let pen: number;
+        if (dist > 1e-9) {
+          nx = ex / dist;
+          ny = ey / dist;
+          const side = nx * ux + ny * uy;
+          if (side < 0) {
+            // Center below line; push out along upward normal.
+            nx = ux;
+            ny = uy;
+            pen = RAD - (ex * ux + ey * uy);
+          } else {
+            pen = RAD - dist;
+          }
+        } else {
+          nx = ux;
+          ny = uy;
+          pen = RAD;
+        }
+        if (pen > -CONTACT_BAND) contacts.push({ wheel, nx, ny, pen });
+      }
+    }
+    return contacts;
+  }
+
+  // Normal and friction impulses at contacts. Friction cap: mu times normal impulse.
+  private solveContactVelocities(mass: number[][], contacts: Contact[], qd: number[], q: readonly number[]): void {
+    const rows = contacts.map((contact) => this.contactRows(contact, q));
+    const pn = new Array<number>(contacts.length).fill(0);
+    const pt = new Array<number>(contacts.length).fill(0);
+    for (let iter = 0; iter < VELOCITY_ITERATIONS; iter++) {
+      for (let ci = 0; ci < contacts.length; ci++) {
+        const contact = at(contacts, ci);
+        const [kn, kt] = at(rows, ci);
+        // Overlap leaves at bias rate; gap inside band closes this step no faster; branches meet at zero.
+        const pen = contact.pen;
+        const target = pen >= 0 ? (BIAS_RATE * Math.max(0, pen - SLOP)) / this.stepS : pen / this.stepS;
+        const vn = dot7(kn, qd);
+        const an = dot7(kn, solveLinear(mass, kn));
+        let lambda = (target - vn) / an;
+        if (lambda < 0) lambda = 0;
+        pn[ci] = (pn[ci] ?? 0) + lambda;
+        this.addImpulse(mass, qd, kn, lambda);
+        // Grip acts on slip, surface speed against ground speed.
+        const slip = dot7(kt, qd);
+        const anT = dot7(kt, solveLinear(mass, kt));
+        if (anT === 0) continue;
+        const cap = MU * (pn[ci] ?? 0);
+        const wanted = -(slip / anT);
+        const old = pt[ci] ?? 0;
+        const next = Math.max(-cap, Math.min(cap, old + wanted));
+        const applied = next - old;
+        pt[ci] = next;
+        if (applied !== 0) this.addImpulse(mass, qd, kt, applied);
+      }
+      this.solveSuspensionLimits(mass, q, qd);
+    }
+  }
+
+  // Travel stops as one sided velocity constraints; impulses carry frame load through mass matrix.
+  private solveSuspensionLimits(mass: number[][], q: readonly number[], qd: number[]): void {
+    for (const wheel of [0, 1] as const) {
+      const slot = 3 + wheel;
+      const low = FREE_LENGTHS[wheel] - TRAVEL;
+      const high = FREE_LENGTHS[wheel];
+      const unit = new Array<number>(7).fill(0);
+      unit[slot] = 1;
+      const aInv = numAt(solveLinear(mass, unit), slot);
+      if (aInv <= 1e-12) continue;
+      const len = numAt(q, slot);
+      const rate = numAt(qd, slot);
+      if (len <= low && rate < 0) {
+        this.addImpulse(mass, qd, unit, -rate / aInv);
+      } else if (len >= high && rate > 0) {
+        const flip = unit.map((value) => -value);
+        this.addImpulse(mass, qd, flip, rate / aInv);
+      }
+    }
+  }
+
+  // Rows of contact normal and tangent at one wheel, with spin coupling. Impulse acts at contact
+  // point, one radius below center; tangent row gains r on frame angle column.
+  private contactRows(contact: Contact, q: readonly number[]): [number[], number[]] {
+    const wheel = contact.wheel;
+    const anchor = ANCHORS[wheel];
+    const len = numAt(q, 3 + wheel);
+    const rd = rot([anchor[0] + len * AXES[wheel][0], anchor[1] + len * AXES[wheel][1]], numAt(q, 2));
+    const ru = rot(AXES[wheel], numAt(q, 2));
+    const nx = contact.nx;
+    const ny = contact.ny;
+    const tx = ny;
+    const ty = -nx;
+    const kn: number[] = new Array<number>(7).fill(0);
+    const kt: number[] = new Array<number>(7).fill(0);
+    kn[0] = nx;
+    kn[1] = ny;
+    kn[2] = nx * -rd[1] + ny * rd[0];
+    kn[3 + wheel] = nx * ru[0] + ny * ru[1];
+    kt[0] = tx;
+    kt[1] = ty;
+    kt[2] = tx * -rd[1] + ty * rd[0] + RAD;
+    kt[3 + wheel] = tx * ru[0] + ty * ru[1];
+    kt[5 + wheel] = -RAD;
+    return [kn, kt];
+  }
+
+  private addImpulse(mass: number[][], qd: number[], row: readonly number[], lambda: number): void {
+    const delta = solveLinear(
+      mass,
+      row.map((value) => value * lambda),
+    );
+    for (let i = 0; i < 7; i++) qd[i] = (qd[i] ?? 0) + (delta[i] ?? 0);
+  }
+
+  // Deep overlaps mean tunneling; direct push recovers them. Velocity solver owns shallow overlap.
+  private projectPositions(q: number[]): void {
+    for (let iter = 0; iter < POSITION_ITERATIONS; iter++) {
+      const contacts = this.findContacts(q).filter((contact) => contact.pen > DEEP_PEN);
+      if (contacts.length === 0) break;
+      const mass = this.massMatrix(q);
+      for (const contact of contacts) {
+        const [kn] = this.contactRows(contact, q);
+        const an = dot7(kn, solveLinear(mass, kn));
+        if (an <= 0) continue;
+        const lambda = (contact.pen - SLOP) / an;
+        if (lambda <= 0) continue;
+        const delta = solveLinear(
+          mass,
+          kn.map((value) => value * lambda),
+        );
+        for (let i = 0; i < 7; i++) q[i] = (q[i] ?? 0) + (delta[i] ?? 0);
+      }
+    }
+  }
+
+  // Hard ceiling on stroke position and inward rate, safety net after projection.
+  private clampSuspension(q: number[], qd: number[]): void {
+    for (const wheel of [0, 1] as const) {
+      const low = FREE_LENGTHS[wheel] - TRAVEL;
+      const high = FREE_LENGTHS[wheel];
+      const len = q[3 + wheel] ?? 0;
+      if (len < low) {
+        q[3 + wheel] = low;
+        if ((qd[3 + wheel] ?? 0) < 0) qd[3 + wheel] = 0;
+      } else if (len > high) {
+        q[3 + wheel] = high;
+        if ((qd[3 + wheel] ?? 0) > 0) qd[3 + wheel] = 0;
+      }
+    }
+  }
+}

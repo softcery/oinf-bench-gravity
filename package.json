@@ -13,6 +13,7 @@
     "typecheck": "tsc",
     "lint": "biome check && tsc",
     "lint:fix": "biome check --write",
+    "test": "node scripts/physics-tests.mjs",
     "format": "biome format --write",
     "agent": "pi --agent-dir .pi/agent --no-context-files --append-system-prompt AGENTS.md"
   },
