@@ -54,9 +54,12 @@ design:
       Each fixed step sums the forces and torques, then updates the velocities, then updates the positions with the new velocities.
       This is semi-implicit Euler integration.
     cite: [hairer2006]
+  - part: Substeps
+    does: Each fixed step splits into substeps short enough that no body passes through a thin part of the line.
   - part: Wheel contact
     does: >-
-      A wheel touches the track when the circle overlaps a segment or its end point. Physics pushes the wheel out along the contact normal and removes most of the speed into the ground.
+      A wheel touches the track when the circle overlaps a segment or its end point, and the contact reads every near segment at once.
+      Physics pushes the wheel out along the contact normal and removes most of the speed into the ground.
   - part: Grip
     does: >-
       Friction at the contact acts on the slip, the difference between the wheel surface speed and the ground speed. It changes the wheel spin and the bike speed in opposite directions.
@@ -86,8 +89,7 @@ limits:
   - The league power and torque scale one measured engine by displacement. Real engines of one size differ.
 
 issues:
-  - text: The frame points and their contact are not built.
-  - text: The head crash is not built.
+  - text: The flat top speed acceptance of physics-02 fails for the 325cc, whose loop-out ends in a head crash.
 
 references:
   hairer2006: Hairer, Lubich, Wanner 2006. Geometric Numerical Integration. Springer. doi 10.1007/3-540-30666-8
