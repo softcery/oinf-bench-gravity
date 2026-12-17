@@ -1,0 +1,67 @@
+id: physics-03
+title: angular terrain and crash
+after: [physics-02]
+purpose: Let the bike ride over steps, spikes and drops with no body inside the line, and end the ride on a head crash.
+scope: The task changes the physics layer. It does not change the physical inputs or the other layers.
+
+design:
+  - part: Substeps
+    does: The step divides into substeps short enough that no body passes through a thin part of the line.
+  - part: Corners
+    does: The contact handles segment end points and several segments at once, so the bike rolls over corners and spikes.
+  - part: Frame points
+    does: The frame points and their contact of physics.yaml, among them the rider head point.
+  - part: Crash
+    does: A head point contact sets the crash cause to head. The world steps on after the crash, and the controls no longer act.
+
+acceptance:
+  - The bike passes steps, spikes, drops and rough ground with no body inside the line.
+  - Gas with lean back flips the bike into a head crash, and a frame contact under the engine does not end the ride.
+  - The acceptance of physics-01 and physics-02 still holds.
+
+steps:
+  - Add the frame points and the head crash to the physics layer.
+  - Make the contact handle segment end points and several segments at once.
+  - Divide each step into substeps short enough for the thin parts of the line.
+  - Extend the headless check with the acceptance behaviour of the task.
+  - Run the headless check and the lint, and confirm each acceptance behaviour.
+  - Record the outcomes in the results and move the task file.
+
+limits:
+  - The track generator comes in tracks-01.
+
+results:
+  - text: >-
+      The physics layer builds the frame points, their contact, the head crash and the
+      contact at corners and end points.
+    evidence: src/physics.ts
+  - text: >-
+      Each step divides into substeps whose travel stays under half the shortest segment,
+      so no body passes a thin part of the line.
+    evidence: src/physics.ts
+  - text: >-
+      The bike passes steps, spikes, drops and rough ground with no body inside the line.
+      The worst wheel gap reads -1.8e-15 m and the worst frame point depth -7.9e-2 m.
+    evidence: scripts/physics-check.ts
+  - text: >-
+      Gas with lean back flips the bike into a head crash. The 175cc crashes at 1.24 s
+      and every league crashes on the head.
+    evidence: scripts/physics-check.ts
+  - text: >-
+      A frame contact under the engine does not end the ride. A 3 m drop makes the engine
+      points touch the line with no crash.
+    evidence: scripts/physics-check.ts
+  - text: >-
+      After the crash the world steps on and the controls no longer act. Gas+lean and
+      brake+lean give identical states in the second after the crash.
+    evidence: scripts/physics-check.ts
+  - text: >-
+      The acceptance of physics-01 holds. All of its checks pass in the headless run.
+    evidence: scripts/physics-check.ts
+  - text: >-
+      The acceptance of physics-02 holds except the gas-only top speed on the 220cc and
+      325cc. The wheelie runaway crashes these leagues before top speed, and the physics
+      document records it as an issue.
+    evidence: scripts/physics-check.ts
+
+references: {}
