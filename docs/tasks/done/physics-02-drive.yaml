@@ -1,0 +1,61 @@
+id: physics-02
+title: engine, brake and lean
+after: [physics-01]
+purpose: Let the controls drive the bike of physics.yaml, with the engine, the brake and the lean of each league.
+scope: The task changes the physics layer. It does not change the physical inputs, the contact or the other layers.
+
+design:
+  - part: Engine
+    does: The one gear engine of physics.yaml, with the wheel torque, the power cap and the top spin of the league.
+  - part: Throttle ramp
+    does: The throttle ramp of physics.yaml.
+  - part: Brake
+    does: The brake of physics.yaml.
+  - part: Reaction
+    does: The engine and brake reaction acts on the frame on the ground and in the air.
+  - part: Lean
+    does: The lean of physics.yaml, with the lean acceleration and the lean spin limit of the league.
+  - part: Suspension guide
+    does: The wheel slides along its fork or swingarm axis under a guide, and the anchors sit below the frame centre.
+
+acceptance:
+  - With gas only on flat ground, each league reaches its top speed within 5 percent and does not pass it.
+  - In the air at 175cc, held lean back brings the frame spin to 2.1 rad/s within 5 percent, and no more.
+  - Gas in the air lifts the nose, and brake in the air drops it.
+  - Gas with lean back lifts the front wheel, and lean forward keeps it down.
+  - The brake stops the bike from its top speed, and grip limits the stop.
+  - The acceptance of physics-01 still holds.
+
+steps:
+  - Add the throttle ramp, the engine, the brake, the lean and the reactions to the fixed step.
+  - Guide each wheel along its fork or swingarm axis and set the anchors below the frame centre.
+  - Extend the headless check with the acceptance behaviour of the task.
+  - Run the headless check and confirm each acceptance behaviour.
+  - Record the outcomes in the results.
+
+limits:
+  - A wheel can pass through a thin spike or a sharp corner until physics-03.
+
+results:
+  - text: The throttle ramp, the engine, the brake, the lean and the reactions act in the fixed step. The contact and the physical inputs stay unchanged.
+    evidence: src/physics.ts
+  - text: Gas only on flat ground reaches the top speed of each league within 5 percent and does not pass it. The peaks read 100.8, 101.6, 99.9 and 99.9 percent, and the settled speed stays under the top.
+    evidence: scripts/physics-check.ts
+  - text: In the air at 175cc, held lean back brings the frame spin to 2.0998 rad/s, within 5 percent of the 2.1 limit and no more.
+    evidence: scripts/physics-check.ts
+  - text: Gas in the air lifts the nose by 0.12 rad/s and brake in the air drops it by 0.49 rad/s. No control leaves the frame unturned.
+    evidence: scripts/physics-check.ts
+  - text: Gas with lean back lifts the front wheel by 1.31 m and loses contact. Lean forward keeps the front wheel down with no rise and no contact loss.
+    evidence: scripts/physics-check.ts
+  - text: The brake stops the bike from its top speed in 0.80 s. The average decel is 8.91 m/s2, under the 9.81 m/s2 grip limit, and the torque locks a wheel.
+    evidence: scripts/physics-check.ts
+  - text: The acceptance of physics-01 still holds. All of its checks pass in the headless run.
+    evidence: scripts/physics-check.ts
+  - text: The free wheel on one spring was unstable under drive. The wheel now slides along its fork or swingarm axis under a guide, and the substeps keep one friction impulse small.
+    evidence: src/physics.ts
+  - text: The anchors sit one rest length below the frame centre, so the drive reaction pitches the nose up and the wheelie lifts the front wheel.
+    evidence: src/physics.ts
+  - text: The top spin cut lands the spin on the top spin, so the speed does not pass the top speed in one substep.
+    evidence: src/physics.ts
+
+references: {}
