@@ -1,0 +1,58 @@
+id: physics-03
+title: angular terrain and crash
+after: [physics-02]
+purpose: Let the bike ride over steps, spikes and drops with no body inside the line, and end the ride on a head crash.
+scope: The task changes the physics layer. It does not change the physical inputs or the other layers.
+
+design:
+  - part: Substeps
+    does: The step divides into substeps short enough that no body passes through a thin part of the line.
+  - part: Corners
+    does: The contact handles segment end points and several segments at once, so the bike rolls over corners and spikes.
+  - part: Frame points
+    does: The frame points and their contact of physics.yaml, among them the rider head point.
+  - part: Crash
+    does: A head point contact sets the crash cause to head. The world steps on after the crash, and the controls no longer act.
+
+acceptance:
+  - The bike passes steps, spikes, drops and rough ground with no body inside the line.
+  - Gas with lean back flips the bike into a head crash, and a frame contact under the engine does not end the ride.
+  - The acceptance of physics-01 and physics-02 still holds.
+
+steps:
+  - Add the derived frame points, the rider head and the engine sump points, to the physical inputs.
+  - Split each fixed step into substeps bounded by body speed and spin.
+  - Resolve every segment and end point overlapping a body, in two passes.
+  - Place contact resolution after the rail and travel snaps, so each substep ends outside the line.
+  - Share the grip impulse across substeps, so traction per step holds at any count.
+  - Collide the frame points with the track, with friction and no spin.
+  - End the ride on a head touch, and ignore the controls after it.
+  - Extend the headless check with the acceptances of this task.
+  - Record outcomes in the domain documents and in this task.
+
+limits:
+  - The track generator comes in tracks-01.
+
+results:
+  - text: The world splits each step into substeps bounded by linear travel and spin sweep, under one centimetre per substep.
+    evidence: src/physics.ts
+  - text: Contact resolves every overlapping segment and end point at once, in two passes, so corners and spikes push from all sides.
+  - text: Contact resolution follows the rail and travel snaps, so each substep ends with no body inside the line.
+  - text: A contact across the line pushes the body back to the open side, out by the radius, and never sucks it in.
+  - text: The grip impulse scales with the substep share, so traction per step stays constant at any substep count.
+  - text: The frame carries a head point and three engine sump points, derived in the physical inputs.
+    evidence: src/bike-inputs.ts
+  - text: Each frame point reports its touching state in the bike view, as each wheel reports onGround.
+  - text: A frame point contact turns and slows the frame through friction impulses and never ends the ride.
+  - text: Only a head point contact ends the ride, with cause head; the world steps on and the controls stop acting.
+  - text: Gas alone passes a step, a spike row, a pit and rough ground with zero measurable overlap.
+    evidence: scripts/physics-check.mjs
+  - text: Six seeded angular tracks hold every body outside the line over 20 s rides at all four leagues.
+  - text: Gas with lean back at 325cc flips the bike into a head crash at 0.99 s on flat ground.
+  - text: An engine point touches the track after a step-down landing, and the ride goes on without a crash.
+  - text: Two identical runs stay equal after the crash under different controls, so the controls no longer act.
+  - text: The physics-01 and physics-02 acceptances still pass in the headless check.
+  - text: Only 325cc holds a flat-ground flip; 175cc and 220cc lift the front wheel only while accelerating.
+  - text: Doc lint, code lint and the checks pass on all changed files.
+
+references: {}

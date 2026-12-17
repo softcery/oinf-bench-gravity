@@ -85,9 +85,9 @@ limits:
   - The engine has one gear, with no clutch and no gear change.
   - The league power and torque scale one measured engine by displacement. Real engines of one size differ.
   - The 100cc league does not have the torque to lift the front wheel under gas with the 75 kg rider.
+  - Only the 325cc league holds a gas flip long enough to reach the head on flat ground.
 
-issues:
-  - text: The code does not build substeps, corner contact, the frame points or the crash.
+issues: []
 
 references:
   hairer2006: Hairer, Lubich, Wanner 2006. Geometric Numerical Integration. Springer. doi 10.1007/3-540-30666-8

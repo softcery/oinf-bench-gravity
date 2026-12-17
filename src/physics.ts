@@ -13,6 +13,15 @@ import {
 
 export const STEP_SECONDS = 1 / 240;
 const THROTTLE_RAMP_SECONDS = 0.2;
+// Controls after a crash. Frozen, so one object serves every gated call.
+const NO_CONTROLS: Controls = Object.freeze({ throttle: 0, lean: 0 });
+// Substeps keep body motion under one centimetre, so no body crosses a thin part.
+const SUBSTEP_MOVE_LIMIT_M = 0.01;
+const SUBSTEP_MAX = 64;
+// Farthest body part from frame centre, for spin share of reach.
+const BODY_REACH_M = 1.2;
+// Frame point acts as small circle: wheel test at small radius.
+export const FRAME_POINT_RADIUS_M = 0.02;
 
 export interface TrackPoint {
   x: number;
@@ -20,6 +29,9 @@ export interface TrackPoint {
 }
 
 export type AxisValue = -1 | 0 | 1;
+
+// Only one cause ends a ride by contact.
+export type CrashCause = 'head';
 
 export interface Controls {
   throttle: AxisValue;
@@ -34,10 +46,18 @@ export interface WheelView {
   onGround: boolean;
 }
 
+export interface PointView {
+  x: number;
+  y: number;
+  // True while the point overlaps the track, as at a wheel.
+  touching: boolean;
+}
+
 export interface BikeView {
   frame: { x: number; y: number; angle: number; vx: number; vy: number; omega: number };
   rear: WheelView;
   front: WheelView;
+  points: readonly PointView[];
 }
 
 export interface WorldOptions {
@@ -53,6 +73,7 @@ export interface World {
   readonly league: LeagueValues;
   step(controls: Controls): void;
   getBike(): BikeView;
+  getCrashCause(): CrashCause | null;
 }
 
 interface WheelState {
@@ -103,10 +124,14 @@ interface Contact {
   nx: number;
   ny: number;
   depth: number;
+  qx: number;
+  qy: number;
 }
 
-function findContact(line: readonly TrackPoint[], cx: number, cy: number, radius: number): Contact | null {
-  let best: Contact | null = null;
+// Every segment and end point overlapping one circle, so corners and spikes
+// push body out from all sides. Two segments sharing one end point count once.
+function collectContacts(line: readonly TrackPoint[], cx: number, cy: number, radius: number): Contact[] {
+  const contacts: Contact[] = [];
   let lo = 0;
   let hi = line.length - 1;
   while (lo < hi) {
@@ -135,9 +160,22 @@ function findContact(line: readonly TrackPoint[], cx: number, cy: number, radius
     if (dist >= radius) continue;
     let nx: number;
     let ny: number;
+    let depth: number;
     if (dist > 1e-9) {
       nx = ox / dist;
       ny = oy / dist;
+      depth = radius - dist;
+      // An inner projection across the line would flip the radial normal into
+      // the solid side. Push back to the open side, out by the radius.
+      if (t > 0 && t < 1) {
+        const invLen = 1 / Math.sqrt(lenSq);
+        const side = (ox * -dy + oy * dx) * invLen;
+        if (side < 0) {
+          nx = -dy * invLen;
+          ny = dx * invLen;
+          depth = radius - side;
+        }
+      }
     } else {
       const inv = 1 / Math.sqrt(lenSq || 1);
       nx = -dy * inv;
@@ -146,11 +184,14 @@ function findContact(line: readonly TrackPoint[], cx: number, cy: number, radius
         nx = -nx;
         ny = -ny;
       }
+      depth = radius;
     }
-    const depth = radius - dist;
-    if (!best || depth > best.depth) best = { nx, ny, depth };
+    // Two segments that meet at one end point clamp to that point. Count it once.
+    const seen = contacts.some((c) => Math.abs(c.qx - qx) < 1e-9 && Math.abs(c.qy - qy) < 1e-9);
+    if (seen) continue;
+    contacts.push({ nx, ny, depth, qx, qy });
   }
-  return best;
+  return contacts;
 }
 
 export function createWorld(options: WorldOptions): World {
@@ -171,6 +212,9 @@ export function createWorld(options: WorldOptions): World {
   const springRate = derived.springRateNm;
   const damper = derived.damperNsPerM;
   const rrCoef = derived.rollingResistCoef;
+  const framePoints = derived.framePoints;
+  // A head contact sets this once. The world steps on after it.
+  let crashCause: CrashCause | null = null;
   // One gear cuts engine above league top spin.
   const topSpin = league.topSpeedKmh / 3.6 / radius;
   // Brake torque matches the static grip limit; more torque only locks the wheel.
@@ -212,9 +256,25 @@ export function createWorld(options: WorldOptions): World {
   const rear = makeWheel(-1);
   const front = makeWheel(1);
   const wheels = [rear, front];
+  // Touching state of each frame point, from the latest substep.
+  const pointTouching = framePoints.map(() => false);
 
-  function step(controls: Controls): void {
-    const dt = STEP_SECONDS;
+  function step(given: Controls): void {
+    // Split step into substeps short enough that no body crosses a thin part.
+    const linear = Math.max(
+      Math.hypot(frame.vx, frame.vy),
+      Math.hypot(rear.vx, rear.vy),
+      Math.hypot(front.vx, front.vy),
+    );
+    // Linear travel plus spin sweep of farthest point, per step.
+    const reach = (linear + Math.abs(frame.omega) * BODY_REACH_M) * STEP_SECONDS;
+    const count = Math.min(SUBSTEP_MAX, Math.max(1, Math.ceil(reach / SUBSTEP_MOVE_LIMIT_M)));
+    const dt = STEP_SECONDS / count;
+    // Head touch gates controls from its substep onward.
+    for (let i = 0; i < count; i++) subStep(dt, crashCause === null ? given : NO_CONTROLS);
+  }
+
+  function subStep(dt: number, controls: Controls): void {
     // Sum forces and torques, then update velocities, then positions. Semi-implicit Euler.
     let fx = 0;
     let fy = -frame.mass * gravity;
@@ -307,36 +367,6 @@ export function createWorld(options: WorldOptions): World {
       const ux = sinNow;
       const uy = -cosNow;
 
-      const contact = findContact(line, w.x, w.y, radius);
-      if (!contact) {
-        w.onGround = false;
-        w.normalLoadN = 0;
-      } else {
-        w.onGround = true;
-        const normalVel = w.vx * contact.nx + w.vy * contact.ny;
-        let normalImpulse = 0;
-        if (normalVel < 0) {
-          normalImpulse = -normalVel * wheelMass;
-          w.vx += (normalImpulse / wheelMass) * contact.nx;
-          w.vy += (normalImpulse / wheelMass) * contact.ny;
-        }
-        w.normalLoadN = normalImpulse / dt;
-        w.x += contact.nx * contact.depth;
-        w.y += contact.ny * contact.depth;
-        // Grip acts on slip, under friction limit.
-        const tx = contact.ny;
-        const ty = -contact.nx;
-        const slip = w.vx * tx + w.vy * ty - w.spinRate * radius;
-        const tangentMass = 1 / (1 / wheelMass + (radius * radius) / wheelInertia);
-        let tangentImpulse = -slip * tangentMass;
-        const gripLimit = spec.tyreFriction * normalImpulse;
-        if (tangentImpulse > gripLimit) tangentImpulse = gripLimit;
-        if (tangentImpulse < -gripLimit) tangentImpulse = -gripLimit;
-        w.vx += (tangentImpulse / wheelMass) * tx;
-        w.vy += (tangentImpulse / wheelMass) * ty;
-        w.spinRate += (-tangentImpulse * radius) / wheelInertia;
-      }
-
       // Rail holds wheel on axis; reaction moves and turns frame.
       const perpX = -uy;
       const perpY = ux;
@@ -372,6 +402,105 @@ export function createWorld(options: WorldOptions): World {
       len = Math.min(travel, Math.max(0, len));
       w.x = anchorX + len * ux;
       w.y = anchorY + len * uy;
+      // Two passes settle a wheel that touches several segments at once.
+      // The load sums over passes, so a resting wheel keeps its share.
+      let grounded = false;
+      let normalImpulse = 0;
+      let tx = 0;
+      let ty = 0;
+      for (let pass = 0; pass < 2; pass++) {
+        const contacts = collectContacts(line, w.x, w.y, radius);
+        if (!contacts.length) break;
+        grounded = true;
+        for (const c of contacts) {
+          const normalVel = w.vx * c.nx + w.vy * c.ny;
+          if (normalVel < 0) {
+            const impulse = -normalVel * wheelMass;
+            w.vx += (impulse / wheelMass) * c.nx;
+            w.vy += (impulse / wheelMass) * c.ny;
+            normalImpulse += impulse;
+          }
+          w.x += c.nx * c.depth;
+          w.y += c.ny * c.depth;
+        }
+        const first = contacts[0];
+        if (first) {
+          tx = first.ny;
+          ty = -first.nx;
+        }
+      }
+      w.onGround = grounded;
+      w.normalLoadN = grounded ? normalImpulse / dt : 0;
+      if (grounded) {
+        // Grip acts on slip, under friction limit of normal impulse. Substep takes
+        // its share of matching impulse, so grip per step holds at any count.
+        const slip = w.vx * tx + w.vy * ty - w.spinRate * radius;
+        const tangentMass = 1 / (1 / wheelMass + (radius * radius) / wheelInertia);
+        let tangentImpulse = -slip * tangentMass * (dt / STEP_SECONDS);
+        const gripLimit = spec.tyreFriction * normalImpulse;
+        if (tangentImpulse > gripLimit) tangentImpulse = gripLimit;
+        if (tangentImpulse < -gripLimit) tangentImpulse = -gripLimit;
+        w.vx += (tangentImpulse / wheelMass) * tx;
+        w.vy += (tangentImpulse / wheelMass) * ty;
+        w.spinRate += (-tangentImpulse * radius) / wheelInertia;
+      }
+    }
+
+    // Frame points collide like wheels, with no spin. Touch turns and slows frame;
+    // only head touch ends ride.
+    const cosP = Math.cos(frame.angle);
+    const sinP = Math.sin(frame.angle);
+    for (let pi = 0; pi < framePoints.length; pi++) {
+      const fp = framePoints[pi];
+      if (!fp) continue;
+      const rx = fp.x * cosP - fp.y * sinP;
+      const ry = fp.x * sinP + fp.y * cosP;
+      let touched = false;
+      let impulseSum = 0;
+      let lastNx = 0;
+      let lastNy = 0;
+      for (let pass = 0; pass < 2; pass++) {
+        const contacts = collectContacts(line, frame.x + rx, frame.y + ry, FRAME_POINT_RADIUS_M);
+        if (!contacts.length) break;
+        touched = true;
+        for (const c of contacts) {
+          const pointVx = frame.vx - frame.omega * ry;
+          const pointVy = frame.vy + frame.omega * rx;
+          const normalVel = pointVx * c.nx + pointVy * c.ny;
+          if (normalVel < 0) {
+            const cross = rx * c.ny - ry * c.nx;
+            const kNorm = 1 / (1 / frame.mass + (cross * cross) / frame.inertia);
+            const impulse = -normalVel * kNorm;
+            frame.vx += (impulse / frame.mass) * c.nx;
+            frame.vy += (impulse / frame.mass) * c.ny;
+            frame.omega += (impulse * cross) / frame.inertia;
+            impulseSum += impulse;
+          }
+          frame.x += c.nx * c.depth;
+          frame.y += c.ny * c.depth;
+          lastNx = c.nx;
+          lastNy = c.ny;
+        }
+      }
+      pointTouching[pi] = touched;
+      if (!touched) continue;
+      if (fp.role === 'head') crashCause = 'head';
+      // Point friction slows and turns frame.
+      const pointVx = frame.vx - frame.omega * ry;
+      const pointVy = frame.vy + frame.omega * rx;
+      const tx = lastNy;
+      const ty = -lastNx;
+      const slip = pointVx * tx + pointVy * ty;
+      const crossT = rx * ty - ry * tx;
+      const kTan = 1 / (1 / frame.mass + (crossT * crossT) / frame.inertia);
+      // As at wheels, substep takes share of matching impulse.
+      let tangentImpulse = -slip * kTan * (dt / STEP_SECONDS);
+      const gripLimit = spec.tyreFriction * impulseSum;
+      if (tangentImpulse > gripLimit) tangentImpulse = gripLimit;
+      if (tangentImpulse < -gripLimit) tangentImpulse = -gripLimit;
+      frame.vx += (tangentImpulse / frame.mass) * tx;
+      frame.vy += (tangentImpulse / frame.mass) * ty;
+      frame.omega += (tangentImpulse * crossT) / frame.inertia;
     }
   }
 
@@ -380,12 +509,19 @@ export function createWorld(options: WorldOptions): World {
   }
 
   function getBike(): BikeView {
+    const cos = Math.cos(frame.angle);
+    const sin = Math.sin(frame.angle);
     return {
       frame: { x: frame.x, y: frame.y, angle: frame.angle, vx: frame.vx, vy: frame.vy, omega: frame.omega },
       rear: wheelView(rear),
       front: wheelView(front),
+      points: framePoints.map((fp, i) => ({
+        x: frame.x + fp.x * cos - fp.y * sin,
+        y: frame.y + fp.x * sin + fp.y * cos,
+        touching: pointTouching[i] === true,
+      })),
     };
   }
 
-  return { stepSeconds: STEP_SECONDS, league, step, getBike };
+  return { stepSeconds: STEP_SECONDS, league, step, getBike, getCrashCause: () => crashCause };
 }
