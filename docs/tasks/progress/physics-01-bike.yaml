@@ -28,12 +28,36 @@ acceptance:
   - Dropped from 0.5 m onto the line, the bike comes to rest with one bounce at most.
   - Pushed to 5 m/s on the line, the bike rolls on for 3 s or more and slows to a stop.
 
-steps: []
+steps:
+  - Move this file into progress.
+  - Add the physical inputs, the sourced values, the derived inputs and the league table.
+  - Add the world, the bike, the track line, the contact, the grip and the integration.
+  - Add the headless check of the acceptance, and fix the model until every check passes.
+  - Run the lint, the checks and the review pass.
 
 limits:
   - The controls do not act until physics-02.
   - A wheel can pass through a thin spike or a sharp corner until physics-03.
 
-results: []
+results:
+  - text: The physical inputs hold the sourced values unchanged; each derived input is a formula over them.
+    evidence: src/physics-inputs.ts
+  - text: At rest with the rider, each spring sags one third of the travel, within one percent.
+    evidence: scripts/physics-check.mjs
+  - text: Dropped from 0.5 m, the bike rests with no bounce, and the compression stays within travel.
+    evidence: scripts/physics-check.mjs
+  - text: Pushed to 5 m/s, the bike rolls 65 m and stops after 26 s at 0.19 m/s2.
+    evidence: scripts/physics-check.mjs
+  - text: The suspension axes act vertical at rest; the fork rake and the swingarm angle add pitch coupling the flat line does not exercise.
+    evidence: src/physics.ts
+  - text: Contact and the axis constraint solve in four passes per step; the fixed step is 1/240 s.
+    evidence: src/physics.ts
+  - text: The rolling resistance impulse cannot reverse a spin, so the bike stops at rest, not at a creep.
+    evidence: src/physics.ts
+  - text: The controls pass into each step and act on nothing until physics-02; a check confirms this.
+    evidence: scripts/physics-check.mjs
+  - text: The comment budget now skips the uv cache folder, which git already ignores.
+    evidence: scripts/comment-budget.py
+  - text: The container has no git, so this file stays in progress for the merge.
 
 references: {}
