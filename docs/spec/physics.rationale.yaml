@@ -44,12 +44,19 @@ decisions:
         reason: Makers do not publish the power of trials bikes. One dyno run is the only published measurement.
     sources: [dirtrider2020, gd2004]
   - decision: The model of the bike
-    chosen: One rigid frame body and two wheel point masses, each joined to the frame by a spring and a damper.
+    chosen: One rigid frame body and two wheel point masses. Each wheel joins to the frame by a spring and a damper and slides along its fork or swingarm axis.
     rejected:
       - option: A truss of point masses joined by springs, as in the original game
         reason: The frame bends, and stiff frame springs need very small steps and shake. That breaks the invariant that the frame shape never changes.
       - option: One rigid body for the whole bike
         reason: The bike has no suspension, so each landing gives a hard bounce. The wheelie and the landing lose their feel.
+      - option: A free wheel on one spring to its anchor, with no axis guide
+        reason: A compressed spring pushes the wheel away from its anchor. Friction impulses then fling the wheel and the suspension geometry collapses.
+  - decision: Where the suspension anchors sit
+    chosen: One rest length below the frame centre, so rider and engine sit above the wheels.
+    rejected:
+      - option: Anchors above the frame centre
+        reason: The drive reaction then pitches the nose down and the front wheel does not lift.
   - decision: The grip model
     chosen: Friction on the slip, limited by the friction coefficient times the normal impulse.
     rejected:
@@ -58,18 +65,25 @@ decisions:
       - option: No slip, the wheel rolls without sliding
         reason: The engine then sets the bike speed through the spin, which is a target speed. That breaks the invariant that each motion comes from a force.
   - decision: How lean turns the bike
-    chosen: An arcade torque on the frame that gives the lean acceleration of the league and falls to zero at the lean spin limit.
+    chosen: An arcade torque on the frame. It gives the whole bike the lean acceleration of the league about the rear contact, the wheelie pivot. It falls to zero at the lean spin limit.
     rejected:
       - option: A shift of the rider mass only, as on a real bike
         reason: A mass shift in the air does not turn the bike, so the player loses control of the landing angle.
       - option: A constant torque
         reason: A held key then spins the bike faster and faster. The original game stops the lean push at a spin limit.
+      - option: A torque sized by the frame inertia alone
+        reason: The sourced torques then fall short of the gravity moment at 1G and the front wheel never lifts.
     sources: [gd2004]
   - decision: The engine and brake reaction
     chosen: The reaction torque acts on the frame at each moment, on the ground and in the air.
     rejected:
       - option: The reaction acts only while the rear wheel touches the ground
         reason: A real bike pitches up on gas and down on brake in the air. Removing it breaks the real model with no gain.
+  - decision: The brake torque
+    chosen: The brake torque equals the wheel torque of the league, so the brake can lock a wheel at any spin the engine reaches.
+    rejected:
+      - option: A brake torque weaker than the wheel torque
+        reason: A weaker brake cannot lock a wheel at top spin, so the stop stays torque limited instead of grip limited.
   - decision: The throttle
     chosen: A ramp of 0.2 s from zero to full torque and back.
     rejected:

@@ -2,7 +2,7 @@
 // node scripts/physics-check.ts
 
 import { bikeInputs, leagues, type League } from '../src/inputs.ts';
-import { World, stepTime, type Controls, type TrackPoint } from '../src/physics.ts';
+import { World, stepTime, anchors, type Controls, type TrackPoint } from '../src/physics.ts';
 
 const ZERO: Controls = { throttle: 0, lean: 0 };
 let failures = 0;
@@ -25,11 +25,11 @@ function leagueByName(name: string): League {
 }
 
 function springSag(world: World, front: boolean): number {
-  const anchorX = front ? bikeInputs.wheelbase / 2 : -bikeInputs.wheelbase / 2;
+  const anchor = front ? anchors.front : anchors.rear;
   const cos = Math.cos(world.frame.angle);
   const sin = Math.sin(world.frame.angle);
-  const ax = world.frame.x + anchorX * cos - bikeInputs.restLength * sin;
-  const ay = world.frame.y + anchorX * sin + bikeInputs.restLength * cos;
+  const ax = world.frame.x + anchor.x * cos - anchor.y * sin;
+  const ay = world.frame.y + anchor.x * sin + anchor.y * cos;
   const wheel = front ? world.front : world.rear;
   return bikeInputs.springFreeLength - Math.hypot(wheel.x - ax, wheel.y - ay);
 }
@@ -129,6 +129,129 @@ for (const [name, power, torque, top, lean, limit] of sourced) {
   }
   check('rolls on for 3 s', speedAt3 > 0.1, `speed at 3 s: ${speedAt3.toFixed(3)} m/s`);
   check('slows to a stop', stopTime > 3, `stop time ${stopTime.toFixed(1)} s`);
+}
+
+// 5. Gas only on flat ground: each league reaches top speed within 5 percent
+// and does not pass it.
+for (const league of leagues) {
+  const world = new World(flatLine(-20, 1200), league, 1);
+  const gas: Controls = { throttle: 1, lean: 0 };
+  let maxSpeed = 0;
+  for (let i = 0; i < 6000; i += 1) {
+    // 30 s, long enough for the speed to settle under the top spin cut.
+    world.step(gas);
+    if (world.frame.vx > maxSpeed) maxSpeed = world.frame.vx;
+  }
+  const pct = (100 * maxSpeed) / league.topSpeedMs;
+  const settledPct = (100 * world.frame.vx) / league.topSpeedMs;
+  check(`${league.name} reaches top speed`, maxSpeed >= 0.95 * league.topSpeedMs, `max ${maxSpeed.toFixed(3)} m/s, ${pct.toFixed(1)}% of top`);
+  check(`${league.name} settles under top speed`, world.frame.vx <= league.topSpeedMs, `settled ${settledPct.toFixed(1)}% of top`);
+  check(`${league.name} does not pass top speed`, maxSpeed <= 1.05 * league.topSpeedMs, `max ${pct.toFixed(1)}%`);
+}
+
+// 6. Air at 175cc: held lean back brings frame spin to lean spin limit
+// within 5 percent, and no more.
+{
+  const league = leagueByName('175cc');
+  const world = new World(flatLine(-20, 1200), league, 1);
+  world.frame.y += 30;
+  world.front.y += 30;
+  world.rear.y += 30;
+  const back: Controls = { throttle: 0, lean: -1 };
+  let maxSpin = 0;
+  let t = 0;
+  let air = true;
+  for (let i = 0; i < 1400 && air; i += 1) {
+    world.step(back);
+    t += stepTime;
+    if (world.front.contact || world.rear.contact) {
+      air = false;
+      break;
+    }
+    if (world.frame.omega > maxSpin) maxSpin = world.frame.omega;
+  }
+  const limit = league.leanSpinLimit;
+  check('air lean reaches the spin limit', maxSpin >= 0.95 * limit, `max spin ${maxSpin.toFixed(4)} rad/s after ${t.toFixed(2)} s, limit ${limit}`);
+  check('air lean holds the spin limit', maxSpin <= limit, `max spin ${maxSpin.toFixed(4)} rad/s, limit ${limit}`);
+}
+
+// 7. Gas in air lifts nose, brake in air drops it. Bike rolls at 5 m/s, drops
+// from 30 m; effect reads at 0.5 s of flight, before landing.
+{
+  const run = (throttle: number): number => {
+    const world = new World(flatLine(-20, 1200), leagueByName('175cc'), 1);
+    const v0 = 5;
+    world.frame.vx = v0;
+    world.front.vx = v0;
+    world.rear.vx = v0;
+    world.front.spin = v0 / bikeInputs.wheelRadius;
+    world.rear.spin = v0 / bikeInputs.wheelRadius;
+    world.frame.y += 30;
+    world.front.y += 30;
+    world.rear.y += 30;
+    const c: Controls = { throttle, lean: 0 };
+    // 0.5 s of flight; the landing falls at about 2.5 s.
+    for (let i = 0; i < 100; i += 1) world.step(c);
+    return world.frame.omega;
+  };
+  const gas = run(1);
+  const brake = run(-1);
+  const none = run(0);
+  check('gas lifts the nose in the air', gas > 0.05, `frame spin ${gas.toFixed(4)} rad/s at 0.5 s`);
+  check('brake drops the nose in the air', brake < -0.05, `frame spin ${brake.toFixed(4)} rad/s at 0.5 s`);
+  check('no control leaves the frame unturned', Math.abs(none) < 0.01, `frame spin ${none.toFixed(4)} rad/s at 0.5 s`);
+}
+
+// 8. Gas with lean back lifts front wheel; lean forward keeps it down. Both
+// run 2 s on flat ground, 175cc, 1G.
+{
+  const run = (lean: number): { maxRise: number; lost: boolean } => {
+    const world = new World(flatLine(-20, 1200), leagueByName('175cc'), 1);
+    const c: Controls = { throttle: 1, lean };
+    const restY = world.front.y;
+    let maxRise = 0;
+    let lost = false;
+    for (let i = 0; i < 400; i += 1) {
+      world.step(c);
+      if (!world.front.contact) lost = true;
+      const rise = world.front.y - restY;
+      if (rise > maxRise) maxRise = rise;
+    }
+    return { maxRise, lost };
+  };
+  const back = run(-1);
+  const forward = run(1);
+  check('gas with lean back lifts the front wheel', back.lost || back.maxRise > 0.05, `rise ${back.maxRise.toFixed(3)} m, contact lost ${back.lost}`);
+  check('lean forward keeps the front wheel down', !forward.lost && forward.maxRise < 0.02, `rise ${forward.maxRise.toFixed(3)} m, contact lost ${forward.lost}`);
+}
+
+// 9. Brake stops bike from top speed; grip limits stop.
+{
+  const world = new World(flatLine(-20, 1200), leagueByName('175cc'), 1);
+  const gas: Controls = { throttle: 1, lean: 0 };
+  const brake: Controls = { throttle: -1, lean: 0 };
+  let t = 0;
+  while (world.frame.vx < 0.95 * world.league.topSpeedMs && t < 30) {
+    world.step(gas);
+    t += stepTime;
+  }
+  const vStart = world.frame.vx;
+  let brakeT = 0;
+  let stopT = -1;
+  let locked = false;
+  while (brakeT < 10) {
+    world.step(brake);
+    brakeT += stepTime;
+    const v = world.frame.vx;
+    if (!locked && Math.abs(world.rear.spin) < 0.5 && v > 1) locked = true;
+    if (stopT < 0 && v < 0.05) stopT = brakeT;
+    if (stopT > 0 && brakeT > stopT + 0.5) break;
+  }
+  const avgDecel = vStart / Math.max(stopT, 0.01);
+  const gripLimit = bikeInputs.tyreFriction * world.gravity;
+  check('brake stops the bike from top speed', stopT > 0 && stopT < 5, `from ${vStart.toFixed(3)} m/s, stop after ${stopT.toFixed(2)} s`);
+  check('grip limits the stop', avgDecel <= gripLimit * 1.05, `avg decel ${avgDecel.toFixed(2)} m/s2, grip limit ${gripLimit.toFixed(2)} m/s2`);
+  check('brake torque can lock a wheel', locked, `rear spin under 0.5 rad/s while moving`);
 }
 
 if (failures === 0) console.log('all checks pass');

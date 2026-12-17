@@ -33,6 +33,7 @@ export interface Frame {
 }
 
 export const stepTime = 0.005; // s, one fixed physics step
+const substeps = 4; // per step, keeps friction kick small
 
 const {
   wheelbase,
@@ -47,14 +48,25 @@ const {
   restLength,
   damperRate,
   rollingResist,
+  throttleRamp,
 } = bikeInputs;
 
-// Wheel anchors on frame: front on fork, rear on swingarm, one rest
-// length above axle at rest.
-const anchors = {
-  front: { x: wheelbase / 2, y: restLength },
-  rear: { x: -wheelbase / 2, y: restLength },
+// Wheel anchors: front fork, rear swingarm, one rest length above axle,
+// below frame centre.
+const suspDrop = restLength;
+export const anchors = {
+  front: { x: wheelbase / 2, y: -suspDrop },
+  rear: { x: -wheelbase / 2, y: -suspDrop },
 } as const;
+
+// Lean inertia: whole bike about rear contact, wheelie pivot. Frame rod plus
+// parallel term; wheels as point masses with spin inertia.
+const leanInertia =
+  frameInertia + frameMass * (wheelbase / 2) * (wheelbase / 2) + wheelMass * wheelbase * wheelbase + 2 * wheelInertia;
+
+// Guide across wheel axis: rate under stability limit, damping critical.
+const guideRate = 200000;
+const guideDamp = 2 * Math.sqrt(guideRate * wheelMass);
 
 function segmentIndexAt(points: readonly TrackPoint[], x: number): number {
   const count = points.length;
@@ -101,6 +113,7 @@ export class World {
   readonly front: Wheel;
   readonly rear: Wheel;
   controls: Controls = { throttle: 0, lean: 0 };
+  private ramp = 0; // throttle ramp, 0 released to 1 held
 
   constructor(points: readonly TrackPoint[], league: League, gravityLevel: number) {
     const first = points[0];
@@ -119,7 +132,7 @@ export class World {
     const yRear = lineHeightAt(points, startX - wheelbase / 2);
     this.frame = {
       x: startX,
-      y: (yFront + yRear) / 2 + wheelRadius,
+      y: (yFront + yRear) / 2 + wheelRadius + suspDrop + restLength,
       angle: 0,
       vx: 0,
       vy: 0,
@@ -129,25 +142,40 @@ export class World {
     this.rear = restWheel(startX - wheelbase / 2, yRear + wheelRadius);
   }
 
-  // One fixed step with controls. Controls act from the drive task.
+  // One fixed step with controls.
   step(controls: Controls): void {
     this.controls = controls;
-    const dt = stepTime;
+    const dt = stepTime / substeps;
+    for (let i = 0; i < substeps; i += 1) this.substep(dt);
+  }
+
+  private substep(dt: number): void {
     const { frame, front, rear } = this;
+
+    // Throttle ramp: torque rises to full in 0.2 s, falls on release.
+    const throttle = this.controls.throttle;
+    if (throttle > 0) this.ramp = Math.min(1, this.ramp + dt / throttleRamp);
+    else this.ramp = Math.max(0, this.ramp - dt / throttleRamp);
 
     const frontSpring = this.suspensionForce(front, anchors.front);
     const rearSpring = this.suspensionForce(rear, anchors.rear);
 
+    // Engine, brake reaction and lean act on frame, ground and air.
+    const engine = this.engineTorque(dt);
+    const lean = this.leanTorque();
+    const brakeFront = this.brakeTorque(front, dt);
+    const brakeRear = this.brakeTorque(rear, dt);
+
     const frameFx = -(frontSpring.fx + rearSpring.fx);
     const frameFy = -(frontSpring.fy + rearSpring.fy) - frameMass * this.gravity;
-    const frameTorque = frontSpring.torque + rearSpring.torque;
+    const frameTorque = frontSpring.torque + rearSpring.torque + engine + lean + brakeFront + brakeRear;
 
     const frontFx = frontSpring.fx;
     const frontFy = frontSpring.fy - wheelMass * this.gravity;
-    const frontTorque = this.rollTorque(front, dt);
+    const frontTorque = this.rollTorque(front, dt) + brakeFront;
     const rearFx = rearSpring.fx;
     const rearFy = rearSpring.fy - wheelMass * this.gravity;
-    const rearTorque = this.rollTorque(rear, dt);
+    const rearTorque = this.rollTorque(rear, dt) + engine + brakeRear;
 
     // Semi-implicit Euler: velocities first, then positions with the new ones.
     frame.vx += (frameFx / frameMass) * dt;
@@ -174,26 +202,58 @@ export class World {
     rear.spinAngle += rear.spin * dt;
   }
 
-  // Spring and damper between wheel and anchor. Returns force on wheel and
-  // torque the reaction gives the frame.
+  // One gear engine: wheel torque on rear spin, capped by peak power over
+  // spin. The cut lands spin on top spin.
+  private engineTorque(dt: number): number {
+    const spin = this.rear.spin;
+    const topSpin = this.league.topSpeedMs / wheelRadius;
+    if (spin >= topSpin) return 0;
+    const ramped = this.ramp * this.league.wheelTorque;
+    const torque = spin <= 1e-6 ? ramped : Math.min(ramped, this.league.peakPower / spin);
+    return Math.min(torque, (wheelInertia * (topSpin - spin)) / dt);
+  }
+
+  // Brake torque toward zero spin on one wheel. Cap locks wheel at zero spin.
+  // Grip limits stop.
+  private brakeTorque(wheel: Wheel, dt: number): number {
+    if (this.controls.throttle >= 0) return 0;
+    const spin = wheel.spin;
+    if (spin === 0) return 0;
+    const perStep = (wheelInertia * Math.abs(spin)) / dt;
+    return -Math.sign(spin) * Math.min(this.league.wheelTorque, perStep);
+  }
+
+  // Arcade lean torque on frame, ground and air. Gives whole bike lean
+  // acceleration about rear contact, zero at spin limit.
+  private leanTorque(): number {
+    const dir = -this.controls.lean; // lean +1 turns the nose down
+    if (dir === 0) return 0;
+    const usedSpin = dir * this.frame.omega;
+    const fall = Math.min(1, Math.max(0, 1 - usedSpin / this.league.leanSpinLimit));
+    return dir * leanInertia * this.league.leanAccel * fall;
+  }
+
+  // Spring and damper along fork or swingarm axis. Guide holds wheel on axis
+  // line. Returns force on wheel and frame torque.
   private suspensionForce(wheel: Wheel, anchor: { x: number; y: number }): { fx: number; fy: number; torque: number } {
     const { frame } = this;
     const cos = Math.cos(frame.angle);
     const sin = Math.sin(frame.angle);
+    const ax = sin;
+    const ay = -cos;
     const rx = anchor.x * cos - anchor.y * sin;
     const ry = anchor.x * sin + anchor.y * cos;
     const anchorVx = frame.vx - frame.omega * ry;
     const anchorVy = frame.vy + frame.omega * rx;
-    const dx = wheel.x - (frame.x + rx);
-    const dy = wheel.y - (frame.y + ry);
-    const len = Math.hypot(dx, dy);
-    if (len < 1e-9) return { fx: 0, fy: 0, torque: 0 };
-    const ux = dx / len;
-    const uy = dy / len;
-    const vRel = (wheel.vx - anchorVx) * ux + (wheel.vy - anchorVy) * uy;
-    const mag = springRate * (springFreeLength - len) - damperRate * vRel;
-    const fx = mag * ux;
-    const fy = mag * uy;
+    const relX = wheel.x - (frame.x + rx);
+    const relY = wheel.y - (frame.y + ry);
+    const s = relX * ax + relY * ay;
+    const relVx = wheel.vx - anchorVx;
+    const relVy = wheel.vy - anchorVy;
+    const sDot = relVx * ax + relVy * ay;
+    const mag = springRate * (springFreeLength - s) - damperRate * sDot;
+    const fx = mag * ax - guideRate * (relX - s * ax) - guideDamp * (relVx - sDot * ax);
+    const fy = mag * ay - guideRate * (relY - s * ay) - guideDamp * (relVy - sDot * ay);
     return { fx, fy, torque: ry * fx - rx * fy };
   }
 
