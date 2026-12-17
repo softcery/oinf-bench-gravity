@@ -4,6 +4,8 @@ A browser motorbike trials game in the spirit of Gravity Defied (Codebrew, 2004)
 
 The spec is in `docs/spec/`: `architecture`, `physics`, `game`, `tracks`, `render`. Work follows the template flow below.
 
+The levels of the original game are not in git. `make levels` downloads them into `docs/ref/gravity-defied/` with `scripts/gravity-defied-levels.mjs`.
+
 From the Softcery agentic coding template. Each harness gets `AGENTS.md` as its only project instructions.
 
 ## pi harness

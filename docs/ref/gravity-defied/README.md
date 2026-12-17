@@ -3,9 +3,10 @@
 The 30 built-in levels of Gravity Defied: 10 per tier, easy, medium and pro.
 
 - Source: `assets/levels.mrg` of https://github.com/evgenyzinoviev/gravitydefied, commit `ee26c95`
-- Licence: GPL-2.0, as the source repository
+- Licence: GPL-2.0, as the source repository. The level design belongs to Codebrew Software.
+- Not in git. `make levels` downloads the file, checks its SHA-256 and writes both files here.
 - `levels.mrg`: the original binary, unchanged
-- `levels.json`: the same levels, decoded
+- `levels.json`: the same levels, decoded, one level per line
 
 ## levels.json
 
