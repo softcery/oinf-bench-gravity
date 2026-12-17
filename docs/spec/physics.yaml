@@ -24,6 +24,10 @@ design:
       100cc has 4.1 kW, 236 N m, 27 km/h, 6.2 rad/s2 and 2.1 rad/s. 175cc has 7.1 kW, 413 N m, 27 km/h, 5.0 rad/s2 and 2.1 rad/s.
       220cc has 9.0 kW, 519 N m, 32 km/h, 7.5 rad/s2 and 2.1 rad/s. 325cc has 13.3 kW, 766 N m, 35 km/h, 12.5 rad/s2 and 8.4 rad/s.
     cite: [dirtrider2020, beta2015, gd2004]
+  - part: World
+    does: >-
+      One world holds the track line and the bike, and it starts with the bike at rest on the line.
+      One call advances one fixed step with the controls. Physics gets the league values and the gravity as inputs.
   - part: Suspension
     does: >-
       Each wheel has an anchor point on the frame. The front anchor slides along the fork axis and the rear anchor along the swingarm axis.
@@ -86,7 +90,7 @@ limits:
   - The league power and torque scale one measured engine by displacement. Real engines of one size differ.
 
 issues:
-  - text: The code does not build the sourced inputs, the gravity level, the leagues and the throttle ramp. It does not build the frame reaction in the air or the lean spin limit.
+  - text: The code does not build the engine, the brake, the lean, the throttle ramp, the frame points or the crash. The frame reaction in the air and the lean spin limit stay unbuilt.
 
 references:
   hairer2006: Hairer, Lubich, Wanner 2006. Geometric Numerical Integration. Springer. doi 10.1007/3-540-30666-8
