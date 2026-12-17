@@ -36,6 +36,10 @@ decisions:
       - option: The random function of the browser
         reason: It takes no seed. That breaks the invariant that the same seed gives the same track.
 
+tests:
+  - test: The largest feature of each kind, alone on the run-in, ridden at 100cc at 0.5G and at 1.5G with gas held.
+    found: Every kind passes with the derived range tops, and no body enters the line.
+
 risks:
   - risk: Two hard features in a row stop the bike.
     effect: The player crashes at a place that cannot be passed. Lower range tops or a longer joining piece fix it.

@@ -48,7 +48,7 @@ limits:
   - The game has no sound.
 
 issues:
-  - text: The physics layer has code. The other layers are unbuilt.
+  - text: The render and shell layers are unbuilt.
 
 references:
   fiedler2004: Fiedler 2004. Fix Your Timestep. Gaffer On Games

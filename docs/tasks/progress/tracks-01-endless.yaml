@@ -1,0 +1,59 @@
+id: tracks-01
+title: endless track generator
+after: [physics-03]
+purpose: Generate one endless angular track from a seed that gets harder with distance, on the curve of the difficulty setting.
+scope: The task builds the tracks layer. It reads the physical inputs and changes no other layer.
+
+design:
+  - part: Generator
+    does: The generator starts from a seed and a difficulty setting with the run-in. It adds features ahead of a given x.
+  - part: Random numbers
+    does: Mulberry32 from the seed, with integer output and points rounded to whole millimetres.
+  - part: Features
+    does: The feature table, the difficulty curves of Easy, Medium and Hard, and the angular shapes of tracks.yaml.
+  - part: Range tops
+    does: The range tops of tracks.yaml, each from the league and gravity pair that limits it most.
+
+acceptance:
+  - Two tracks from one seed and one difficulty setting give the same points.
+  - The track is angular and grows harder with distance. Hard gives larger features earlier than Easy.
+  - Each feature kind is passable alone on 100cc at 0.5G and at 1.5G.
+
+steps:
+  - Add the tracks layer source with the seed, the difficulty curves, the range tops and the feature table.
+  - Build the angular feature shapes and the generator that adds features ahead of a given x.
+  - Add the headless checks for the three acceptances of the task.
+  - Run the checks and the lint, and fix every bug and code smell they raise.
+  - Update the issues of the tracks document and the architecture issue.
+  - Write each outcome into the results.
+
+limits:
+  - A pair of hard features in a row can still stop the bike.
+
+results:
+  - text: The generator starts from a seed and a difficulty setting with the flat run-in, and adds features ahead of the asked x.
+    evidence: src/tracks.ts
+  - text: Mulberry32 from the seed gives integer draws, and points are whole millimetres, so one seed gives one track.
+    evidence: src/tracks.ts
+  - text: The difficulty curves keep Easy below Medium, and Hard starts above Medium and tops out sooner.
+    evidence: src/tracks.ts
+  - text: The feature table lists nine kinds with a minimum difficulty, a weight and ranges that grow with difficulty.
+    evidence: src/tracks.ts
+  - text: Each range top comes from the league and gravity pair that limits it most, over all twenty pairs.
+    evidence: src/tracks.ts
+  - text: Features build from straight segments of uneven length with sudden slope changes, and a short rough piece joins them.
+    evidence: src/tracks.ts
+  - text: The step face stays within the climb top, so the wheel rolls up it and the top transition stays gentle.
+    evidence: src/tracks.ts
+  - text: The ramp landing and the drop bottom flat cover the worst-case flight at every league speed.
+    evidence: src/tracks.ts
+  - text: Two tracks from one seed and one difficulty setting give the same points.
+    evidence: scripts/tracks-check.mjs
+  - text: The track is angular and grows harder with distance, and hard gives larger features earlier than easy.
+    evidence: scripts/tracks-check.mjs
+  - text: Each feature kind is passable alone on 100cc at 0.5G and at 1.5G, and at every other pair, with no body inside the line.
+    evidence: scripts/tracks-check.mjs
+  - text: The tracks document drops its issue, the rationale records the passability test, and the architecture issue names only the unbuilt layers.
+    evidence: docs/spec/tracks.yaml
+
+references: {}
