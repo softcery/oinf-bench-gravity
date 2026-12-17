@@ -1,0 +1,62 @@
+id: tracks-01
+title: endless track generator
+after: [physics-03]
+purpose: Generate one endless angular track from a seed that gets harder with distance, on the curve of the difficulty setting.
+scope: The task builds the tracks layer. It reads the physical inputs and changes no other layer.
+
+design:
+  - part: Generator
+    does: The generator starts from a seed and a difficulty setting with the run-in. It adds features ahead of a given x.
+  - part: Random numbers
+    does: Mulberry32 from the seed, with integer output and points rounded to whole millimetres.
+  - part: Features
+    does: The feature table, the difficulty curves of Easy, Medium and Hard, and the angular shapes of tracks.yaml.
+  - part: Range tops
+    does: The range tops of tracks.yaml, each from the league and gravity pair that limits it most.
+
+acceptance:
+  - Two tracks from one seed and one difficulty setting give the same points.
+  - The track is angular and grows harder with distance. Hard gives larger features earlier than Easy.
+  - Each feature kind is passable alone on 100cc at 0.5G and at 1.5G.
+
+steps:
+  - Build the seeded numbers, difficulty curves, feature table and shapes in the tracks layer.
+  - Derive each range top from physics probes over every league and gravity pair.
+  - Add the generator that appends features ahead of a given x.
+  - Add a headless check covering each acceptance entry.
+  - Fix every finding until all checks pass.
+  - Record outcomes in the task and update changed domain documents.
+
+limits:
+  - A pair of hard features in a row can still stop the bike.
+
+results:
+  - text: Built mulberry32 numbers, three difficulty curves, feature table and nine angular shapes in the tracks layer.
+    evidence: src/tracks.ts
+  - text: The generator grows the line ahead of a given x, with a short rough piece joining each pair of features.
+    evidence: src/tracks.ts
+  - text: Advanced kinds gain weight as difficulty rises, so hard levels pick large features more often.
+    evidence: src/tracks.ts
+  - text: Derived each range top from probes over every league and gravity pair; the limiting pair sets the top.
+    evidence: src/tracks.ts
+  - text: Probes ride a lone feature at cruise speed with the nose held down; gas from rest loops out at 0.5G.
+    evidence: src/tracks.ts
+  - text: Built the headless check; all seven checks pass, covering determinism, shape, world growth, angularity, difficulty growth and lone passability.
+    evidence: scripts/check-tracks-01.mjs
+  - text: Determinism holds. 18 generator pairs give identical points, and distinct seeds give distinct tracks.
+    evidence: scripts/check-tracks-01.mjs
+  - text: Angularity measures 91 percent of nodes past the run-in turning by 3 degrees or more on a medium track.
+    evidence: scripts/check-tracks-01.mjs
+  - text: Difficulty growth holds on six seeds and three curves; Hard leads Easy over the first metres on all six seeds.
+    evidence: scripts/check-tracks-01.mjs
+  - text: Each kind passes alone at its largest drawn size on 100cc at 0.5G and at 1.5G.
+    evidence: scripts/check-tracks-01.mjs
+  - text: Replaced the closed tracks issue; the domain now records no open issue.
+    evidence: docs/spec/tracks.yaml
+  - text: Updated the architecture dependency and issue text for the built tracks layer.
+    evidence: docs/spec/architecture.yaml
+  - text: Fixed two review findings. Probes count steps by the physics step constant, and weighted picks land float residue on the last kind.
+    evidence: src/tracks.ts
+  - text: The task file moved from next to progress; no git command exists in this container.
+
+references: {}
