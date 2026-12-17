@@ -66,5 +66,11 @@ results:
       and derives the tops from each pair.
     evidence: docs/spec/tracks.yaml
   - text: The environment has no git binary, so the task file moved with a plain move instead of git mv.
+  - text: "Audit finding: the feature shapes draw float random values and use transcendental functions, while the spec states integer random numbers. The mm rounding absorbs engine differences."
+    evidence: docs/issues/game.audit.md
+  - text: "Audit finding: the 0.8 margin under each physical limit is not stated in the tracks document. State it in the Range tops part."
+    evidence: docs/issues/game.audit.md
+  - text: "Audit finding: featureLine serves only the headless checks but ships in the tracks module. Mark it check-only or move it."
+    evidence: docs/issues/game.audit.md
 
 references: {}

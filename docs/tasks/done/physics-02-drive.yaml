@@ -57,5 +57,13 @@ results:
     evidence: src/physics.ts
   - text: The top spin cut lands the spin on the top spin, so the speed does not pass the top speed in one substep.
     evidence: src/physics.ts
+  - text: "Audit finding: the engine reaction lifts the front wheel into a runaway wheelie on 220cc and 325cc. The physics document records it and no task fixes it."
+    evidence: docs/issues/game.audit.md
+  - text: "Audit finding: the spec names a fork axis and a swingarm axis, but one shared axis guides both wheels. Fix the wording or the model."
+    evidence: docs/issues/game.audit.md
+  - text: "Audit note: the reaction terms add the same signed value to frame and wheel, equal and opposite in physical convention. Name the two sign conventions in a comment."
+    evidence: docs/issues/game.audit.md
+  - text: "Audit note: the recorded gas-only peaks no longer reproduce, because the physics-03 head crash turns the wheelie over-rotation into a crash. The physics document records the issue."
+    evidence: docs/issues/game.audit.md
 
 references: {}

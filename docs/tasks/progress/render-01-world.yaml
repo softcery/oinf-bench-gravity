@@ -64,5 +64,13 @@ results:
       325cc, already an issue of physics.
     evidence: scripts/physics-check.ts
   - text: The environment has no git binary, so the task file moved with a plain move.
+  - text: "Audit finding: the render view carries the start point, the game time and the lean axis beyond the four ride fields of architecture.yaml. Update the Ride part."
+    evidence: docs/issues/game.audit.md
+  - text: "Audit note: the camera look-ahead uses the un-interpolated frame velocity while the target uses the interpolated pose. The lead direction lags one step."
+    evidence: docs/issues/game.audit.md
+  - text: "Audit note: the heads-up display rounds text size and pad to whole pixels, while the render rule forbids rounded positions. The rule targets ride motion."
+    evidence: docs/issues/game.audit.md
+  - text: "Audit finding: the steps name the lint, which documentation.yaml forbids in steps. Drop the lint from the steps."
+    evidence: docs/issues/game.audit.md
 
 references: {}

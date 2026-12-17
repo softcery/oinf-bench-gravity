@@ -55,5 +55,11 @@ results:
     evidence: docs/spec/render.yaml
   - text: The architecture document drops the bike art, rider and shadow from its issue.
     evidence: docs/spec/architecture.yaml
+  - text: "Audit finding: the shadow draws an object the physics does not have, and the rule excepts only the rider figure and the start flag. Add the shadow to the exceptions."
+    evidence: docs/issues/game.audit.md
+  - text: "Audit note: the drawn helmet sits 0.1 m above the crash head point of physics. Align the drawn head or record the offset."
+    evidence: docs/issues/game.audit.md
+  - text: "Audit finding: the steps name the lint, which documentation.yaml forbids in steps. Drop the lint from the steps."
+    evidence: docs/issues/game.audit.md
 
 references: {}
