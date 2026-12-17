@@ -48,7 +48,7 @@ limits:
   - The game has no sound.
 
 issues:
-  - text: No code exists. Each part of each domain document is unbuilt.
+  - text: Tracks and render hold no code. The shell holds a blank page, no loop and no controls. Physics builds rest, drop and roll on a flat line only.
 
 references:
   fiedler2004: Fiedler 2004. Fix Your Timestep. Gaffer On Games

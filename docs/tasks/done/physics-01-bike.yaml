@@ -34,6 +34,18 @@ limits:
   - The controls do not act until physics-02.
   - A wheel can pass through a thin spike or a sharp corner until physics-03.
 
-results: []
+results:
+  - text: The physics layer builds the world, the frame, the two sprung wheels, the contact and the grip on a flat line.
+    evidence: src/physics.ts
+  - text: The input file holds the sourced values unchanged and derives each other value with a stated derivation.
+    evidence: src/bike-inputs.ts
+  - text: At rest each spring sags one third of the travel within ten percent on both sides.
+  - text: A drop from 0.5 m settles with zero bounces and rests at the static sag.
+  - text: A push to 5 m/s rolls on past three seconds and slows to a stop at 25.4 s.
+  - text: The headless check runs all four acceptances and passes at the fixed step of 1/240 s.
+    evidence: scripts/physics-check.mjs
+  - text: The world takes the league and the gravity as inputs and reads no game setting.
+  - text: Doc lint, code lint and the checks pass on all changed files.
+  - text: The comment scan skips the uv tool cache and git ignores the cache folder.
 
 references: {}
