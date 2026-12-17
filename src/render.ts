@@ -25,6 +25,13 @@ const WHITE = '#ffffff';
 const BLACK = '#000000';
 const FRONT_GREEN = '#1fae46'; // bright green: front line and pennant
 const BACK_GREEN = '#0d6e2e'; // darker green: back line and joins
+const BIKE_RED = '#c93a2e'; // tank and frame of the dirt bike
+const ENGINE_GREY = '#8a8a8a'; // engine block and wheel hubs
+const SPOKE_DARK = '#3c3c3c'; // wheel spokes
+const SUIT_BLUE = '#2b5fd9'; // rider suit
+const HELMET_YELLOW = '#f4c600'; // rider helmet
+const VISOR_DARK = '#1c1c24'; // helmet visor and boots
+const SHADOW_GREY = '#5a5a5a'; // shadow line on the track
 
 // Line widths in metres; sharp at each device pixel ratio.
 const TERRAIN_W = 0.05;
@@ -32,6 +39,13 @@ const JOIN_W = 0.018;
 const WHEEL_W = 0.045;
 const BIKE_W = 0.05;
 const POLE_W = 0.04;
+const RIDER_TORSO_W = 0.09;
+const RIDER_LIMB_W = 0.06;
+const RIDER_LEG_W = 0.07;
+const SHADOW_W = 0.06;
+const SHADOW_FADE_M = 1.2; // shadow lightens across this height above the track
+const RIDER_LEAN_TAU_S = 0.12; // rider pose ease time constant
+const MAX_EASE_DT_S = 0.1; // ease step clamp, as the camera dt clamp
 
 // World to screen, scale in pixels per metre.
 interface View {
@@ -56,6 +70,8 @@ interface Pose {
   frontY: number;
   rearX: number;
   rearY: number;
+  frontSpin: number;
+  rearSpin: number;
 }
 
 // Blend angle along short way.
@@ -75,6 +91,8 @@ function poseOf(before: Bike, after: Bike, t: number): Pose {
     frontY: before.front.y + (after.front.y - before.front.y) * t,
     rearX: before.rear.x + (after.rear.x - before.rear.x) * t,
     rearY: before.rear.y + (after.rear.y - before.rear.y) * t,
+    frontSpin: before.front.spinAngle + (after.front.spinAngle - before.front.spinAngle) * t,
+    rearSpin: before.rear.spinAngle + (after.rear.spinAngle - before.rear.spinAngle) * t,
   };
 }
 
@@ -188,32 +206,215 @@ function drawFlag(c: CanvasRenderingContext2D, line: TrackPoint[], startX: numbe
   });
 }
 
-// Plain bike of lines: wheel rings, chassis line, body in one frame-pose transform.
-function drawBike(c: CanvasRenderingContext2D, pose: Pose, view: View): void {
+// Grey line on the track under the bike; dark on contact, lighter with height.
+function drawShadow(c: CanvasRenderingContext2D, line: TrackPoint[], pose: Pose, view: View): void {
   const { toX, toY, scale } = view;
-  stroke(c, BLACK, WHEEL_W * scale, () => {
-    c.arc(toX(pose.frontX), toY(pose.frontY), WHEEL_RADIUS * scale, 0, 2 * Math.PI);
+  const gapFront = pose.frontY - WHEEL_RADIUS - heightAt(line, pose.frontX);
+  const gapRear = pose.rearY - WHEEL_RADIUS - heightAt(line, pose.rearX);
+  const height = Math.max(0, (gapFront + gapRear) / 2);
+  const alpha = Math.max(0.12, Math.min(1, 1 - height / SHADOW_FADE_M));
+  c.save();
+  c.globalAlpha = alpha;
+  stroke(c, SHADOW_GREY, SHADOW_W * scale, () => {
+    const n = 8;
+    for (let i = 0; i <= n; i += 1) {
+      const x = pose.rearX + ((pose.frontX - pose.rearX) * i) / n;
+      const y = heightAt(line, x);
+      if (i === 0) c.moveTo(toX(x), toY(y));
+      else c.lineTo(toX(x), toY(y));
+    }
+  });
+  c.restore();
+}
+
+// Wheel: black ring, white inside, five spokes that turn with the spin, grey hub.
+function drawWheel(c: CanvasRenderingContext2D, x: number, y: number, spin: number, view: View): void {
+  const { toX, toY, scale } = view;
+  const cx = toX(x);
+  const cy = toY(y);
+  const r = WHEEL_RADIUS * scale;
+  fill(c, WHITE, () => {
+    c.arc(cx, cy, r, 0, 2 * Math.PI);
   });
   stroke(c, BLACK, WHEEL_W * scale, () => {
-    c.arc(toX(pose.rearX), toY(pose.rearY), WHEEL_RADIUS * scale, 0, 2 * Math.PI);
+    c.arc(cx, cy, r, 0, 2 * Math.PI);
   });
-  stroke(c, BLACK, BIKE_W * scale, () => {
-    c.moveTo(toX(pose.rearX), toY(pose.rearY));
-    c.lineTo(toX(pose.frontX), toY(pose.frontY));
+  stroke(c, SPOKE_DARK, 0.02 * scale, () => {
+    for (let k = 0; k < 5; k += 1) {
+      const a = spin + (k * 2 * Math.PI) / 5;
+      c.moveTo(cx, cy);
+      c.lineTo(cx + Math.cos(a) * r * 0.85, cy - Math.sin(a) * r * 0.85);
+    }
   });
+  fill(c, ENGINE_GREY, () => {
+    c.arc(cx, cy, 0.055 * scale, 0, 2 * Math.PI);
+  });
+}
+
+// Rider joints in frame metres.
+interface Joint {
+  x: number;
+  y: number;
+}
+interface RiderShape {
+  hip: Joint;
+  knee: Joint;
+  foot: Joint;
+  shoulder: Joint;
+  elbow: Joint;
+  hand: Joint;
+  head: Joint;
+}
+
+const RIDER_NEUTRAL: RiderShape = {
+  hip: { x: -0.3, y: 0.4 },
+  knee: { x: -0.02, y: 0.18 },
+  foot: { x: 0.02, y: -0.12 },
+  shoulder: { x: -0.14, y: 0.86 },
+  elbow: { x: 0.16, y: 0.62 },
+  hand: { x: 0.66, y: 0.52 },
+  head: { x: -0.04, y: 1.02 },
+};
+// Lean forward: body moves forward and low, arms bent.
+const RIDER_FORWARD: RiderShape = {
+  hip: { x: -0.12, y: 0.36 },
+  knee: { x: 0.1, y: 0.14 },
+  foot: { x: 0.06, y: -0.12 },
+  shoulder: { x: 0.14, y: 0.7 },
+  elbow: { x: 0.42, y: 0.56 },
+  hand: { x: 0.7, y: 0.52 },
+  head: { x: 0.3, y: 0.84 },
+};
+// Lean back: body moves back, arms straight.
+const RIDER_BACK: RiderShape = {
+  hip: { x: -0.42, y: 0.44 },
+  knee: { x: -0.14, y: 0.22 },
+  foot: { x: 0, y: -0.12 },
+  shoulder: { x: -0.4, y: 0.98 },
+  elbow: { x: 0.13, y: 0.75 },
+  hand: { x: 0.66, y: 0.52 },
+  head: { x: -0.34, y: 1.14 },
+};
+
+function lerpJoint(a: Joint, b: Joint, t: number): Joint {
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+}
+
+function riderShapeOf(lean: number): RiderShape {
+  const target = lean >= 0 ? RIDER_FORWARD : RIDER_BACK;
+  const t = Math.min(1, Math.abs(lean));
+  return {
+    hip: lerpJoint(RIDER_NEUTRAL.hip, target.hip, t),
+    knee: lerpJoint(RIDER_NEUTRAL.knee, target.knee, t),
+    foot: lerpJoint(RIDER_NEUTRAL.foot, target.foot, t),
+    shoulder: lerpJoint(RIDER_NEUTRAL.shoulder, target.shoulder, t),
+    elbow: lerpJoint(RIDER_NEUTRAL.elbow, target.elbow, t),
+    hand: lerpJoint(RIDER_NEUTRAL.hand, target.hand, t),
+    head: lerpJoint(RIDER_NEUTRAL.head, target.head, t),
+  };
+}
+
+// Rider of the bike: blue suit, yellow helmet with dark visor, one pose blend.
+function drawRider(c: CanvasRenderingContext2D, lean: number): void {
+  const s = riderShapeOf(lean);
+  const { hip, knee, foot, shoulder, elbow, hand, head } = s;
+  stroke(c, SUIT_BLUE, RIDER_LEG_W, () => {
+    c.moveTo(hip.x, hip.y);
+    c.lineTo(knee.x, knee.y);
+    c.lineTo(foot.x, foot.y);
+  });
+  stroke(c, SUIT_BLUE, RIDER_TORSO_W, () => {
+    c.moveTo(hip.x, hip.y);
+    c.lineTo(shoulder.x, shoulder.y);
+  });
+  stroke(c, SUIT_BLUE, RIDER_LIMB_W, () => {
+    c.moveTo(shoulder.x, shoulder.y);
+    c.lineTo(elbow.x, elbow.y);
+    c.lineTo(hand.x, hand.y);
+  });
+  fill(c, VISOR_DARK, () => {
+    c.arc(foot.x + 0.03, foot.y - 0.02, 0.06, 0, 2 * Math.PI);
+  });
+  fill(c, VISOR_DARK, () => {
+    c.arc(hand.x + 0.02, hand.y, 0.045, 0, 2 * Math.PI);
+  });
+  fill(c, HELMET_YELLOW, () => {
+    c.arc(head.x, head.y, 0.14, 0, 2 * Math.PI);
+  });
+  stroke(c, VISOR_DARK, 0.05, () => {
+    c.moveTo(head.x + 0.04, head.y + 0.07);
+    c.lineTo(head.x + 0.14, head.y - 0.02);
+  });
+}
+
+// Bike of render.yaml: one shape in the frame pose. Fork and swingarm lines
+// join the frame to the wheels at their interpolated positions.
+function drawBike(c: CanvasRenderingContext2D, pose: Pose, view: View, lean: number): void {
+  const { toX, toY, scale } = view;
+  drawWheel(c, pose.frontX, pose.frontY, pose.frontSpin, view);
+  drawWheel(c, pose.rearX, pose.rearY, pose.rearSpin, view);
   c.save();
   c.translate(toX(pose.fx), toY(pose.fy));
   c.scale(scale, -scale);
   c.rotate(pose.angle);
-  c.lineWidth = BIKE_W;
-  c.beginPath();
-  c.moveTo(REAR_ANCHOR.x, REAR_ANCHOR.y);
-  c.lineTo(FRONT_ANCHOR.x, FRONT_ANCHOR.y); // spine
-  c.moveTo(-0.55, 0.26);
-  c.lineTo(0.15, 0.32); // seat and tank
-  c.moveTo(0.5, 0.14);
-  c.lineTo(0.68, 0.48); // fork and handlebar
-  c.stroke();
+  const cos = Math.cos(pose.angle);
+  const sin = Math.sin(pose.angle);
+  // Wheel centres in frame space, from world positions.
+  const dfx = pose.frontX - pose.fx;
+  const dfy = pose.frontY - pose.fy;
+  const frontLX = dfx * cos + dfy * sin;
+  const frontLY = -dfx * sin + dfy * cos;
+  const drx = pose.rearX - pose.fx;
+  const dry = pose.rearY - pose.fy;
+  const rearLX = drx * cos + dry * sin;
+  const rearLY = -drx * sin + dry * cos;
+  stroke(c, BLACK, 0.045, () => {
+    // swingarm
+    c.moveTo(REAR_ANCHOR.x, REAR_ANCHOR.y);
+    c.lineTo(rearLX, rearLY);
+  });
+  stroke(c, BLACK, 0.05, () => {
+    // fork
+    c.moveTo(FRONT_ANCHOR.x, FRONT_ANCHOR.y);
+    c.lineTo(frontLX, frontLY);
+  });
+  stroke(c, BIKE_RED, BIKE_W, () => {
+    // frame spine
+    c.moveTo(REAR_ANCHOR.x, REAR_ANCHOR.y);
+    c.lineTo(FRONT_ANCHOR.x, FRONT_ANCHOR.y);
+  });
+  fill(c, ENGINE_GREY, () => {
+    c.moveTo(-0.28, -0.02);
+    c.lineTo(0.18, -0.02);
+    c.lineTo(0.18, 0.3);
+    c.lineTo(-0.28, 0.3);
+    c.closePath();
+  });
+  fill(c, BIKE_RED, () => {
+    // tank
+    c.moveTo(-0.08, 0.3);
+    c.lineTo(0.04, 0.52);
+    c.lineTo(0.38, 0.55);
+    c.lineTo(0.54, 0.38);
+    c.lineTo(0.3, 0.3);
+    c.closePath();
+  });
+  fill(c, BLACK, () => {
+    // seat with upswept tail
+    c.moveTo(-0.82, 0.56);
+    c.lineTo(-0.58, 0.34);
+    c.lineTo(0.0, 0.3);
+    c.lineTo(0.0, 0.24);
+    c.lineTo(-0.64, 0.28);
+    c.closePath();
+  });
+  stroke(c, BLACK, 0.04, () => {
+    // handlebar
+    c.moveTo(0.56, 0.3);
+    c.lineTo(0.66, 0.54);
+    c.lineTo(0.8, 0.48);
+  });
+  drawRider(c, lean);
   c.restore();
 }
 
@@ -248,11 +449,15 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   let cam: Camera = { x: 0, y: 0, vx: 0, vy: 0 };
   let camReady = false;
   let camTime = 0;
+  let riderLean = 0;
+  let leanTime = 0;
 
   function reset(): void {
     cam = { x: 0, y: 0, vx: 0, vy: 0 };
     camReady = false;
     camTime = 0;
+    riderLean = 0;
+    leanTime = 0;
   }
 
   function draw(ride: Ride, startX: number, before: Bike, after: Bike, fraction: number): void {
@@ -284,6 +489,11 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       cam.y += cam.vy * dt;
     }
 
+    // Rider pose eases toward the lean axis of the physics.
+    const leanDt = Math.min(MAX_EASE_DT_S, Math.max(0, ride.world.time - leanTime));
+    leanTime = ride.world.time;
+    riderLean += (ride.world.controls.lean - riderLean) * (1 - Math.exp(-leanDt / RIDER_LEAN_TAU_S));
+
     const view: View = {
       toX: (wx: number): number => (wx - cam.x) * scale + width / 2,
       toY: (wy: number): number => height / 2 - (wy - cam.y) * scale,
@@ -298,7 +508,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     if (view.toX(startX) > -100 && view.toX(startX) < width + 100) {
       drawFlag(ctx, line, startX, view, ride.world.time);
     }
-    drawBike(ctx, pose, view);
+    drawShadow(ctx, line, pose, view);
+    drawBike(ctx, pose, view, riderLean);
     drawHud(ctx, ride, width, height);
   }
 
