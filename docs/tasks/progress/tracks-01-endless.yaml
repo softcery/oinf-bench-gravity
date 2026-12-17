@@ -1,0 +1,70 @@
+id: tracks-01
+title: endless track generator
+after: [physics-03]
+purpose: Generate one endless angular track from a seed that gets harder with distance, on the curve of the difficulty setting.
+scope: The task builds the tracks layer. It reads the physical inputs and changes no other layer.
+
+design:
+  - part: Generator
+    does: The generator starts from a seed and a difficulty setting with the run-in. It adds features ahead of a given x.
+  - part: Random numbers
+    does: Mulberry32 from the seed, with integer output and points rounded to whole millimetres.
+  - part: Features
+    does: The feature table, the difficulty curves of Easy, Medium and Hard, and the angular shapes of tracks.yaml.
+  - part: Range tops
+    does: The range tops of tracks.yaml, each from the league and gravity pair that limits it most.
+
+acceptance:
+  - Two tracks from one seed and one difficulty setting give the same points.
+  - The track is angular and grows harder with distance. Hard gives larger features earlier than Easy.
+  - Each feature kind is passable alone on 100cc at 0.5G and at 1.5G.
+
+steps:
+  - Add the gravity levels to the physical inputs file.
+  - Build the tracks layer from the seed, the curves and the feature table.
+  - Derive each range top from the league and gravity pair that limits it most.
+  - Build the headless check of the acceptance behaviour of the task.
+  - Run the headless check and confirm each acceptance behaviour.
+  - Record the outcomes in the task results and in the changed documents.
+
+limits:
+  - A pair of hard features in a row can still stop the bike.
+
+results:
+  - text: >-
+      The tracks layer builds the generator: mulberry32 from the seed, a difficulty curve per setting,
+      the feature table, the sequence and the feature shapes.
+    evidence: src/tracks.ts
+  - text: >-
+      Each range top derives from the league and gravity pair that limits it most.
+      The climb top binds at 100cc and 1.5G, at 15.7 degrees.
+    evidence: src/tracks.ts
+  - text: The gravity levels of the game setting join the physical inputs, one table for physics and tracks.
+    evidence: src/inputs.ts
+  - text: >-
+      Two tracks from one seed and one difficulty setting give the same points.
+      One build in a single pass and one in two passes agree point by point.
+    evidence: scripts/tracks-check.ts
+  - text: >-
+      The track is angular and grows harder with distance.
+      Hard gives larger features earlier than Easy: mean rise 0.12 against 0.05 over the first 200 m.
+    evidence: scripts/tracks-check.ts
+  - text: >-
+      Each feature kind passes alone on 100cc at 0.5G and at 1.5G,
+      at the hardest parameters and at three more draws.
+    evidence: scripts/tracks-check.ts
+  - text: >-
+      Each kind also passes alone with every league and gravity,
+      at the hardest draw and four more draws, over all 20 pairs.
+    evidence: scripts/tracks-check.ts
+  - text: >-
+      The passability rides use a minimal rider: gas, cut in a wheelie,
+      lean back in the air when the nose drops.
+    evidence: scripts/tracks-check.ts
+  - text: >-
+      The tracks document drops its issue: the code now has one difficulty curve per setting
+      and derives the tops from each pair.
+    evidence: docs/spec/tracks.yaml
+  - text: The environment has no git binary, so the task file moved with a plain move instead of git mv.
+
+references: {}

@@ -66,6 +66,9 @@ export const bikeInputs: BikeInputs = {
 
 export type LeagueName = '100cc' | '175cc' | '220cc' | '325cc';
 
+// Gravity levels of the game setting, multiples of gravity base.
+export const gravityLevels: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5];
+
 // League values in W, N m, km/h and rad.
 export interface League {
   name: LeagueName;
