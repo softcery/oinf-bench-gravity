@@ -26,7 +26,7 @@ import {
 
 export type TrackPoint = { x: number; y: number };
 
-// Two axes, each -1, 0 or +1. Controls act from physics-02 on.
+// Two axes, each -1, 0 or +1.
 export type Controls = { throttle: number; lean: number };
 
 export type FrameState = { x: number; y: number; vx: number; vy: number; angle: number; omega: number };
@@ -47,6 +47,9 @@ export type World = {
   line: TrackPoint[];
   league: LeagueValues;
   gravityMs2: number;
+  // Ramp state of the two throttle directions, each 0 to 1.
+  engineRamp: number;
+  brakeRamp: number;
   bike: BikeState;
 };
 
@@ -57,6 +60,20 @@ const TOUCH_EPS_M = 0.0005;
 
 // Contact and the suspension axis solve together, pass over pass (catto2005).
 const SOLVER_PASSES = 4;
+
+// Throttle ramp time, up and down (gd2004).
+const RAMP_S = 0.2;
+
+// Whole-bike pitch inertia: frame rod plus wheel point masses at rest.
+const PITCH_INERTIA_KG_M2 =
+  FRAME_INERTIA_KG_M2 +
+  (WHEEL_MASS_FRONT_KG + WHEEL_MASS_REAR_KG) * (ANCHOR_X_M ** 2 + (CO_M_HEIGHT_M - WHEEL_RADIUS_M) ** 2);
+
+function moveToward(value: number, target: number, maxDelta: number): number {
+  if (value < target) return Math.min(target, value + maxDelta);
+  if (value > target) return Math.max(target, value - maxDelta);
+  return value;
+}
 
 type ContactGeom = { nx: number; ny: number; jn: number };
 
@@ -81,6 +98,8 @@ export function createWorld(
     line,
     league,
     gravityMs2: GRAVITY_MS2 * gravityLevel,
+    engineRamp: 0,
+    brakeRamp: 0,
     bike: {
       frame: { x: 0, y: CO_M_HEIGHT_M + drop, vx: speed, vy: 0, angle: 0, omega: 0 },
       front: wheel(ANCHOR_X_M),
@@ -90,14 +109,52 @@ export function createWorld(
 }
 
 // One fixed step of semi-implicit Euler: forces, then velocities, then positions.
-export function stepWorld(world: World, _controls: Controls): void {
+export function stepWorld(world: World, controls: Controls): void {
   const dt = FIXED_STEP_S;
   const g = world.gravityMs2;
   const { frame, front, rear } = world.bike;
+  const league = world.league;
+
+  // Ramps follow the two throttle directions over 0.2 s each (gd2004).
+  const rampStep = dt / RAMP_S;
+  world.engineRamp = moveToward(world.engineRamp, controls.throttle > 0 ? 1 : 0, rampStep);
+  world.brakeRamp = moveToward(world.brakeRamp, controls.throttle < 0 ? 1 : 0, rampStep);
 
   let fx = 0;
   let fy = -TOTAL_MASS_KG * g;
   let torque = 0;
+
+  // Engine: one gear. Wheel torque, capped by power, cut above top spin.
+  const topSpin = league.topSpeedMs / WHEEL_RADIUS_M;
+  if (world.engineRamp > 0 && rear.spin <= topSpin) {
+    const powerCap = rear.spin > 1e-9 ? league.peakPowerW / rear.spin : Number.POSITIVE_INFINITY;
+    const drive = Math.min(league.wheelTorqueNm, powerCap) * world.engineRamp;
+    rear.spin += (drive / WHEEL_INERTIA_REAR_KG_M2) * dt;
+    // Reaction lifts the nose on ground and in air.
+    torque += drive;
+  }
+
+  // Brake: torque on each wheel toward zero spin. Grip can lock a wheel.
+  const brake = league.wheelTorqueNm * world.brakeRamp;
+  if (brake > 0) {
+    if (rear.spin > 0) {
+      rear.spin = Math.max(0, rear.spin - (brake / WHEEL_INERTIA_REAR_KG_M2) * dt);
+      // Reaction drops the nose on ground and in air.
+      torque -= brake;
+    }
+    if (front.spin > 0) {
+      front.spin = Math.max(0, front.spin - (brake / WHEEL_INERTIA_FRONT_KG_M2) * dt);
+      torque -= brake;
+    }
+  }
+
+  // Lean: arcade torque, falling to zero at the lean spin limit.
+  const leanSign = controls.lean < 0 ? 1 : controls.lean > 0 ? -1 : 0;
+  if (leanSign !== 0) {
+    const along = leanSign * frame.omega;
+    const falloff = Math.max(0, Math.min(1, 1 - along / league.leanSpinLimitRadS));
+    torque += league.leanAccelRadS2 * PITCH_INERTIA_KG_M2 * leanSign * falloff;
+  }
 
   const applyWheel = (wheel: WheelState, mass: number, inertia: number, side: 1 | -1): void => {
     const { ax, ay, dx, dy } = suspensionAxis(frame, side);
