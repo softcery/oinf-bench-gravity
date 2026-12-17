@@ -9,7 +9,7 @@ design:
       Render draws the ride. Shell reads the keys, runs the loop and holds the game rules of game.yaml.
   - part: Dependencies
     does: >-
-      Physics depends on no other layer. Tracks reads the physical inputs of physics. Render reads the ride and writes nothing back.
+      Physics depends on no other layer. Tracks reads physics and its physical inputs. Render reads the ride and writes nothing back.
       Shell depends on all layers and is the only layer that touches the DOM, except the canvas calls of render.
   - part: Source layout
     does: >-
@@ -48,7 +48,7 @@ limits:
   - The game has no sound.
 
 issues:
-  - text: Physics runs headless with passing checks. The tracks, render and shell layers remain unbuilt.
+  - text: Physics and tracks run headless with passing checks. The render and shell layers remain unbuilt.
 
 references:
   fiedler2004: Fiedler 2004. Fix Your Timestep. Gaffer On Games
