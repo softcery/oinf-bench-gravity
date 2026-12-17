@@ -4,6 +4,7 @@ __pycache__/
 CLAUDE.local.md
 node_modules/
 dist/
+.cache/
 .pi/agent/*
 !.pi/agent/settings.json
 !.pi/agent/models.json

@@ -28,12 +28,27 @@ acceptance:
   - Dropped from 0.5 m onto the line, the bike comes to rest with one bounce at most.
   - Pushed to 5 m/s on the line, the bike rolls on for 3 s or more and slows to a stop.
 
-steps: []
+steps:
+  - Add a physical inputs file with the sourced values, the derived values with their derivations and the four leagues.
+  - Add a world with a track line and a bike at rest, taking league values and gravity as inputs.
+  - Add the suspension, the wheel contact and grip, the rolling resistance and the fixed-step integration to the physics layer.
+  - Add a headless check script that tests each acceptance statement against the physics layer.
+  - Update the physics and architecture issues and record the results.
 
 limits:
   - The controls do not act until physics-02.
   - A wheel can pass through a thin spike or a sharp corner until physics-03.
 
-results: []
+results:
+  - text: The physical inputs hold the sourced values of physics.yaml unchanged; each derived value states its derivation.
+    evidence: src/bike-inputs.ts
+  - text: At rest with the rider on, each spring sags one third of the travel within 10 percent.
+    evidence: scripts/check-physics.mjs
+  - text: Dropped from 0.5 m the bike comes to rest with one bounce at most on every gravity level from 0.5G to 1.5G.
+    evidence: scripts/check-physics.mjs
+  - text: Pushed to 5 m/s the bike rolls on for 34 s and slows to a stop after 87 m.
+    evidence: scripts/check-physics.mjs
+  - text: The damper and the bump stop are derived so a 0.5 m drop settles with one bounce at most, with no sourced value tuned.
+    evidence: src/bike-inputs.ts
 
 references: {}

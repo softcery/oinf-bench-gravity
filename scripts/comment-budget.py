@@ -16,6 +16,7 @@ SKIP = {
     ".venv",
     "__pycache__",
     ".git",
+    ".cache",
     ".pytest_cache",
     ".ruff_cache",
     "node_modules",
