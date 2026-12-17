@@ -1,0 +1,62 @@
+id: physics-03
+title: angular terrain and crash
+after: [physics-02]
+purpose: Let the bike ride over steps, spikes and drops with no body inside the line, and end the ride on a head crash.
+scope: The task changes the physics layer. It does not change the physical inputs or the other layers.
+
+design:
+  - part: Substeps
+    does: The step divides into substeps short enough that no body passes through a thin part of the line.
+  - part: Corners
+    does: The contact handles segment end points and several segments at once, so the bike rolls over corners and spikes.
+  - part: Frame points
+    does: The frame points and their contact of physics.yaml, among them the rider head point.
+  - part: Crash
+    does: A head point contact sets the crash cause to head. The world steps on after the crash, and the controls no longer act.
+
+acceptance:
+  - The bike passes steps, spikes, drops and rough ground with no body inside the line.
+  - Gas with lean back flips the bike into a head crash, and a frame contact under the engine does not end the ride.
+  - The acceptance of physics-01 and physics-02 still holds.
+
+steps:
+  - Replace the contact search with one that reads several segments and end points at once.
+  - Add the frame points, among them the rider head point and the points under the engine.
+  - Add the frame contact, which turns and slows the frame and carries no spin.
+  - Set the crash cause to head on a head point contact.
+  - Stop the controls after the crash and let the world step on.
+  - Grow the substep count with the ride speed, to cap the travel of one body per substep.
+  - Add the contact flags of the wheels and the frame points.
+  - Add the headless checks for the terrain and the crash acceptance.
+  - Fix every bug and code smell the checks raise.
+  - Update the issues of the physics document.
+  - Write each outcome into the results.
+
+limits:
+  - The track generator comes in tracks-01.
+
+results:
+  - text: The contact search reads several segments and end points at once. A centre inside the solid gets one push-out along the up normal of the segment over it.
+    evidence: src/physics.ts
+  - text: The frame points are the rider head and two points under the engine. No source gives their place, so the values derive from the bike size and the rider mass.
+    evidence: src/physics.ts
+  - text: A frame contact turns and slows the frame with no spin, and only a head contact ends the ride.
+    evidence: src/physics.ts
+  - text: A head point contact sets the crash cause to head. The world steps on after the crash, and the controls no longer act.
+    evidence: src/physics.ts
+  - text: The substep count grows with the speed of the ride. It caps the travel of one body per substep, so no body passes through a thin part of the line.
+    evidence: src/physics.ts
+  - text: The wheels and the frame points carry contact flags of the step.
+    evidence: src/physics.ts
+  - text: On the ground a nose-up lean adds the weight moment about the rear contact. The ground pitch gets the league lean acceleration, and gas with lean back flips the bike at every league.
+    evidence: src/physics.ts
+  - text: The bike passes steps, spikes, drops and rough ground with no body inside the line, and rides on without a crash.
+    evidence: scripts/physics-terrain-check.mjs
+  - text: Gas with lean back flips the bike into a head crash, and a frame contact under the engine does not end the ride.
+    evidence: scripts/physics-terrain-check.mjs
+  - text: The acceptance of physics-01 and physics-02 still holds.
+    evidence: scripts/physics-drive-check.mjs
+  - text: The physics document drops the frame points issue, and the Lean and Crash parts now state the built behaviour. The rationale records the ground weight moment.
+    evidence: docs/spec/physics.yaml
+
+references: {}
