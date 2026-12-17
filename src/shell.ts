@@ -153,10 +153,11 @@ function frame(now: number): void {
     appended = pts.length;
   }
   let steps = 0;
+  const controls = controlsNow();
   while (accumulator >= FIXED_STEP && steps < MAX_STEPS_PER_FRAME) {
     accumulator -= FIXED_STEP;
     prevBike = snapshot(world.bike);
-    world.step(controlsNow());
+    world.step(controls);
     steps += 1;
     afterStep();
   }
@@ -168,6 +169,7 @@ function frame(now: number): void {
     before: prevBike ?? after,
     after,
     fraction: accumulator / FIXED_STEP,
+    lean: controls.lean,
     ride,
     track: world.track,
     width: canvas.width,
