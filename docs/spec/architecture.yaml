@@ -47,8 +47,7 @@ limits:
   - Floating point results can differ between browser engines, so a recorded control sequence replays exactly on one engine only.
   - The game has no sound.
 
-issues:
-  - text: Physics and tracks run headless with passing checks. The render and shell layers remain unbuilt.
+issues: []
 
 references:
   fiedler2004: Fiedler 2004. Fix Your Timestep. Gaffer On Games

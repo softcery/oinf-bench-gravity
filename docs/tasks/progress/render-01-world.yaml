@@ -1,0 +1,60 @@
+id: render-01
+title: playable game with plain drawing
+after: [physics-03, tracks-01]
+purpose: Make the game playable in the browser, with the terrain, a plain bike, the distance and the crash restart.
+scope: The task builds the render layer and the shell. It does not build the bike art, the rider or the selector.
+
+design:
+  - part: Render
+    does: >-
+      Render draws one frame from the interpolated bike and owns the camera state.
+      It draws the background, the terrain band, the start flag, a plain bike of lines and the display of render.yaml.
+  - part: Shell
+    does: >-
+      The shell runs the loop of architecture.yaml, maps the keys to controls and extends the track ahead of the bike.
+      It holds the rules of game.yaml for distance, best distance, crash restart, R and pause, on Medium, 175cc and 1G.
+
+acceptance:
+  - The game shows the scene of render.yaml with a plain bike, at rest, on gas, in the air and after a crash.
+  - A crash gives Crashed and a new ride with the best distance kept, and the page logs no error.
+
+steps:
+  - Build the render layer with interpolated pose, camera spring, terrain band, start flag, plain bike, display.
+  - Build the shell with fixed-step loop, keys, track growth, crash restart, R, pause, distance rules.
+  - Add a headless check covering each acceptance entry and the shell rules.
+  - Confirm the scenes in screenshots at rest, on gas, in the air and after a crash.
+  - Fix every finding until all checks pass.
+  - Record outcomes in the task and update changed domain documents.
+
+limits:
+  - The bike is plain lines until render-02. The selector comes in game-01.
+
+results:
+  - text: Built the render layer with interpolated pose, damped camera, terrain band, waving start flag, plain bike and display.
+    evidence: src/render.ts
+  - text: Camera follows frame centre with look-ahead on a critically damped spring, in world units, and snaps on a far new ride.
+    evidence: src/render.ts
+  - text: Built the shell loop with capped steps, accumulator drop, key mapping, focus release, pause on hidden page and empty accumulator on show.
+    evidence: src/shell.ts
+  - text: 'Shell holds the ride rules: whole-metre distance, session best per settings, Crashed message, one-second physics run, new ride on same track, R restart.'
+    evidence: src/shell.ts
+  - text: Shell extends the track 60 m ahead of the bike and hands new points to the world.
+    evidence: src/shell.ts
+  - text: Built the headless check; eight checks pass, covering camera spring, keys, determinism, distance, frame drop, crash flow, R restart and track growth.
+    evidence: scripts/check-render-01.mjs
+  - text: Found and fixed a camera bug where the damped velocity term doubled an exponential, driving the camera backwards against motion.
+    evidence: src/render.ts
+  - text: Fixed the interpolation pair to span the last step alone, as architecture requires; the first cut spanned the whole frame.
+    evidence: src/shell.ts
+  - text: The headless check now covers the interpolation pair, nine checks pass.
+    evidence: scripts/check-render-01.mjs
+  - text: Screenshots confirm rest, gas, air and crashed states, the Crashed message, and a new ride keeping best 177 m, with no page error.
+    evidence: scripts/shot.mjs
+  - text: Added the render issue for the plain bike gap that render-02 closes.
+    evidence: docs/spec/render.yaml
+  - text: Closed the architecture issue; all four layers now build and run headless.
+    evidence: docs/spec/architecture.yaml
+  - text: The task file moved from next to progress; no git command exists in this container.
+    evidence: docs/tasks/progress/render-01-world.yaml
+
+references: {}
