@@ -1,0 +1,52 @@
+id: render-01
+title: playable game with plain drawing
+after: [physics-03, tracks-01]
+purpose: Make the game playable in the browser, with the terrain, a plain bike, the distance and the crash restart.
+scope: The task builds the render layer and the shell. It does not build the bike art, the rider or the selector.
+
+design:
+  - part: Render
+    does: >-
+      Render draws one frame from the interpolated bike and owns the camera state.
+      It draws the background, the terrain band, the start flag, a plain bike of lines and the display of render.yaml.
+  - part: Shell
+    does: >-
+      The shell runs the loop of architecture.yaml, maps the keys to controls and extends the track ahead of the bike.
+      It holds the rules of game.yaml for distance, best distance, crash restart, R and pause, on Medium, 175cc and 1G.
+
+acceptance:
+  - The game shows the scene of render.yaml with a plain bike, at rest, on gas, in the air and after a crash.
+  - A crash gives Crashed and a new ride with the best distance kept, and the page logs no error.
+
+steps:
+  - Write the render layer with camera, band, flag, plain bike and display.
+  - Rewrite the shell with loop, keys, track growth and the game rules.
+  - Grow four thousand metres of line ahead of each ride start.
+  - Hold pose and camera while the crash message shows.
+  - Clamp the camera offset so the bike stays on screen.
+  - Add the headless render check and wire it into the test script.
+  - Confirm the scenes and the crash restart in browser screenshots.
+  - Record outcomes in the domain documents and in this task.
+
+limits:
+  - The bike is plain lines until render-02. The selector comes in game-01.
+  - One ride holds four thousand metres of line ahead of the spawn. A longer ride reaches its end.
+
+results:
+  - text: Render draws background, terrain band, start flag, plain bike and display from one interpolated pose.
+    evidence: src/render.ts
+  - text: Camera follows the frame centre with look-ahead on a critically damped spring and a short clamp.
+  - text: Shell runs the capped accumulator loop, sums held keys per axis and extends the track each frame.
+    evidence: src/shell.ts
+  - text: Distance counts whole metres past the start point; the session best survives every new ride.
+  - text: A head crash shows Crashed for one second of physics, then a new ride starts on the same track.
+  - text: R starts a new ride at each moment; a hidden page stops the loop and showing restarts it empty.
+  - text: Each ride begins with four thousand metres of line ahead of the spawn, frozen once by physics.
+  - text: Pose and camera hold while the crash message shows, keeping the crash scene readable.
+  - text: Headless check covers angle wrap, short-way blend, spring exactness and the visible line span.
+    evidence: scripts/render-check.mjs
+  - text: Browser bursts show rest, gas, air, crash and restart scenes with zero page errors and pause working.
+  - text: Doc lint, comment budget, code lint and all three headless checks pass on the changed files.
+  - text: Open item. One burst window around the first crash leaves view from bike under a second; node replays stay clean.
+
+references: {}

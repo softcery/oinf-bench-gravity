@@ -41,7 +41,7 @@ limits:
   - The ride supports a desktop keyboard only. The selector takes mouse clicks.
 
 issues:
-  - text: The code has no selector and no settings. The best distance does not depend on the settings.
+  - text: The code has no selector. The best distance keeps one value for every setting.
 
 references:
   gd2004: Codebrew Software 2004. Gravity Defied. Java ME game. Android source, Zinoviev, github.com/evgenyzinoviev/gravitydefied

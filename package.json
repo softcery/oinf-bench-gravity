@@ -11,7 +11,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "typecheck": "tsc",
-    "test": "node scripts/physics-check.mjs && node scripts/tracks-check.mjs",
+    "test": "node scripts/physics-check.mjs && node scripts/tracks-check.mjs && node scripts/render-check.mjs",
     "lint": "biome check && tsc",
     "lint:fix": "biome check --write",
     "format": "biome format --write",
