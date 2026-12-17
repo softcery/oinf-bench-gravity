@@ -34,6 +34,20 @@ limits:
   - The controls do not act until physics-02.
   - A wheel can pass through a thin spike or a sharp corner until physics-03.
 
-results: []
+results:
+  - text: The physical inputs file holds sourced values unchanged; every derived value states its derivation.
+    evidence: src/bike-inputs.ts
+  - text: The physics layer builds the world, track line, sprung bike, wheel contact, grip and rolling resistance at a fixed step.
+    evidence: src/physics.ts
+  - text: At rest, each spring sags one third of travel within 0.1 percent, inside the 10 percent acceptance.
+    evidence: scripts/physics-tests.mjs
+  - text: A 0.5 m drop settles with zero bounces; peak tyre overlap stays below one centimetre.
+    evidence: scripts/physics-tests.mjs
+  - text: A 5 m/s push rolls past three seconds, then stops near 68 m on rolling resistance alone.
+    evidence: scripts/physics-tests.mjs
+  - text: Twelve headless checks cover all four acceptances plus determinism, gravity level and inert controls.
+    evidence: scripts/physics-tests.mjs
+  - text: The container provides no git binary, so the task file moved without git mv. It waits in progress until merge.
+  - text: physics.yaml records three open issues, among them the vertical suspension axes.
 
 references: {}

@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 SKIP = {
+    ".cache",
     ".venv",
     "__pycache__",
     ".git",
