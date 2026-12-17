@@ -84,9 +84,10 @@ limits:
   - The rider has no physics of its own. The rider is a part of the frame body.
   - The engine has one gear, with no clutch and no gear change.
   - The league power and torque scale one measured engine by displacement. Real engines of one size differ.
+  - The 100cc league does not have the torque to lift the front wheel under gas with the 75 kg rider.
 
 issues:
-  - text: The code does not build the engine, the brake, the lean and the throttle ramp. It does not build substeps, corner contact, the frame points or the crash.
+  - text: The code does not build substeps, corner contact, the frame points or the crash.
 
 references:
   hairer2006: Hairer, Lubich, Wanner 2006. Geometric Numerical Integration. Springer. doi 10.1007/3-540-30666-8
