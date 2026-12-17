@@ -12,6 +12,7 @@ import {
 } from './bike-inputs.ts';
 
 export const STEP_SECONDS = 1 / 240;
+const THROTTLE_RAMP_SECONDS = 0.2;
 
 export interface TrackPoint {
   x: number;
@@ -170,6 +171,14 @@ export function createWorld(options: WorldOptions): World {
   const springRate = derived.springRateNm;
   const damper = derived.damperNsPerM;
   const rrCoef = derived.rollingResistCoef;
+  // One gear cuts engine above league top spin.
+  const topSpin = league.topSpeedKmh / 3.6 / radius;
+  // Brake torque matches the static grip limit; more torque only locks the wheel.
+  const brakeTorqueNm = spec.tyreFriction * derived.supportedMassKg * gravity * radius;
+  // Lean torque scales a whole-bike inertia: frame rod plus two wheels at rest offsets.
+  const leanInertia = derived.frameInertiaKgM2 + 2 * derived.wheelMassKg * (halfBase * halfBase + restLen * restLen);
+  // Throttle ramp state, held between steps.
+  let engineRamp = 0;
 
   const drop = options.dropHeightM ?? 0;
   const speed = options.startSpeedMs ?? 0;
@@ -204,7 +213,7 @@ export function createWorld(options: WorldOptions): World {
   const front = makeWheel(1);
   const wheels = [rear, front];
 
-  function step(_controls: Controls): void {
+  function step(controls: Controls): void {
     const dt = STEP_SECONDS;
     // Sum forces and torques, then update velocities, then positions. Semi-implicit Euler.
     let fx = 0;
@@ -212,6 +221,23 @@ export function createWorld(options: WorldOptions): World {
     let torque = 0;
     const cos = Math.cos(frame.angle);
     const sin = Math.sin(frame.angle);
+
+    // Ramp moves toward the gas target at a fixed rate, up and down.
+    const rampTarget = controls.throttle === 1 ? 1 : 0;
+    const rampStep = dt / THROTTLE_RAMP_SECONDS;
+    if (engineRamp < rampTarget) engineRamp = Math.min(rampTarget, engineRamp + rampStep);
+    else engineRamp = Math.max(rampTarget, engineRamp - rampStep);
+
+    // Engine torque: wheel torque capped by power, scaled by the ramp, none above the top spin.
+    let engineTorque = 0;
+    if (engineRamp > 0 && rear.spinRate < topSpin) {
+      const spin = Math.abs(rear.spinRate);
+      const powerCap = spin > 0 ? (league.peakPowerKw * 1000) / spin : Number.POSITIVE_INFINITY;
+      engineTorque = Math.min(league.wheelTorqueNm, powerCap) * engineRamp;
+    }
+    // Engine reaction acts on frame and lifts nose.
+    torque += engineTorque;
+
     for (const w of wheels) {
       const rx = w.side * halfBase * cos;
       const ry = w.side * halfBase * sin;
@@ -228,14 +254,35 @@ export function createWorld(options: WorldOptions): World {
       const force = springForce - damper * relVel;
       w.vx += ((force * ux) / wheelMass) * dt;
       w.vy += ((force * uy - wheelMass * gravity) / wheelMass) * dt;
-      const spinTorque = -rrCoef * w.normalLoadN * radius * Math.sign(w.spinRate);
+      let spinTorque = -rrCoef * w.normalLoadN * radius * Math.sign(w.spinRate);
+      if (w === rear) spinTorque += engineTorque;
+      if (controls.throttle === -1 && w.spinRate !== 0) {
+        // Brake pushes spin toward zero, leaving room for rolling resistance, so neither crosses it in one step.
+        // Grip, not brake, holds a locked wheel.
+        const stopRoom = (Math.abs(w.spinRate) * wheelInertia) / dt - rrCoef * w.normalLoadN * radius;
+        const brakeTorque = Math.max(0, Math.min(brakeTorqueNm, stopRoom));
+        spinTorque -= Math.sign(w.spinRate) * brakeTorque;
+        // Brake reaction acts on frame and drops nose.
+        torque -= Math.sign(w.spinRate) * brakeTorque;
+      }
       let nextSpin = w.spinRate + (spinTorque / wheelInertia) * dt;
-      if (Math.abs(w.spinRate) < SPIN_REST_EPSILON && Math.sign(nextSpin) !== Math.sign(w.spinRate)) nextSpin = 0;
+      // Rolling resistance never flips a near-still wheel. A wheel at exact rest starts free.
+      if (w.spinRate !== 0 && Math.abs(w.spinRate) < SPIN_REST_EPSILON && Math.sign(nextSpin) !== Math.sign(w.spinRate))
+        nextSpin = 0;
       w.spinRate = nextSpin;
       fx -= force * ux;
       fy -= force * uy;
       torque += rx * (-force * uy) - ry * (-force * ux);
     }
+    // Arcade lean torque on the frame, falling linearly to zero at the lean spin limit.
+    if (controls.lean !== 0) {
+      const dir = -controls.lean;
+      const spinRatio = (dir > 0 ? frame.omega : -frame.omega) / league.leanSpinLimitRadS;
+      // Fade stays within one accel: spin against the lean direction takes full torque.
+      const fade = Math.min(1, Math.max(0, 1 - spinRatio));
+      torque += dir * league.leanAccelRadS2 * fade * leanInertia;
+    }
+
     frame.vx += (fx / frame.mass) * dt;
     frame.vy += (fy / frame.mass) * dt;
     frame.omega += (torque / frame.inertia) * dt;

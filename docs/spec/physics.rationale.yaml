@@ -70,6 +70,12 @@ decisions:
     rejected:
       - option: The reaction acts only while the rear wheel touches the ground
         reason: A real bike pitches up on gas and down on brake in the air. Removing it breaks the real model with no gain.
+  - decision: The brake strength
+    chosen: The brake torque equals the friction that a static wheel load allows at the contact patch. Extra torque only locks a wheel.
+    rejected:
+      - option: The wheel torque of the league
+        reason: Its reaction on the frame pitches the bike over its front under hard braking in the strong leagues. Grip caps the friction force, so the extra torque adds no stopping.
+    sources: [pacejka2012]
   - decision: The throttle
     chosen: A ramp of 0.2 s from zero to full torque and back.
     rejected:
@@ -101,6 +107,8 @@ tests:
   - test: First gear speed of a Beta Evo 300 at the peak power speed of 9200 rpm of the TXT 300.
     found: An overall ratio of 37.3 and 31 km/h.
     sources: [beta2015, dirtrider2020]
+  - test: Headless rides of drive, brake and lean at the fixed step.
+    found: Each league holds its top speed inside five percent without passing it. Held lean in the air settles the frame spin just below the lean spin limit. Brake torque locks the wheels and grip limits the stop.
 
 prior_art:
   - product: Gravity Defied, Codebrew Software, 2004

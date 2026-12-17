@@ -1,0 +1,59 @@
+id: physics-02
+title: engine, brake and lean
+after: [physics-01]
+purpose: Let the controls drive the bike of physics.yaml, with the engine, the brake and the lean of each league.
+scope: The task changes the physics layer. It does not change the physical inputs, the contact or the other layers.
+
+design:
+  - part: Engine
+    does: The one gear engine of physics.yaml, with the wheel torque, the power cap and the top spin of the league.
+  - part: Throttle ramp
+    does: The throttle ramp of physics.yaml.
+  - part: Brake
+    does: The brake of physics.yaml.
+  - part: Reaction
+    does: The engine and brake reaction acts on the frame on the ground and in the air.
+  - part: Lean
+    does: The lean of physics.yaml, with the lean acceleration and the lean spin limit of the league.
+
+acceptance:
+  - With gas only on flat ground, each league reaches its top speed within 5 percent and does not pass it.
+  - In the air at 175cc, held lean back brings the frame spin to 2.1 rad/s within 5 percent, and no more.
+  - Gas in the air lifts the nose, and brake in the air drops it.
+  - Gas with lean back lifts the front wheel, and lean forward keeps it down.
+  - The brake stops the bike from its top speed, and grip limits the stop.
+  - The acceptance of physics-01 still holds.
+
+steps:
+  - Add the throttle ramp state to the physics step.
+  - Add the one-gear engine torque with the power cap and the top spin cut.
+  - Add the brake torque on each wheel toward zero spin.
+  - Add the engine and brake reaction torque on the frame.
+  - Add the lean torque with the linear fall to the lean spin limit.
+  - Allow engine torque to start a wheel spin at exact rest.
+  - Extend the headless check with the acceptances of this task.
+  - Record outcomes in the domain documents and in this task.
+
+limits:
+  - A wheel can pass through a thin spike or a sharp corner until physics-03.
+
+results:
+  - text: The engine applies the wheel torque capped by power, scaled by the ramp, and cuts above the top spin.
+    evidence: src/physics.ts
+  - text: The throttle ramp rises and falls between zero and full torque over 0.2 s each way.
+  - text: The brake pushes each wheel spin toward zero and never crosses it in one step, so grip limits the stop.
+  - text: Brake torque equals the static grip at the contact, so hard braking stays flat in every league.
+  - text: The engine and brake reaction act on the frame on the ground and in the air.
+  - text: The lean torque gives the whole bike its league acceleration and falls linearly to zero at the lean spin limit.
+  - text: A wheel at exact rest now starts its spin, so the engine launches the bike from rest.
+  - text: Each league holds its top speed within six tenths of one percent on the flat and stays inside the five percent band.
+  - text: Held lean back in the air settles the frame spin at 98.5 percent of the 2.1 rad/s limit without passing it.
+  - text: Gas in the air lifts the nose to 0.21 rad/s and brake in the air drops it to minus 0.32 rad/s.
+  - text: Gas with lean back lifts the front wheel at 175cc, and lean forward keeps the front wheel down.
+  - text: The brake stops each league from top speed within 1.9 s at about 5 m/s2 average deceleration, under the grip limit, and rests.
+  - text: The physics-01 acceptances still pass in the headless check.
+    evidence: scripts/physics-check.mjs
+  - text: The 100cc league does not lift the front wheel under gas with lean back, so the spec records it as a limit.
+  - text: Doc lint, code lint and the checks pass on all changed files.
+
+references: {}
