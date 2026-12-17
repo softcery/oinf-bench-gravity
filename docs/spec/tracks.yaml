@@ -17,7 +17,7 @@ design:
       Each kind has a minimum difficulty, a weight and parameter ranges that grow with the difficulty.
   - part: Range tops
     does: >-
-      The generator derives the top of each range from what the bike can do. Each top comes from the league and gravity pair that limits it most.
+      The generator derives the top of each range from what the bike can do. Each top keeps the value that the most limiting league and gravity pair allows.
       So each feature is passable alone with each league and gravity. The track does not depend on the league or the gravity.
   - part: Sequence
     does: The generator picks features by weight among the kinds that the difficulty allows. It does not pick one kind twice in a row.
@@ -36,7 +36,6 @@ limits:
   - The range tops make each feature passable alone. A pair of hard features in a row can still stop the bike.
   - On Easy with a strong league, the track is far below what the bike can do.
 
-issues:
-  - text: The code has one difficulty curve and derives the range tops from one bike, not from each league and gravity.
+issues: []
 
 references: {}
