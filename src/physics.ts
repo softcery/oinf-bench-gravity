@@ -39,6 +39,9 @@ export interface Controls {
   lean: Axis;
 }
 
+// Causes that end a ride. Only the head ends one by contact.
+export type CrashCause = 'head';
+
 export interface FrameState {
   pos: Vec;
   vel: Vec;
@@ -52,8 +55,16 @@ export interface WheelState {
   radius: number;
   spin: number;
   spinRate: number;
+  // True while the wheel sits in the contact band of the track.
+  contact: boolean;
   // Anchor to wheel distance along the suspension axis, in metres.
   slide: number;
+}
+
+// One point fixed to the frame shape. The head point ends the ride on touch.
+export interface FramePointDef {
+  name: string;
+  offset: Vec;
 }
 
 export interface BikeState {
@@ -74,6 +85,8 @@ export interface World {
   time: number;
   league: LeagueValues;
   gravityLevel: number;
+  crashed: boolean;
+  crashCause: CrashCause | null;
   addTrackPoints(points: readonly TrackPoint[]): void;
   step(controls: Controls): void;
 }
@@ -93,6 +106,30 @@ const TOUCH_BAND_M = 0.002;
 // Zero restitution: contact removes all inward speed.
 const RESTITUTION = 0;
 const REST_SNAP_V_MS = 0.03;
+
+// Collision shape of the frame: fixed points, the rider head among them.
+// Derived: the head sits one seated rider stack above the COM. The engine
+// cases and skid plate mark the underside, 0.34 m below the COM, which leaves
+// 0.28 m of ground clearance at the static sag. One point per zone.
+export const FRAME_POINTS: readonly FramePointDef[] = [
+  { name: 'head', offset: { x: 0, y: 0.7 } },
+  { name: 'engine-front', offset: { x: 0.3, y: -0.34 } },
+  { name: 'engine-rear', offset: { x: -0.3, y: -0.34 } },
+];
+const HEAD_NAME = 'head';
+// Farthest frame point from the COM, in metres.
+const FRAME_REACH_M = Math.max(...FRAME_POINTS.map((p) => Math.hypot(p.offset.x, p.offset.y)));
+// Point touch band and rest skin, in metres. The band bounds one substep move,
+// so a point crossing the line answers contact in some substep.
+const POINT_BAND_M = 0.02;
+const POINT_SKIN_M = 0.001;
+// Projection passes over track features: one push can uncover another.
+const PROJ_PASSES = 4;
+// Substeps: each body move stays under this, so no body crosses a thin part.
+const MAX_SUBSTEP_MOVE_M = 0.02;
+const MAX_SUBSTEPS = 8;
+
+const NO_INPUT: Controls = { throttle: 0, lean: 0 };
 
 interface SuspensionCfg {
   anchor: Vec;
@@ -166,8 +203,17 @@ function makeSuspension(anchor: Vec, axis: Vec, springRate: number): SuspensionC
   return { anchor, axis, springRate, damperRate: 2 * DAMPING_RATIO * Math.sqrt(springRate * WHEEL_MASS_KG) };
 }
 
-// Nearest track point to circle centre, via x window search.
-function nearestOnTrack(track: readonly TrackPoint[], cx: number, cy: number, reach: number): Vec | null {
+interface NearestFeature {
+  point: Vec;
+  // Upward normal of the segment when the closest point falls inside it.
+  segNormal: Vec | null;
+  // Mean upward normal of the two segments at an end point corner.
+  cornerNormal: Vec | null;
+}
+
+// Nearest track feature to a point, via x window search over segments.
+// End points answer as features too, so a corner carries several segments.
+function nearestFeature(track: readonly TrackPoint[], cx: number, cy: number, reach: number): NearestFeature | null {
   const n = track.length;
   if (n < 2) return null;
   // First segment whose end reaches window from left.
@@ -192,6 +238,8 @@ function nearestOnTrack(track: readonly TrackPoint[], cx: number, cy: number, re
   if (first > last) return null;
   let bestDistSq = Infinity;
   let best: Vec | null = null;
+  let bestNormal: Vec | null = null;
+  let bestCorner: Vec | null = null;
   for (let j = first; j <= last; j++) {
     const p = track[j];
     const q = track[j + 1];
@@ -207,9 +255,91 @@ function nearestOnTrack(track: readonly TrackPoint[], cx: number, cy: number, re
     if (distSq < bestDistSq) {
       bestDistSq = distSq;
       best = { x: px, y: py };
+      const len = Math.sqrt(lenSq);
+      if (t > 0 && t < 1) {
+        bestNormal = { x: -dy / len, y: dx / len };
+        bestCorner = null;
+      } else {
+        bestNormal = null;
+        bestCorner = cornerNormalAtNode(track, t === 0 ? j : j + 1);
+      }
     }
   }
-  return best;
+  return best ? { point: best, segNormal: bestNormal, cornerNormal: bestCorner } : null;
+}
+
+// Mean upward normal of the two segments meeting at a corner node. It lifts
+// a body that wrapped around the corner out to the free side.
+function cornerNormalAtNode(track: readonly TrackPoint[], node: number): Vec | null {
+  const norms: Vec[] = [];
+  for (const k of [node - 1, node]) {
+    const p = track[k];
+    const q = track[k + 1];
+    if (!p || !q) continue;
+    const dx = q.x - p.x;
+    const dy = q.y - p.y;
+    const len = Math.hypot(dx, dy);
+    if (len === 0) continue;
+    norms.push({ x: -dy / len, y: dx / len });
+  }
+  if (norms.length === 0) return null;
+  if (norms.length === 1) return norms[0] ?? null;
+  const a = norms[0];
+  const b = norms[1];
+  if (!a || !b) return null;
+  const sx = a.x + b.x;
+  const sy = a.y + b.y;
+  const mag = Math.hypot(sx, sy);
+  // Nearly opposite normals give no mean; the caller falls back to radial.
+  if (mag < 0.5) return null;
+  return { x: sx / mag, y: sy / mag };
+}
+
+// Height of the boundary above x. The line has no overhangs, so the solid
+// side lies exactly below this height at every x.
+function surfaceY(track: readonly TrackPoint[], x: number): number {
+  const n = track.length;
+  const first = track[0];
+  const last = track[n - 1];
+  if (!first || !last) return 0;
+  if (x <= first.x) return first.y;
+  if (x >= last.x) return last.y;
+  let lo = 0;
+  let hi = n - 1;
+  while (lo < hi - 1) {
+    const mid = (lo + hi) >> 1;
+    const point = track[mid];
+    if (!point || point.x <= x) lo = mid;
+    else hi = mid;
+  }
+  const p = track[lo];
+  const q = track[lo + 1];
+  if (!p || !q) return first.y;
+  const t = (x - p.x) / (q.x - p.x);
+  return p.y + t * (q.y - p.y);
+}
+
+interface ContactGeom {
+  normal: Vec;
+  // Signed distance from feature to body point, positive outside.
+  signed: number;
+}
+
+// Contact geometry at nearest feature. Segment interior gives segment normal,
+// upward, pushing crossed points back out. Corner gives radial normal, unless
+// centre wrapped below boundary; wrapped centre gets mean corner normal instead.
+function contactGeom(track: readonly TrackPoint[], center: Vec, near: NearestFeature): ContactGeom {
+  const delta = sub(center, near.point);
+  if (near.segNormal) {
+    return { normal: near.segNormal, signed: dot(delta, near.segNormal) };
+  }
+  const dist = Math.hypot(delta.x, delta.y);
+  if (dist <= 1e-9) return { normal: { x: 0, y: 1 }, signed: 0 };
+  if (center.y >= surfaceY(track, center.x)) {
+    return { normal: scale(delta, 1 / dist), signed: dist };
+  }
+  const normal = near.cornerNormal ?? { x: 0, y: 1 };
+  return { normal, signed: dot(delta, normal) };
 }
 
 function anchorWorld(frame: FrameState, cfg: SuspensionCfg): Vec {
@@ -278,12 +408,14 @@ function solveSlide(frame: FrameState, rt: WheelRuntime): void {
 // Contact: push speed out of ground, then grip on slip.
 function solveContact(world: World, rt: WheelRuntime, h: number): void {
   const { wheel } = rt;
-  const near = nearestOnTrack(world.track, wheel.pos.x, wheel.pos.y, wheel.radius + TOUCH_BAND_M);
-  if (!near) return;
-  const delta = sub(wheel.pos, near);
-  const dist = Math.hypot(delta.x, delta.y);
-  if (dist >= wheel.radius + TOUCH_BAND_M) return;
-  const normal = dist > 1e-9 ? scale(delta, 1 / dist) : { x: 0, y: 1 };
+  const near = nearestFeature(world.track, wheel.pos.x, wheel.pos.y, wheel.radius + TOUCH_BAND_M);
+  const geom = near ? contactGeom(world.track, wheel.pos, near) : null;
+  if (!geom || geom.signed >= wheel.radius + TOUCH_BAND_M) {
+    wheel.contact = false;
+    return;
+  }
+  wheel.contact = true;
+  const normal = geom.normal;
   const tangent = { x: normal.y, y: -normal.x };
   const normalSpeed = dot(wheel.vel, normal);
   // Sustained normal impulse carries static axle load, keeping grip limit true; impact adds.
@@ -300,7 +432,9 @@ function solveContact(world: World, rt: WheelRuntime, h: number): void {
   wheel.spinRate += (gripImpulse * wheel.radius) / WHEEL_INERTIA_KG_M2;
 }
 
-// Projection: slide onto axis and range, wheel out of track, near-rest snap.
+// Projection seats wheel on joint first; track owns last word after: repeat
+// features until wheel stands clear, so no wheel ends step inside solid.
+// Joint residue stays; velocity solver takes it up next substep.
 function projectPositions(world: World, rt: WheelRuntime): void {
   const { wheel, cfg } = rt;
   const frame = world.bike.frame;
@@ -314,15 +448,16 @@ function projectPositions(world: World, rt: WheelRuntime): void {
   const clamped = Math.max(SLIDE_MIN_M, Math.min(SLIDE_MAX_M, slide));
   wheel.pos = sub(wheel.pos, scale(axis, slide - clamped));
   wheel.slide = clamped;
-  const near = nearestOnTrack(world.track, wheel.pos.x, wheel.pos.y, wheel.radius + TOUCH_BAND_M);
-  if (!near) return;
-  const delta = sub(wheel.pos, near);
-  const dist = Math.hypot(delta.x, delta.y);
-  if (dist >= wheel.radius) return;
-  const normal = dist > 1e-9 ? scale(delta, 1 / dist) : { x: 0, y: 1 };
-  wheel.pos = add(wheel.pos, scale(normal, wheel.radius - dist));
+  let geom: ContactGeom | null = null;
+  for (let pass = 0; pass < PROJ_PASSES; pass++) {
+    const near = nearestFeature(world.track, wheel.pos.x, wheel.pos.y, wheel.radius + TOUCH_BAND_M);
+    geom = near ? contactGeom(world.track, wheel.pos, near) : null;
+    if (!geom || geom.signed >= wheel.radius) break;
+    wheel.pos = add(wheel.pos, scale(geom.normal, wheel.radius - geom.signed));
+  }
+  if (!geom || geom.signed >= wheel.radius) return;
   // Static friction holds barely-moving wheel in contact.
-  const tangent = { x: normal.y, y: -normal.x };
+  const tangent = { x: geom.normal.y, y: -geom.normal.x };
   const along = dot(wheel.vel, tangent);
   if (Math.abs(along) < REST_SNAP_V_MS && Math.abs(wheel.spinRate) < REST_SNAP_V_MS / wheel.radius) {
     wheel.vel = sub(wheel.vel, scale(tangent, along));
@@ -337,8 +472,82 @@ function buildWheel(x: number): WheelState {
     radius: WHEEL_RADIUS_M,
     spin: 0,
     spinRate: 0,
+    contact: false,
     slide: REST_SLIDE_M,
   };
+}
+
+function framePointArm(frame: FrameState, offset: Vec): Vec {
+  return rot(offset, frame.angle);
+}
+
+function framePointVel(frame: FrameState, arm: Vec): Vec {
+  return { x: frame.vel.x - frame.angVel * arm.y, y: frame.vel.y + frame.angVel * arm.x };
+}
+
+// Impulse of the track on one frame point. A point carries no spin.
+function applyPointImpulse(frame: FrameState, arm: Vec, dir: Vec, lambda: number): void {
+  frame.vel.x += (lambda * dir.x) / FRAME_MASS_KG;
+  frame.vel.y += (lambda * dir.y) / FRAME_MASS_KG;
+  frame.angVel += (lambda * crossZ(arm, dir)) / FRAME_INERTIA_KG_M2;
+}
+
+// Head point alone ends ride by contact.
+function endRide(world: World): void {
+  world.crashed = true;
+  world.crashCause = 'head';
+}
+
+// Frame point contact: turns and slows bike; never ends ride except head touch.
+function solveFramePoint(world: World, pt: FramePointDef): void {
+  const frame = world.bike.frame;
+  const arm = framePointArm(frame, pt.offset);
+  const pos = add(frame.pos, arm);
+  const near = nearestFeature(world.track, pos.x, pos.y, POINT_BAND_M);
+  const geom = near ? contactGeom(world.track, pos, near) : null;
+  if (!geom || geom.signed >= POINT_BAND_M) return;
+  const normal = geom.normal;
+  const tangent = { x: normal.y, y: -normal.x };
+  const inward = dot(framePointVel(frame, arm), normal);
+  if (inward < 0) {
+    const kNormal = 1 / FRAME_MASS_KG + crossZ(arm, normal) ** 2 / FRAME_INERTIA_KG_M2;
+    const lambda = -inward / kNormal;
+    applyPointImpulse(frame, arm, normal, lambda);
+    const slide = dot(framePointVel(frame, arm), tangent);
+    const kTangent = 1 / FRAME_MASS_KG + crossZ(arm, tangent) ** 2 / FRAME_INERTIA_KG_M2;
+    const cap = TYRE_FRICTION * lambda;
+    const friction = Math.max(-cap, Math.min(cap, -slide / kTangent));
+    applyPointImpulse(frame, arm, tangent, friction);
+  }
+  if (pt.name === HEAD_NAME) endRide(world);
+}
+
+// Projection keeps every frame point out of the solid side after the move.
+function projectFramePoints(world: World): void {
+  const frame = world.bike.frame;
+  for (let pass = 0; pass < 2; pass++) {
+    for (const pt of FRAME_POINTS) {
+      const arm = framePointArm(frame, pt.offset);
+      const pos = add(frame.pos, arm);
+      // Reach carries headroom past the band, for joint relative motion.
+      const near = nearestFeature(world.track, pos.x, pos.y, POINT_BAND_M * 2);
+      const geom = near ? contactGeom(world.track, pos, near) : null;
+      if (!geom || geom.signed >= POINT_SKIN_M) continue;
+      frame.pos = add(frame.pos, scale(geom.normal, POINT_SKIN_M - geom.signed));
+      if (pt.name === HEAD_NAME) endRide(world);
+    }
+  }
+}
+
+// Substep count bounds each single body move per step. Joint relative motion
+// can outrun the bound; the projection passes own the step-end invariant.
+function substepCount(world: World, pair: WheelPair): number {
+  const frame = world.bike.frame;
+  let vmax = Math.hypot(pair.front.wheel.vel.x, pair.front.wheel.vel.y);
+  vmax = Math.max(vmax, Math.hypot(pair.rear.wheel.vel.x, pair.rear.wheel.vel.y));
+  vmax = Math.max(vmax, Math.hypot(frame.vel.x, frame.vel.y) + Math.abs(frame.angVel) * FRAME_REACH_M);
+  const count = Math.ceil((vmax * STEP_DT) / MAX_SUBSTEP_MOVE_M);
+  return Math.max(1, Math.min(MAX_SUBSTEPS, count));
 }
 
 function assertTrackShape(track: readonly TrackPoint[], where: string): void {
@@ -397,6 +606,8 @@ function createWorldInternal(options: WorldOptions, rates: SpringRates): World {
     time: 0,
     league,
     gravityLevel,
+    crashed: false,
+    crashCause: null,
     addTrackPoints(points: readonly TrackPoint[]): void {
       assertTrackShape([...world.track, ...points], 'addTrackPoints');
       let x = world.track[world.track.length - 1]?.x ?? -Infinity;
@@ -407,7 +618,12 @@ function createWorldInternal(options: WorldOptions, rates: SpringRates): World {
       }
     },
     step(controls: Controls): void {
-      advance(world, wheels, STEP_DT, controls, drive);
+      // Substeps keep each body move small; crash cuts controls.
+      const count = substepCount(world, wheels);
+      const h = STEP_DT / count;
+      for (let i = 0; i < count; i++) {
+        advance(world, wheels, h, world.crashed ? NO_INPUT : controls, drive);
+      }
     },
   };
   return world;
@@ -511,9 +727,10 @@ function advance(world: World, wheels: WheelPair, h: number, controls: Controls,
     rt.wheel.spinRate += (rt.spinTorque / WHEEL_INERTIA_KG_M2) * h;
   }
 
-  // 3. Velocity constraints: slides, then contacts.
+  // 3. Velocity constraints: slides, wheel contacts, frame point contacts.
   for (const rt of pairList) solveSlide(frame, rt);
   for (const rt of pairList) solveContact(world, rt, h);
+  for (const pt of FRAME_POINTS) solveFramePoint(world, pt);
 
   // 4. Update positions with the new velocities.
   frame.pos.x += frame.vel.x * h;
@@ -527,6 +744,7 @@ function advance(world: World, wheels: WheelPair, h: number, controls: Controls,
 
   // 5. Position constraints after the move.
   for (const rt of pairList) projectPositions(world, rt);
+  projectFramePoints(world);
 
   world.time += h;
 }

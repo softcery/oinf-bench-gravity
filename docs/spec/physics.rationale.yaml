@@ -81,6 +81,18 @@ decisions:
       - option: Full torque at once
         reason: The keys give on or off only. Full torque at once flips the bike on a tap, and the original game ramps the torque.
     sources: [gd2004]
+  - decision: The frame points and their place
+    chosen: A few fixed points derived from the rider and the engine. The head sits one seated stack above the COM; the engine cases and skid plate mark the underside below it.
+    rejected:
+      - option: A full outline of the frame as many points
+        reason: Extra points cost a query each substep and change no contact outcome of the small set.
+      - option: Points only under the wheels
+        reason: The frame then never touches the track, and landings on the engine and the pegs lose their feel.
+  - decision: What ends a ride
+    chosen: Only a touch of the rider head point. Any other frame contact turns and slows the bike and the ride runs on.
+    rejected:
+      - option: Any frame contact ends the ride
+        reason: The chassis meets steps and rough ground in normal riding, and ending the ride there punishes the rider, not the player.
   - decision: The protection against tunnelling
     chosen: Substeps short enough that no body passes through a thin part of the track.
     rejected:
