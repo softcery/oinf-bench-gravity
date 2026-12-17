@@ -1,5 +1,6 @@
 __pycache__/
 *.pyc
+.cache/
 .worktrees/
 CLAUDE.local.md
 node_modules/
