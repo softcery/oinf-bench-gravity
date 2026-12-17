@@ -36,6 +36,12 @@ export const FRAME_INERTIA = (FRAME_MASS * WHEELBASE * WHEELBASE) / 12; // rod, 
 export const WHEEL_INERTIA = WHEEL_MASS * WHEEL_RADIUS * WHEEL_RADIUS; // hoop, I = m R^2
 export const SPRING_FREE = 0.5; // full extension length
 export const COM_HEIGHT = 0.65; // centre of mass height
+export const THROTTLE_RAMP_S = 0.2; // arcade input
+// Derived: whole-bike pitch inertia about rear wheel contact.
+export const LEAN_INERTIA =
+  FRAME_INERTIA +
+  FRAME_MASS * ((WHEELBASE / 2) ** 2 + COM_HEIGHT ** 2) +
+  WHEEL_MASS * (WHEELBASE ** 2 + 2 * WHEEL_RADIUS ** 2);
 export const SPRING_RATE = (3 * FRAME_MASS * GRAVITY_BASE) / (2 * TRAVEL); // half weight, sag third
 export const DAMPING_RATIO = 0.7; // fraction of critical damping
 export const DAMPER = 2 * DAMPING_RATIO * Math.sqrt(SPRING_RATE * (FRAME_MASS / 2 + WHEEL_MASS));
@@ -51,3 +57,11 @@ export const REAR_ANCHOR = { x: -WHEELBASE / 2, y: anchorY };
 // Fork and swingarm axes are vertical.
 export const FRONT_AXIS = { x: 0, y: -1 };
 export const REAR_AXIS = { x: 0, y: -1 };
+
+export function topSpinRadS(league: League): number {
+  return league.topSpeedKmh / 3.6 / WHEEL_RADIUS;
+}
+
+export function brakeTorqueNm(league: League): number {
+  return league.wheelTorqueNm;
+}

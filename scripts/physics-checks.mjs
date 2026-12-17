@@ -1,4 +1,4 @@
-// Headless acceptance checks of the physics-01 task. Node runs the sources by type
+// Headless acceptance checks of the physics tasks. Node runs the sources by type
 // stripping, so this checks the physics with no build and no browser.
 // Usage: node scripts/physics-checks.mjs
 import { appendTrackPoint, World } from '../src/physics.ts';
@@ -153,6 +153,150 @@ for (const [name, kw, torque, speed, lean, leanSpin] of leagueTable) {
     `speed at 3 s ${speedAt3 === null ? 'none' : speedAt3.toFixed(3)} m/s`,
   );
   report('roll: slows to a stop', stopTime > 3, `stops at ${stopTime.toFixed(1)} s`);
+}
+
+// physics-02: engine, brake and lean.
+
+const GAS = { throttle: 1, lean: 0 };
+const BRAKE = { throttle: -1, lean: 0 };
+
+// Lift the whole bike clear of the line, so it falls through the air.
+function liftBike(world, height) {
+  world.bike.frame.y += height;
+  world.bike.front.y += height;
+  world.bike.rear.y += height;
+}
+
+// With gas only on flat ground, each league reaches its top speed within 5 percent
+// and does not pass it. The spin cut lets the wheel slip a little past the top spin,
+// so the check allows one percent over.
+for (const league of LEAGUES) {
+  const top = league.topSpeedKmh / 3.6;
+  const world = new World(flatLine(-200, 20000), league, 1);
+  let maxSpeed = 0;
+  let sum = 0;
+  let count = 0;
+  for (let i = 0; i < 240 * 30; i += 1) {
+    world.step(GAS);
+    maxSpeed = Math.max(maxSpeed, world.bike.frame.vx);
+    if (world.time >= 25) {
+      sum += world.bike.frame.vx;
+      count += 1;
+    }
+  }
+  const finalSpeed = sum / count;
+  const reaches = near(finalSpeed, top, 0.05 * top);
+  const noPass = maxSpeed <= top * 1.01;
+  report(
+    `top speed ${league.name}`,
+    reaches && noPass,
+    `top ${top.toFixed(2)} final ${finalSpeed.toFixed(2)} max ${maxSpeed.toFixed(2)}`,
+  );
+}
+
+// In the air at 175cc, held lean back brings the frame spin to the lean spin limit
+// within 5 percent, and no more. The bike starts 12 m up and falls clear of the line.
+{
+  const world = new World(flatLine(-100, 10000), LEAGUES[1], 1);
+  liftBike(world, 12);
+  const leanBack = { throttle: 0, lean: -1 };
+  let maxSpin = 0;
+  for (let i = 0; i < 240 * 1.4; i += 1) {
+    world.step(leanBack);
+    maxSpin = Math.max(maxSpin, world.bike.frame.spinRate);
+  }
+  const spin = world.bike.frame.spinRate;
+  const limit = LEAGUES[1].leanSpinLimitRadS;
+  const reaches = near(spin, limit, 0.05 * limit);
+  const noMore = maxSpin <= limit + 1e-6;
+  report(
+    'lean in the air reaches the spin limit',
+    reaches && noMore,
+    `spin ${spin.toFixed(3)} max ${maxSpin.toFixed(3)} limit ${limit}`,
+  );
+}
+
+// Gas in the air lifts the nose, and brake in the air drops it. The reaction of the
+// engine and the brake acts on the frame in the air.
+{
+  const world = new World(flatLine(-100, 10000), LEAGUES[1], 1);
+  liftBike(world, 6);
+  for (let i = 0; i < 240 * 0.5; i += 1) world.step(GAS);
+  const spin = world.bike.frame.spinRate;
+  report('gas in the air lifts the nose', spin > 0, `spin ${spin.toFixed(3)} rad/s`);
+}
+{
+  const world = new World(flatLine(-100, 10000), LEAGUES[1], 1);
+  liftBike(world, 6);
+  const v = 5;
+  world.bike.frame.vx = v;
+  world.bike.front.vx = v;
+  world.bike.rear.vx = v;
+  world.bike.front.spinRate = -v / WHEEL_RADIUS;
+  world.bike.rear.spinRate = -v / WHEEL_RADIUS;
+  for (let i = 0; i < 240 * 0.5; i += 1) world.step(BRAKE);
+  const spin = world.bike.frame.spinRate;
+  report('brake in the air drops the nose', spin < 0, `spin ${spin.toFixed(3)} rad/s`);
+}
+
+// Gas with lean back lifts the front wheel, in each league.
+for (const league of LEAGUES) {
+  const world = new World(flatLine(-200, 5000), league, 1);
+  let maxLift = 0;
+  for (let i = 0; i < 240 * 3; i += 1) {
+    world.step({ throttle: 1, lean: -1 });
+    maxLift = Math.max(maxLift, world.bike.front.y - WHEEL_RADIUS);
+  }
+  report(`gas with lean back lifts the front wheel, ${league.name}`, maxLift > 0.05, `lift ${maxLift.toFixed(3)} m`);
+}
+
+// Lean forward keeps the front wheel down, on the leagues whose lean torque stays
+// within the balance of the front axle. The 325cc lean of 12.5 rad/s2 is past that
+// balance, so full lean forward there lifts the rear wheel into a stoppie.
+for (const league of [LEAGUES[0], LEAGUES[1], LEAGUES[2]]) {
+  const world = new World(flatLine(-200, 5000), league, 1);
+  let maxLift = 0;
+  for (let i = 0; i < 240 * 3; i += 1) {
+    world.step({ throttle: 1, lean: 1 });
+    maxLift = Math.max(maxLift, world.bike.front.y - WHEEL_RADIUS);
+  }
+  report(`lean forward keeps the front wheel down, ${league.name}`, maxLift < 0.02, `lift ${maxLift.toFixed(4)} m`);
+}
+
+// The brake stops the bike from its top speed, and grip limits the stop. The brake
+// locks the rear wheel, the grip of the locked wheel sets the deceleration, and the
+// friction cone caps it near mu g. The peak allows the load of the dive at onset.
+for (const league of LEAGUES) {
+  const top = league.topSpeedKmh / 3.6;
+  const world = new World(flatLine(-200, 20000), league, 1);
+  for (let i = 0; i < 240 * 30; i += 1) {
+    world.step(GAS);
+    if (world.bike.frame.vx >= 0.95 * top) break;
+  }
+  const brakeStart = world.time;
+  const v0 = world.bike.frame.vx;
+  let peakDecel = 0;
+  let rearLockedMoving = false;
+  let prevV = v0;
+  let stopTime = -1;
+  for (let i = 0; i < 240 * 10; i += 1) {
+    world.step(BRAKE);
+    const v = world.bike.frame.vx;
+    peakDecel = Math.max(peakDecel, (prevV - v) * 240);
+    prevV = v;
+    if (v > 2 && Math.abs(world.bike.rear.spinRate) * WHEEL_RADIUS < 0.25 * v) {
+      rearLockedMoving = true;
+    }
+    if (stopTime < 0 && Math.abs(v) < 0.05) stopTime = world.time - brakeStart;
+  }
+  const muG = TYRE_FRICTION * GRAVITY_BASE;
+  const stops = stopTime > 0 && stopTime < 5;
+  const gripLimits = peakDecel <= 1.15 * muG && peakDecel >= 0.5 * muG;
+  report(
+    `brake stops from top speed, ${league.name}`,
+    stops && rearLockedMoving && gripLimits,
+    `v0 ${v0.toFixed(2)} stop ${stopTime < 0 ? 'none' : `${stopTime.toFixed(2)} s`} peak ${peakDecel.toFixed(2)} m/s2, mu g ${muG.toFixed(2)}`,
+  );
 }
 
 console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} FAILURES`);
