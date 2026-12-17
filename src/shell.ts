@@ -1,4 +1,4 @@
-// Shell layer. Loop, keys, track growth, ride rules. Only DOM user besides render canvas calls.
+// Shell layer. Loop, keys, track growth, ride rules. Only DOM user apart from render.
 
 import type { LeagueKey } from './bike-inputs.ts';
 import { LEAGUES } from './bike-inputs.ts';
@@ -99,6 +99,8 @@ export interface RideSession {
   distance: number;
   bestDistance: number;
   message: string;
+  // Last controls; view carries lean axis to render.
+  controls: Controls;
   // Physics time of crash, while message shows.
   crashedAt: number | null;
 }
@@ -120,6 +122,7 @@ function buildSession(settings: SessionSettings, bestDistance: number): RideSess
     distance: 0,
     bestDistance,
     message: '',
+    controls: { throttle: 0, lean: 0 },
     crashedAt: null,
   };
 }
@@ -146,16 +149,16 @@ function extendTrack(session: RideSession): void {
 
 // Capped fixed steps, then ride rules. Pure: no DOM, no clock.
 export function advanceSession(session: RideSession, realDt: number, controls: Controls): void {
+  session.controls = controls;
   session.acc += Math.max(0, realDt);
   let steps = 0;
   while (session.acc >= STEP_DT && steps < MAX_STEPS_PER_FRAME) {
-    // Render blends the last two step states, so snapshot before every step.
+    // Snapshot before every step; render blends the pair.
     session.prevBike = cloneBike(session.world.bike);
     session.world.step(controls);
     session.acc -= STEP_DT;
     steps++;
   }
-  // Cap cut frame short: drop leftover.
   if (session.acc >= STEP_DT) session.acc = 0;
 
   if (session.world.crashed && session.crashedAt === null) {
@@ -173,7 +176,7 @@ export function advanceSession(session: RideSession, realDt: number, controls: C
   extendTrack(session);
 }
 
-// Render reads ride plus step fraction.
+// Ride plus fraction for render. Wreck zeroes lean, as physics does.
 export function viewOf(session: RideSession): RideView {
   return {
     world: session.world,
@@ -182,6 +185,7 @@ export function viewOf(session: RideSession): RideView {
     distance: session.distance,
     bestDistance: session.bestDistance,
     message: session.message,
+    lean: session.world.crashed ? 0 : session.controls.lean,
   };
 }
 
