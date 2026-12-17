@@ -1,0 +1,60 @@
+id: render-01
+title: playable game with plain drawing
+after: [physics-03, tracks-01]
+purpose: Make the game playable in the browser, with the terrain, a plain bike, the distance and the crash restart.
+scope: The task builds the render layer and the shell. It does not build the bike art, the rider or the selector.
+
+design:
+  - part: Render
+    does: >-
+      Render draws one frame from the interpolated bike and owns the camera state.
+      It draws the background, the terrain band, the start flag, a plain bike of lines and the display of render.yaml.
+  - part: Shell
+    does: >-
+      The shell runs the loop of architecture.yaml, maps the keys to controls and extends the track ahead of the bike.
+      It holds the rules of game.yaml for distance, best distance, crash restart, R and pause, on Medium, 175cc and 1G.
+
+acceptance:
+  - The game shows the scene of render.yaml with a plain bike, at rest, on gas, in the air and after a crash.
+  - A crash gives Crashed and a new ride with the best distance kept, and the page logs no error.
+
+steps:
+  - Add the render layer with camera, interpolated pose, background, terrain band, start flag, plain bike and display.
+  - Rewrite the shell with the loop, the key map, the track growth and the rules of game.yaml.
+  - Add the browser check for rest, gas, air, crash, restart and best distance.
+  - Run the check and the lint, and fix every bug and code smell they raise.
+  - Update the issues of the render, game and architecture documents.
+  - Write each outcome into the results.
+
+limits:
+  - The bike is plain lines until render-02. The selector comes in game-01.
+
+results:
+  - text: The render layer draws the background, the terrain band, the start flag, the plain bike and the display.
+    evidence: src/render.ts
+  - text: The camera follows the frame centre with a damped spring and a look-ahead. The pose blends the two bike states.
+    evidence: src/render.ts
+  - text: The shell runs the fixed-step loop with a cap, maps the keys and grows the track ahead of the bike.
+    evidence: src/shell.ts
+  - text: The loop subtracts one step per iteration and drops the rest of the accumulator at the cap.
+    evidence: src/shell.ts
+  - text: The bike drops onto the run-in at the start, and the distance counts from the front wheel at the flag.
+    evidence: src/shell.ts
+  - text: A head crash shows Crashed, the physics runs on one second, and a new ride starts with the best kept.
+    evidence: src/shell.ts
+  - text: R starts a new ride at each moment; the page hidden stops the loop until the page shows again.
+    evidence: src/shell.ts
+  - text: The page opens on Medium, 175cc and 1G, with one fixed seed naming the track.
+    evidence: src/shell.ts
+  - text: The browser check drives rest, gas, air, crash, restart and R, and reads canvas pixels for each state.
+    evidence: scripts/render-check.mjs
+  - text: The game shows the scene at rest, on gas, in the air and after a crash, and logs no error.
+    evidence: scripts/render-check.mjs
+  - text: A crash gives Crashed and a new ride with the best distance kept.
+    evidence: scripts/render-check.mjs
+  - text: The physics ground height is now an export, and the render reads it for the flag pole.
+    evidence: src/physics.ts
+  - text: The render, game and architecture issues name the unbuilt bike art, rider and selector.
+    evidence: docs/spec/render.yaml
+
+references: {}

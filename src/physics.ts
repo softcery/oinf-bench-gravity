@@ -409,7 +409,7 @@ export class World {
 }
 
 // Ground height of line at x. Solid side lies below line.
-function groundHeight(track: Point[], x: number): number {
+export function groundHeight(track: Point[], x: number): number {
   const first = track[0];
   const last = track[track.length - 1];
   if (!first || !last) return 0;
