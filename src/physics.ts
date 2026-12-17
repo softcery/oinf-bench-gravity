@@ -122,6 +122,10 @@ const VELOCITY_ITERATIONS = 16;
 const POSITION_ITERATIONS = 3;
 // Derived: rolling torque regularisation width, rad/s; tanh holds torque finite near zero spin.
 const ROLL_EPS = 0.05;
+// physics.yaml Throttle ramp: engine torque moves from zero to full over this time, s.
+const RAMP_S = 0.2;
+// Derived: spin floor for the power cap, rad/s; it keeps the cap finite at rest.
+const ENGINE_SPIN_EPS = 0.01;
 // Derived: slow zero crossings count as resting spin, rad/s.
 const SPIN_REST = 0.3;
 
@@ -135,6 +139,12 @@ function at<T>(a: readonly T[], i: number): T {
 
 function numAt(a: readonly number[], i: number): number {
   return at(a, i);
+}
+
+function rowAt(a: readonly (readonly number[])[], i: number): readonly number[] {
+  const v = a[i];
+  if (v === undefined) throw new RangeError(`row ${i} out of range`);
+  return v;
 }
 
 function rot(v: readonly [number, number], angle: number): [number, number] {
@@ -285,11 +295,13 @@ export class Bike {
 export class World {
   readonly track: Track;
   readonly bike: Bike;
-  // League values. Engine arrives in physics-02, so bike holds league until then.
+  // League values: power, torque, top speed, lean acceleration and lean spin limit.
   readonly league: League;
   // Gravity m/s2, 9.81 times gravity level.
   readonly gravity: number;
   readonly stepS = FIXED_STEP_S;
+  // Throttle ramp position, 0 to 1. It moves toward the gas target at the ramp rate each step.
+  throttleRamp = 0;
 
   constructor(track: Track, league: League = LEAGUES.cc175, gravityLevel = 1, bikeInputs: BikeInputs = BIKE_INPUTS) {
     this.track = track;
@@ -313,18 +325,21 @@ export class World {
     bike.frameVX = 0;
     bike.frameVY = 0;
     bike.frameOmega = 0;
+    this.throttleRamp = 0;
   }
 
-  // Advance one fixed step.
+  // Advance one fixed step with the controls of this step.
   step(controls: Controls = NO_CONTROLS): void {
-    // Controls act from physics-02; this step ignores them.
-    void controls;
     const dt = this.stepS;
+    // Throttle ramp: gas drives it to one, any other input drains it to zero.
+    const target = controls.throttle === 1 ? 1 : 0;
+    const rate = dt / RAMP_S;
+    this.throttleRamp = this.throttleRamp + Math.max(-rate, Math.min(rate, target - this.throttleRamp));
     const bike = this.bike;
     const q = bike.state();
     const qd = bike.rates();
     const mass = this.massMatrix(q);
-    const forces = this.externalForces(q, qd);
+    const forces = this.externalForces(q, qd, controls, mass);
     const accel = solveLinear(mass, forces);
     for (let i = 0; i < 7; i++) qd[i] = (qd[i] ?? 0) + (accel[i] ?? 0) * dt;
 
@@ -382,8 +397,14 @@ export class World {
     return m;
   }
 
-  // Generalised forces: gravity, spring and damper on stroke coordinate, rolling torques.
-  private externalForces(q: readonly number[], qd: readonly number[]): number[] {
+  // Generalised forces: gravity, spring and damper on stroke coordinate, rolling torques,
+  // engine, brake, lean. Each wheel torque acts on frame with equal reaction.
+  private externalForces(
+    q: readonly number[],
+    qd: readonly number[],
+    controls: Controls,
+    mass: readonly (readonly number[])[],
+  ): number[] {
     const g = this.gravity;
     const f: number[] = new Array<number>(7).fill(0);
     f[1] = -FRAME_MASS * g;
@@ -402,8 +423,40 @@ export class World {
       f[3 + wheel] = (f[3 + wheel] ?? 0) + s;
       const tau = -this.bike.inputs.rollingTorqueNm * Math.tanh(numAt(qd, 5 + wheel) / ROLL_EPS);
       f[5 + wheel] = (f[5 + wheel] ?? 0) + tau;
+      if (controls.throttle === -1) {
+        // Brake pushes each wheel spin toward zero; grip at the contact caps the stop.
+        const brake = this.brakeTorque(numAt(qd, 5 + wheel));
+        f[5 + wheel] = (f[5 + wheel] ?? 0) + brake;
+        f[2] = (f[2] ?? 0) + brake;
+      }
+    }
+    // Engine: one gear on the rear wheel, ramped, capped by power, cut above the top spin.
+    if (this.throttleRamp > 0 && numAt(qd, 6) < this.league.topSpeedMs / RAD) {
+      const cap = this.league.peakPowerW / Math.max(Math.abs(numAt(qd, 6)), ENGINE_SPIN_EPS);
+      const drive = Math.min(this.league.wheelTorqueNm, cap) * this.throttleRamp;
+      f[6] = (f[6] ?? 0) + drive;
+      // Wheel convention turns forward while frame convention turns nose up; reaction on
+      // frame therefore carries same sign as wheel torque.
+      f[2] = (f[2] ?? 0) + drive;
+    }
+    // Lean: arcade torque on the frame. It fades linearly to zero at the lean spin limit.
+    if (controls.lean !== 0) {
+      const dir = -controls.lean;
+      const spin = numAt(qd, 2);
+      const fade = Math.max(0, Math.min(1, 1 - (dir * spin) / this.league.leanSpinLimitRadS));
+      // Rotation column of mass matrix gives inertia whole bike turns with.
+      const inertia = numAt(rowAt(mass, 2), 2);
+      f[2] = (f[2] ?? 0) + dir * this.league.leanAccelRadS2 * inertia * fade;
     }
     return f;
+  }
+
+  // Brake torque opposes spin, tapering over one step near zero spin so no step flips
+  // spin sign. Beyond taper, holds full derived brake value.
+  private brakeTorque(spinRate: number): number {
+    const full = this.bike.inputs.brakeTorqueNm;
+    const taper = (Math.abs(spinRate) * WHEEL_INERTIA) / this.stepS;
+    return -Math.sign(spinRate) * Math.min(full, taper);
   }
 
   // Wheel circle contacts with nearby segments. pen > 0 overlaps; band ahead of tyre joins too.

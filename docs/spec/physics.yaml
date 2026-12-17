@@ -86,9 +86,11 @@ limits:
   - The league power and torque scale one measured engine by displacement. Real engines of one size differ.
 
 issues:
-  - text: The code does not build the throttle ramp, the engine, the brake, the lean or the frame reaction in the air.
   - text: The code does not build the frame points, corner contact, substeps or the crash.
   - text: The suspension axes stand vertical instead of following the fork and swingarm lines.
+  - text: At full gas on flat ground the strong leagues lift the nose into a loop. The vertical axes let the front spring reach free length, and pitch recovery then collapses. A graded wheelie waits on the suspension axes.
+  - text: At 100cc the lean torque does not lift the front wheel under gas. The wheelie needs a stronger league or the suspension axes.
+  - text: A hard brake pitch spins the frame past the ground, because the frame points do not exist yet.
 
 references:
   hairer2006: Hairer, Lubich, Wanner 2006. Geometric Numerical Integration. Springer. doi 10.1007/3-540-30666-8
