@@ -41,7 +41,10 @@ design:
     does: With gas held, the engine torque rises from zero to full in 0.2 s. With gas released, it falls to zero in 0.2 s.
     cite: [gd2004]
   - part: Brake
-    does: Throttle minus one applies a brake torque on each wheel toward zero spin. The torque can lock a wheel, so grip limits the stop. An equal and opposite torque acts on the frame.
+    does: >-
+      Throttle minus one applies a brake torque on each wheel toward zero spin. The brake torque is the grip force
+      at the full bike weight on one wheel radius. The torque can lock a wheel, so grip limits the stop.
+      An equal and opposite torque acts on the frame.
   - part: Rolling resistance
     does: A small torque on each wheel spin opposes the spin.
   - part: Lean
@@ -86,7 +89,8 @@ limits:
   - The league power and torque scale one measured engine by displacement. Real engines of one size differ.
 
 issues:
-  - text: The code does not build the engine, the brake, the lean, the throttle ramp or the frame points.
+  - text: The code does not build the frame points of the collision shapes.
+  - text: Gas with lean back lifts the front wheel only in 325cc, where the torque clears the vertical strut axes.
   - text: The wheel contact handles one near segment, not several segments of a corner at once.
   - text: The wheels ride on vertical strut axes, not on the slanted fork and swingarm axes.
 
