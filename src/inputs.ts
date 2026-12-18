@@ -47,6 +47,8 @@ const rollingDragScale = 5; // rad/s; below this the drag torque rises with spin
 const rollingDragFront = rollingTorqueFront / rollingDragScale;
 const rollingDragRear = rollingTorqueRear / rollingDragScale;
 const freeStrutLength = frameAnchorHeight - wheelRadius + staticSag;
+const engineLocalY = wheelRadius - 0.03 - frameCoMHeight; // crank bottom 30 mm above axle line, frame local
+const engineHalfWidth = 0.2; // half crank width at its lowest line
 
 export const BIKE = {
   gravity,
@@ -79,6 +81,9 @@ export const BIKE = {
   rollingTorqueRear,
   rollingDragFront,
   rollingDragRear,
+  boundingHeight,
+  engineLocalY,
+  engineHalfWidth,
 } as const;
 
 // Four leagues of physics.yaml. Watts, newton metres, m/s from km/h, radians.

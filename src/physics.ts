@@ -4,6 +4,9 @@ export const STEP_DT = 1 / 240; // fixed step; stable at the stiffest force with
 const CONTACT_SKIN = 0.001;
 const CONTACT_SEEK = 0.02;
 const THROTTLE_RAMP_TIME = 0.2; // s, gas to full torque and back, of physics.yaml
+// Substeps cap body travel at quarter wheel radius, so no body crosses thin line parts.
+const SUBSTEP_ADVANCE = BIKE.wheelRadius / 4;
+const SUBSTEP_MAX = 64;
 // Brake torque of physics.yaml, derived: the grip force at full bike weight times the
 // wheel radius. Held brakes lock loaded wheels, so grip limits the stop.
 const BRAKE_TORQUE =
@@ -47,11 +50,14 @@ export interface Frame {
   inertia: number;
 }
 
+export type CrashCause = 'head';
+
 export interface WorldOptions {
   league: League;
   gravityLevel?: number;
   x?: number;
   lift?: number;
+  track?: Vec[];
 }
 
 interface Contact {
@@ -59,6 +65,17 @@ interface Contact {
   ny: number;
   pen: number;
 }
+
+// Collision-shape frame points of physics.yaml, frame local, origin at its centre of mass, frame level.
+// Rider head point comes first: only it ends a ride.
+export const FRAME_POINTS: readonly Vec[] = [
+  { x: 0, y: BIKE.boundingHeight - BIKE.frameCoMHeight },
+  { x: -BIKE.engineHalfWidth, y: BIKE.engineLocalY },
+  { x: 0, y: BIKE.engineLocalY },
+  { x: BIKE.engineHalfWidth, y: BIKE.engineLocalY },
+];
+export const HEAD_POINT = 0;
+const POINT_REACH = Math.max(...FRAME_POINTS.map((p) => Math.hypot(p.x, p.y)));
 
 function makeWheel(
   x: number,
@@ -96,15 +113,19 @@ export class World {
   readonly league: League;
   readonly gravity: number;
   ramp = 0; // throttle ramp state, 0 to 1
+  crashCause: CrashCause | null = null;
 
   constructor(options: WorldOptions) {
-    const { league, gravityLevel = 1, x = 0, lift = 0 } = options;
+    const { league, gravityLevel = 1, x = 0, lift = 0, track } = options;
     this.league = league;
     this.gravity = BIKE.gravity * gravityLevel;
-    this.track = [
-      { x: x - 25, y: 0 },
-      { x: x + 250, y: 0 },
-    ];
+    this.track = [];
+    if (track) {
+      for (const p of track) this.addTrackPoint(p);
+    } else {
+      this.addTrackPoint({ x: x - 25, y: 0 });
+      this.addTrackPoint({ x: x + 250, y: 0 });
+    }
     const half = BIKE.wheelbase / 2;
     const anchorY = BIKE.frameAnchorHeight - BIKE.frameCoMHeight;
     this.front = makeWheel(
@@ -151,17 +172,31 @@ export class World {
     this.track.push(p);
   }
 
-  // One fixed step. Forces and torques, then velocities, then positions.
+  // One fixed step: substeps short enough to catch thin line parts, each with forces, then
+  // velocities, then positions, as the integration of physics.yaml. After a crash controls do not act.
   step(controls: Controls): void {
-    const dt = STEP_DT;
     const f = this.frame;
-    if (controls.throttle > 0) {
-      this.ramp = Math.min(1, this.ramp + dt / THROTTLE_RAMP_TIME);
+    const drive: Controls = this.crashCause === null ? controls : { throttle: 0, lean: 0 };
+    if (drive.throttle > 0) {
+      this.ramp = Math.min(1, this.ramp + STEP_DT / THROTTLE_RAMP_TIME);
     } else {
-      this.ramp = Math.max(0, this.ramp - dt / THROTTLE_RAMP_TIME);
+      this.ramp = Math.max(0, this.ramp - STEP_DT / THROTTLE_RAMP_TIME);
     }
+    let v = Math.hypot(f.vel.x, f.vel.y) + Math.abs(f.angularVelocity) * POINT_REACH;
+    for (const w of [this.front, this.rear]) {
+      v = Math.max(v, Math.hypot(w.vel.x, w.vel.y));
+    }
+    const n = Math.max(1, Math.min(SUBSTEP_MAX, Math.ceil((v * STEP_DT) / SUBSTEP_ADVANCE)));
+    for (let k = 0; k < n; k += 1) {
+      this.substep(STEP_DT / n, drive);
+    }
+  }
+
+  private substep(dt: number, controls: Controls): void {
+    const f = this.frame;
     const preF = { x: this.front.vel.x, y: this.front.vel.y };
     const preR = { x: this.rear.vel.x, y: this.rear.vel.y };
+    const preFrame = { vx: f.vel.x, vy: f.vel.y, spin: f.angularVelocity };
     let fx = 0;
     let fy = -f.mass * this.gravity;
     let tq = 0;
@@ -237,6 +272,7 @@ export class World {
     f.angularVelocity += (tq / f.inertia) * dt;
     this.resolve(this.front, preF);
     this.resolve(this.rear, preR);
+    this.resolvePoints(preFrame);
     f.pos.x += f.vel.x * dt;
     f.pos.y += f.vel.y * dt;
     f.angle += f.angularVelocity * dt;
@@ -246,6 +282,7 @@ export class World {
       w.spin += w.spinRate * dt;
       this.project(w);
     }
+    this.projectPoints();
   }
 
   private nearIndex(x: number): number {
@@ -264,81 +301,227 @@ export class World {
     return lo;
   }
 
-  private contact(w: Wheel): Contact {
-    const i = this.nearIndex(w.pos.x);
+  // Line height and upward face normal at one x, flat beyond the two line ends.
+  private terrainAt(x: number): { y: number; nx: number; ny: number } {
+    const i = this.nearIndex(x);
     const a = this.track[i] ?? { x: 0, y: 0 };
-    const b = this.track[i + 1] ?? { x: 0, y: 0 };
+    const b = this.track[i + 1] ?? a;
     const ex = b.x - a.x;
     const ey = b.y - a.y;
-    const len2 = ex * ex + ey * ey;
-    let t = len2 > 0 ? ((w.pos.x - a.x) * ex + (w.pos.y - a.y) * ey) / len2 : 0;
-    t = Math.max(0, Math.min(1, t));
-    const qx = a.x + t * ex;
-    const qy = a.y + t * ey;
-    const dx = w.pos.x - qx;
-    const dy = w.pos.y - qy;
-    const dist = Math.hypot(dx, dy);
-    let nx: number;
-    let ny: number;
-    if (dist > 1e-9 && dy > 0) {
-      nx = dx / dist;
-      ny = dy / dist;
-    } else {
-      const nl = Math.hypot(ex, ey) || 1;
-      nx = -ey / nl;
-      ny = ex / nl;
-      if (ny < 0) {
-        nx = -nx;
-        ny = -ny;
+    const len = Math.hypot(ex, ey) || 1;
+    const t = Math.max(0, Math.min(1, len > 0 ? (x - a.x) / ex : 0));
+    let nx = -ey / len;
+    let ny = ex / len;
+    if (ny < 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+    return { y: a.y + t * ey, nx, ny };
+  }
+
+  // All contacts of one circle with near segment faces and end points, so one body meets
+  // several faces of a corner or spike at once.
+  private circleContacts(pos: Vec, radius: number): Contact[] {
+    const out: Contact[] = [];
+    // Terrain face and segment face can repeat one normal; keep the deeper pen.
+    const add = (nx: number, ny: number, pen: number): void => {
+      if (pen <= -CONTACT_SKIN) return;
+      const seen = out.find((c) => Math.abs(c.nx - nx) < 1e-9 && Math.abs(c.ny - ny) < 1e-9);
+      if (seen) {
+        seen.pen = Math.max(seen.pen, pen);
+      } else {
+        out.push({ nx, ny, pen });
+      }
+    };
+    const terrain = this.terrainAt(pos.x);
+    add(terrain.nx, terrain.ny, radius - (pos.y - terrain.y) * terrain.ny);
+    const i = this.nearIndex(pos.x);
+    const t = this.track;
+    for (let s = Math.max(0, i - 2); s <= Math.min(t.length - 2, i + 2); s += 1) {
+      const a = t[s];
+      const b = t[s + 1];
+      if (!a || !b) continue;
+      const ex = b.x - a.x;
+      const ey = b.y - a.y;
+      const len = Math.hypot(ex, ey) || 1;
+      const raw = ((pos.x - a.x) * ex + (pos.y - a.y) * ey) / (len * len);
+      if (raw >= 0 && raw <= 1) {
+        let nx = -ey / len;
+        let ny = ex / len;
+        if (ny < 0) {
+          nx = -nx;
+          ny = -ny;
+        }
+        add(nx, ny, radius - ((pos.x - a.x) * nx + (pos.y - a.y) * ny));
+      }
+      for (const v of [a, b]) {
+        const dx = pos.x - v.x;
+        const dy = pos.y - v.y;
+        const dist = Math.hypot(dx, dy);
+        if (dy > 0 && dist > 1e-9) {
+          add(dx / dist, dy / dist, radius - dist);
+        }
       }
     }
-    return { nx, ny, pen: w.radius - dist };
+    return out;
+  }
+
+  // Frame point against line: point under line height at its x is inside.
+  private pointContacts(): (Contact & { index: number })[] {
+    const out: (Contact & { index: number })[] = [];
+    for (let i = 0; i < FRAME_POINTS.length; i += 1) {
+      const p = this.pointWorld(i);
+      const terrain = this.terrainAt(p.x);
+      const pen = (terrain.y - p.y) * terrain.ny;
+      if (pen > -CONTACT_SKIN) {
+        out.push({ index: i, nx: terrain.nx, ny: terrain.ny, pen });
+      }
+    }
+    return out;
+  }
+
+  pointWorld(index: number): Vec {
+    const f = this.frame;
+    const p = FRAME_POINTS[index] ?? { x: 0, y: 0 };
+    const c = Math.cos(f.angle);
+    const s = Math.sin(f.angle);
+    return { x: f.pos.x + p.x * c - p.y * s, y: f.pos.y + p.x * s + p.y * c };
   }
 
   // A wheel rests on the line while its speed does not point away from it.
-  private resting(w: Wheel, cp: Contact): boolean {
-    const vn = w.vel.x * cp.nx + w.vel.y * cp.ny;
+  private resting(vel: Vec, cp: Contact): boolean {
+    const vn = vel.x * cp.nx + vel.y * cp.ny;
     return cp.pen > -CONTACT_SKIN && vn < CONTACT_SEEK;
   }
 
-  // Pushes the wheel out along the contact normal, removing most speed into ground,
+  // Pushes each wheel contact out along its normal, removing most speed into ground,
   // then limits friction on slip by friction coefficient times normal impulse.
   private resolve(w: Wheel, pre: Vec): void {
-    const cp = this.contact(w);
-    if (!this.resting(w, cp)) {
-      w.onGround = false;
-      return;
+    w.onGround = false;
+    for (const cp of this.circleContacts(w.pos, w.radius)) {
+      if (!this.resting(w.vel, cp)) {
+        continue;
+      }
+      w.onGround = true;
+      const vn = w.vel.x * cp.nx + w.vel.y * cp.ny;
+      const vnPre = pre.x * cp.nx + pre.y * cp.ny;
+      const target = vnPre < -BIKE.contactBounceMin ? -BIKE.contactRestitution * vnPre : 0;
+      const jn = Math.max(0, (target - vn) * w.mass);
+      w.vel.x += (jn / w.mass) * cp.nx;
+      w.vel.y += (jn / w.mass) * cp.ny;
+      const tx = cp.ny;
+      const ty = -cp.nx;
+      const slip = w.vel.x * tx + w.vel.y * ty + w.radius * w.spinRate;
+      const eff = 1 / (1 / w.mass + (w.radius * w.radius) / w.inertia);
+      let jt = -slip * eff;
+      const limit = BIKE.frictionCoefficient * jn;
+      if (jt > limit) {
+        jt = limit;
+      }
+      if (jt < -limit) {
+        jt = -limit;
+      }
+      w.vel.x += (jt / w.mass) * tx;
+      w.vel.y += (jt / w.mass) * ty;
+      w.spinRate += (w.radius * jt) / w.inertia;
     }
-    w.onGround = true;
-    const vn = w.vel.x * cp.nx + w.vel.y * cp.ny;
-    const vnPre = pre.x * cp.nx + pre.y * cp.ny;
-    const target = vnPre < -BIKE.contactBounceMin ? -BIKE.contactRestitution * vnPre : 0;
-    const jn = Math.max(0, (target - vn) * w.mass);
-    w.vel.x += (jn / w.mass) * cp.nx;
-    w.vel.y += (jn / w.mass) * cp.ny;
-    const tx = cp.ny;
-    const ty = -cp.nx;
-    const slip = w.vel.x * tx + w.vel.y * ty + w.radius * w.spinRate;
-    const eff = 1 / (1 / w.mass + (w.radius * w.radius) / w.inertia);
-    let jt = -slip * eff;
-    const limit = BIKE.frictionCoefficient * jn;
-    if (jt > limit) {
-      jt = limit;
+  }
+
+  // Point contact acts like wheel contact without spin: the impulse turns and slows the frame;
+  // head point alone ends the ride.
+  private resolvePoints(pre: { vx: number; vy: number; spin: number }): void {
+    const f = this.frame;
+    for (const cp of this.pointContacts()) {
+      const p = this.pointWorld(cp.index);
+      const rx = p.x - f.pos.x;
+      const ry = p.y - f.pos.y;
+      const cr = rx * cp.ny - ry * cp.nx;
+      const vn = f.vel.x * cp.nx + f.vel.y * cp.ny + f.angularVelocity * cr;
+      if (!this.resting({ x: f.vel.x - f.angularVelocity * ry, y: f.vel.y + f.angularVelocity * rx }, cp)) {
+        continue;
+      }
+      if (cp.index === HEAD_POINT) {
+        this.crashCause ??= 'head';
+      }
+      const vpre = pre.vx * cp.nx + pre.vy * cp.ny + pre.spin * cr;
+      const target = vpre < -BIKE.contactBounceMin ? -BIKE.contactRestitution * vpre : 0;
+      const inv = 1 / (1 / f.mass + (cr * cr) / f.inertia);
+      const jn = Math.max(0, (target - vn) * inv);
+      f.vel.x += (jn / f.mass) * cp.nx;
+      f.vel.y += (jn / f.mass) * cp.ny;
+      f.angularVelocity += (jn * cr) / f.inertia;
+      const tx = cp.ny;
+      const ty = -cp.nx;
+      const vt = (f.vel.x - f.angularVelocity * ry) * tx + (f.vel.y + f.angularVelocity * rx) * ty;
+      const crt = rx * ty - ry * tx;
+      const invt = 1 / (1 / f.mass + (crt * crt) / f.inertia);
+      let jt = -vt * invt;
+      const limit = BIKE.frictionCoefficient * jn;
+      if (jt > limit) {
+        jt = limit;
+      }
+      if (jt < -limit) {
+        jt = -limit;
+      }
+      f.vel.x += (jt / f.mass) * tx;
+      f.vel.y += (jt / f.mass) * ty;
+      f.angularVelocity += (jt * crt) / f.inertia;
     }
-    if (jt < -limit) {
-      jt = -limit;
-    }
-    w.vel.x += (jt / w.mass) * tx;
-    w.vel.y += (jt / w.mass) * ty;
-    w.spinRate += (w.radius * jt) / w.inertia;
   }
 
   private project(w: Wheel): void {
-    const cp = this.contact(w);
-    if (cp.pen > 0) {
-      w.pos.x += cp.nx * cp.pen;
-      w.pos.y += cp.ny * cp.pen;
+    for (let iter = 0; iter < 4; iter += 1) {
+      const cps = this.circleContacts(w.pos, w.radius);
+      let deep = false;
+      for (const cp of cps) {
+        if (cp.pen > 0) {
+          deep = true;
+          w.pos.x += cp.nx * cp.pen;
+          w.pos.y += cp.ny * cp.pen;
+        }
+      }
+      if (!deep) {
+        break;
+      }
     }
-    w.onGround = this.resting(w, cp);
+    const cps = this.circleContacts(w.pos, w.radius);
+    w.onGround = cps.some((cp) => this.resting(w.vel, cp));
+  }
+
+  // Move the frame so no point stays inside the line: each push shares frame slide and frame
+  // turn, then one final lift clears any point a corner still holds.
+  private projectPoints(): void {
+    const f = this.frame;
+    for (let iter = 0; iter < 4; iter += 1) {
+      const cps = this.pointContacts();
+      let deep = false;
+      for (const cp of cps) {
+        if (cp.pen <= 0) {
+          continue;
+        }
+        if (cp.index === HEAD_POINT) {
+          this.crashCause ??= 'head';
+        }
+        deep = true;
+        const p = this.pointWorld(cp.index);
+        const rx = p.x - f.pos.x;
+        const ry = p.y - f.pos.y;
+        const cr = rx * cp.ny - ry * cp.nx;
+        const inv = 1 / (1 / f.mass + (cr * cr) / f.inertia);
+        const s = cp.pen * inv;
+        f.pos.x += (s * cp.nx) / f.mass;
+        f.pos.y += (s * cp.ny) / f.mass;
+        f.angle += (s * cr) / f.inertia;
+      }
+      if (!deep) {
+        break;
+      }
+    }
+    let lift = 0;
+    for (const cp of this.pointContacts()) {
+      const p = this.pointWorld(cp.index);
+      lift = Math.max(lift, this.terrainAt(p.x).y - p.y);
+    }
+    f.pos.y += Math.max(0, lift);
   }
 }
