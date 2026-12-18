@@ -86,7 +86,9 @@ limits:
   - The league power and torque scale one measured engine by displacement. Real engines of one size differ.
 
 issues:
-  - text: The code does not build the sourced inputs, the gravity level, the leagues and the throttle ramp. It does not build the frame reaction in the air or the lean spin limit.
+  - text: The code does not build the engine, the brake, the lean, the throttle ramp or the frame points.
+  - text: The wheel contact handles one near segment, not several segments of a corner at once.
+  - text: The wheels ride on vertical strut axes, not on the slanted fork and swingarm axes.
 
 references:
   hairer2006: Hairer, Lubich, Wanner 2006. Geometric Numerical Integration. Springer. doi 10.1007/3-540-30666-8
