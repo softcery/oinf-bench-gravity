@@ -3,6 +3,14 @@ import { BIKE, type League } from './inputs.ts';
 export const STEP_DT = 1 / 240; // fixed step; stable at the stiffest force with margin
 const CONTACT_SKIN = 0.001;
 const CONTACT_SEEK = 0.02;
+const THROTTLE_RAMP_TIME = 0.2; // s, gas to full torque and back, of physics.yaml
+// Brake torque of physics.yaml, derived: the grip force at full bike weight times the
+// wheel radius. Held brakes lock loaded wheels, so grip limits the stop.
+const BRAKE_TORQUE =
+  BIKE.frictionCoefficient *
+  (BIKE.frameMass + BIKE.frontWheelMass + BIKE.rearWheelMass) *
+  BIKE.gravity *
+  BIKE.wheelRadius;
 
 export interface Vec {
   x: number;
@@ -87,6 +95,7 @@ export class World {
   readonly rear: Wheel;
   readonly league: League;
   readonly gravity: number;
+  ramp = 0; // throttle ramp state, 0 to 1
 
   constructor(options: WorldOptions) {
     const { league, gravityLevel = 1, x = 0, lift = 0 } = options;
@@ -143,9 +152,14 @@ export class World {
   }
 
   // One fixed step. Forces and torques, then velocities, then positions.
-  step(_controls: Controls): void {
+  step(controls: Controls): void {
     const dt = STEP_DT;
     const f = this.frame;
+    if (controls.throttle > 0) {
+      this.ramp = Math.min(1, this.ramp + dt / THROTTLE_RAMP_TIME);
+    } else {
+      this.ramp = Math.max(0, this.ramp - dt / THROTTLE_RAMP_TIME);
+    }
     const preF = { x: this.front.vel.x, y: this.front.vel.y };
     const preR = { x: this.rear.vel.x, y: this.rear.vel.y };
     let fx = 0;
@@ -185,6 +199,38 @@ export class World {
       tq -= rx * wy - ry * wx;
       const drag = Math.min(w.rollingTorque, w.rollingDrag * Math.abs(w.spinRate));
       w.spinRate -= Math.sign(w.spinRate) * (drag / w.inertia) * dt;
+    }
+    const rear = this.rear;
+    const rearSpin = Math.abs(rear.spinRate);
+    const topSpin = this.league.topSpeed / BIKE.wheelRadius;
+    if (this.ramp > 0 && rearSpin < topSpin) {
+      let torque = this.league.wheelTorque * this.ramp;
+      if (rearSpin > 0) {
+        torque = Math.min(torque, this.league.peakPower / rearSpin); // the power cap
+      }
+      // the top spin only stops the push
+      torque = Math.min(torque, ((topSpin - rearSpin) * rear.inertia) / dt);
+      rear.spinRate -= (torque * dt) / rear.inertia;
+      tq += torque; // the reaction lifts the nose
+    }
+    if (controls.throttle < 0) {
+      for (const w of [this.front, this.rear]) {
+        const spin = w.spinRate;
+        if (spin === 0) {
+          continue;
+        }
+        const sign = Math.sign(spin);
+        // toward zero spin, never past it
+        const torque = Math.min(BRAKE_TORQUE, (Math.abs(spin) * w.inertia) / dt);
+        w.spinRate -= (sign * torque * dt) / w.inertia;
+        tq += sign * torque; // the reaction drops the nose
+      }
+    }
+    if (controls.lean !== 0) {
+      const dir = -controls.lean; // plus one turns the nose down, minus one lifts it
+      const inDir = dir * f.angularVelocity;
+      const scale = Math.max(0, Math.min(1, 1 - inDir / this.league.leanSpinLimit));
+      tq += dir * f.inertia * this.league.leanAcceleration * scale; // arcade torque, dead at the spin limit
     }
     f.vel.x += (fx / f.mass) * dt;
     f.vel.y += (fy / f.mass) * dt;
