@@ -48,7 +48,8 @@ limits:
   - The game has no sound.
 
 issues:
-  - text: No code exists. Each part of each domain document is unbuilt.
+  - text: The tracks and render layers do not exist. The shell draws a blank canvas with no loop.
+  - text: The physics controls do not act, so the bike rests and rolls with no drive.
 
 references:
   fiedler2004: Fiedler 2004. Fix Your Timestep. Gaffer On Games
