@@ -76,6 +76,11 @@ decisions:
       - option: Full torque at once
         reason: The keys give on or off only. Full torque at once flips the bike on a tap, and the original game ramps the torque.
     sources: [gd2004]
+  - decision: The contact against the line
+    chosen: The near features of the line, segment faces and end points, against each body, resolved as impulses in sequence and then projected out.
+    rejected:
+      - option: The single nearest segment only
+        reason: A wheel at a corner or a spike tip meets two faces at once, so one segment lets a body rest inside the line. That breaks the invariant that no body passes through the track.
   - decision: The protection against tunnelling
     chosen: Substeps short enough that no body passes through a thin part of the track.
     rejected:
