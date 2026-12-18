@@ -1,0 +1,23 @@
+{
+  "$schema": "https://pi.dev/schemas/models.schema.json",
+  "providers": {
+    "openrouter": {
+      "models": [
+        {
+          "id": "qwen/qwen3.8-flash",
+          "name": "Qwen 3.8 Flash",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "contextWindow": 1000000,
+          "maxTokens": 65536,
+          "cost": { "input": 0.15, "output": 0.47, "cacheRead": 0, "cacheWrite": 0 }
+        }
+      ],
+      "modelOverrides": {
+        "qwen/qwen3.8-flash": {
+          "compat": { "openRouterRouting": { "only": ["alibaba"], "allow_fallbacks": false } }
+        }
+      }
+    }
+  }
+}

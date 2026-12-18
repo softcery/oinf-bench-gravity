@@ -16,6 +16,9 @@ agents:
   qwen38:
     exec: node scripts/swarm-agent.mjs --append-system-prompt 'Proceed fully autonomously without interruptions. No person reads your replies or plays the game. Do a good job.' --provider openrouter --model qwen/qwen3.8-27b --thinking xhigh
     resume: --session {session}
+  qwen38-flash:
+    exec: node scripts/swarm-agent.mjs --append-system-prompt 'Proceed fully autonomously without interruptions. No person reads your replies or plays the game. Do a good job.' --provider openrouter --model qwen/qwen3.8-flash --thinking xhigh --agent-dir .pi/agent-qwen38-flash
+    resume: --session {session}
   deepseek-1214:
     exec: node scripts/swarm-agent.mjs --append-system-prompt 'Proceed fully autonomously without interruptions. No person reads your replies or plays the game. Do a good job.' --provider openrouter --model deepseek/deepseek-v4.1-flash-1214 --thinking high
     resume: --session {session}
