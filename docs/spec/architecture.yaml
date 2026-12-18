@@ -48,7 +48,7 @@ limits:
   - The game has no sound.
 
 issues:
-  - text: The tracks and render layers do not exist. The shell draws a blank canvas with no loop.
+  - text: The render layer does not exist. The shell draws a blank canvas with no loop and runs no track.
 
 references:
   fiedler2004: Fiedler 2004. Fix Your Timestep. Gaffer On Games

@@ -1,0 +1,65 @@
+id: tracks-01
+title: endless track generator
+after: [physics-03]
+purpose: Generate one endless angular track from a seed that gets harder with distance, on the curve of the difficulty setting.
+scope: The task builds the tracks layer. It reads the physical inputs and changes no other layer.
+
+design:
+  - part: Generator
+    does: The generator starts from a seed and a difficulty setting with the run-in. It adds features ahead of a given x.
+  - part: Random numbers
+    does: Mulberry32 from the seed, with integer output and points rounded to whole millimetres.
+  - part: Features
+    does: The feature table, the difficulty curves of Easy, Medium and Hard, and the angular shapes of tracks.yaml.
+  - part: Range tops
+    does: The range tops of tracks.yaml, each from the league and gravity pair that limits it most.
+
+acceptance:
+  - Two tracks from one seed and one difficulty setting give the same points.
+  - The track is angular and grows harder with distance. Hard gives larger features earlier than Easy.
+  - Each feature kind is passable alone on 100cc at 0.5G and at 1.5G.
+
+steps:
+  - Implement a seeded 32-bit integer random generator with whole-millimetre helpers.
+  - Derive the slope tops from the quasi-static traction of each league and gravity pair.
+  - Derive the drop, step, pit, ramp and spike tops from landing, suspension and flight limits.
+  - Build the nine feature kinds with ranges that grow with the difficulty level.
+  - Join features with short rough pieces and pick kinds by weight without a repeat.
+  - Set the Easy, Medium and Hard curves with Easy below Medium and Hard above Medium sooner.
+  - Extend the track ahead of a given x, with x strictly increasing and points in whole millimetres.
+  - Check determinism, angular shape, growth with distance and kind variety in a headless run.
+  - Check each kind alone at its range top for every league and gravity pair.
+  - Close the fixed issue of the tracks document and write the outcomes into this task.
+
+limits:
+  - A pair of hard features in a row can still stop the bike.
+
+results:
+  - text: The tracks layer builds a seeded generator that adds angular features ahead of a given x, reading only the physical inputs.
+    evidence: src/tracks.ts
+  - text: Mulberry32 from the seed gives whole 32-bit numbers, and every point lands on the whole-millimetre grid.
+    evidence: src/tracks.ts
+  - text: The nine feature kinds each carry a minimum difficulty, a weight, and parameter ranges that grow with the difficulty level.
+    evidence: src/tracks.ts
+  - text: No kind follows itself on any setting, and a short rough piece joins every two features.
+    evidence: src/tracks.ts
+  - text: Each range top is a form of one league and gravity pair, minimised over every pair. Traction, landing speed, travel and flight reach set the forms.
+    evidence: src/tracks.ts
+  - text: Easy stays below Medium, and Hard starts above Medium and tops sooner, per the three difficulty curves.
+    evidence: src/tracks.ts
+  - text: Two tracks from one seed and one setting give the same points, and incremental growth matches one long call.
+    evidence: scripts/tracks-check.mjs
+  - text: Slope change sits at 99.4 per cent of vertices and lengths stay uneven, so the line is angular.
+    evidence: scripts/tracks-check.mjs
+  - text: A 10 degree slope first shows at 115 m on Hard, 294 m on Medium, 729 m on Easy. Mean slope rises with distance on each setting.
+    evidence: scripts/tracks-check.mjs
+  - text: Each kind alone at its range top passes with held gas on all four leagues and five gravity levels, 180 rides, no crash.
+    evidence: scripts/tracks-check.mjs
+  - text: A mixed Hard track ran 265 m under held gas at 175cc and 1G with no crash and finite positions.
+    evidence: scripts/tracks-check.mjs
+  - text: The tracks document closes its issue on one curve and one bike; the architecture document now names only the missing render layer.
+    evidence: docs/spec/tracks.yaml
+  - text: The acceptance of physics-01 to physics-03 still holds, and the headless test run now also covers tracks.
+    evidence: Makefile
+
+references: {}

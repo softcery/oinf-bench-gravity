@@ -36,7 +36,5 @@ limits:
   - The range tops make each feature passable alone. A pair of hard features in a row can still stop the bike.
   - On Easy with a strong league, the track is far below what the bike can do.
 
-issues:
-  - text: The code has one difficulty curve and derives the range tops from one bike, not from each league and gravity.
-
+issues: []
 references: {}
