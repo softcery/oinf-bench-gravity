@@ -128,7 +128,9 @@ function runGame(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D): void
     if (ride.distance > best) best = ride.distance;
     ride.best = best;
     const f = acc / STEP_DT;
-    renderer.draw(ctx, ride, from, f, (steps + f) * STEP_DT);
+    // Controls act on physics only until a crash, and the rider pose follows that same lean.
+    const lean = ride.world.crashCause === null ? ctl.lean : 0;
+    renderer.draw(ctx, ride, from, f, (steps + f) * STEP_DT, lean);
   }
 
   function startLoop(): void {

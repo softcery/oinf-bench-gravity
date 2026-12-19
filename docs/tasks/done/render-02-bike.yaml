@@ -1,0 +1,54 @@
+id: render-02
+title: bike and rider art
+after: [render-01]
+purpose: Draw the bike and the rider as render.yaml states, with a rider pose that follows the lean.
+scope: The task changes the render layer. It does not change the physics or the terrain drawing.
+
+design:
+  - part: Bike
+    does: The bike shapes of render.yaml in frame coordinates, drawn in one transform with the frame pose.
+  - part: Rider
+    does: The rider of render.yaml with a neutral, a lean forward and a lean back pose. The pose eases between them with the lean axis.
+  - part: Shadow
+    does: The shadow of render.yaml.
+
+acceptance:
+  - The game shows the bike and rider of render.yaml at rest, with lean forward, with lean back and in the air.
+  - The rider moves forward with lean forward and back with lean back.
+
+steps:
+  - Draw the bike body in the frame transform, with tank, grey engine, seat with upswept tail, handlebar and fenders.
+  - Join the frame anchors to the wheel centres with a fork line and a swingarm line.
+  - Add the rider with neutral, lean forward and lean back poses, eased along the lean axis.
+  - Draw the shadow line on the track under the bike, lighter as the wheels rise.
+  - Pass the lean axis to the frame draw from the shell, zero once the ride has crashed.
+  - Extend the headless checks with the rider poses, the eased lean, the body fills and the shadow fade.
+  - Confirm the scenes in browser screenshots at rest, leaning forward, leaning back and in the air.
+  - Update the render and architecture documents, then write the results.
+
+limits:
+  - The art is lines and arcs in code. The repository has no image files.
+
+results:
+  - text: The bike body draws in the frame transform, one shape with the frame pose.
+    evidence: src/render.ts
+  - text: Tank, grey engine, seat with upswept tail, handlebar and two fenders close the plain-bike issue of the render document.
+    evidence: docs/spec/render.yaml
+  - text: Fork and swingarm lines join the frame anchors to the wheel centres.
+    evidence: src/render.ts
+  - text: The rider has a blue suit, a yellow helmet with a dark visor, and three poses eased along the lean axis.
+    evidence: src/render.ts
+  - text: Lean forward moves body and head forward and low, lean back moves them back with a straight arm.
+    evidence: scripts/render-check.mjs
+  - text: The shadow is a grey line on the track under the bike, lighter as the wheels rise.
+    evidence: scripts/render-check.mjs
+  - text: The shell passes the lean axis to each draw, zero after a crash, as physics ignores controls then.
+    evidence: src/shell.ts
+  - text: Fourteen headless checks cover the poses, the body fills, the shadow fade and the earlier scene draws.
+    evidence: scripts/render-check.mjs
+  - text: Browser screenshots show the bike and rider at rest, leaning forward, leaning back and in the air above a pit.
+    evidence: scripts/shot.mjs
+  - text: The render document names the lean axis input and the fenders, and the architecture document names it in the dependencies.
+    evidence: docs/spec/render.yaml
+
+references: {}
