@@ -1,0 +1,53 @@
+# Rebuild the track generation to the look of Gravity Defied ground and turn the difficulty tiers into one slider.
+
+id: tracks-03
+title: Gravity Defied ground and the difficulty slider
+after: [tracks-01, tracks-02, game-02]
+purpose: Make the generated maps look and feel like Gravity Defied levels, a trials game, not like a flat line with races on it.
+scope: The task rebuilds the track generator, the difficulty control of the selector and the two documents. It changes no physics and no drawing.
+
+design:
+  - part: Ground field
+    does: The generator sums seeded parabolic cells into one height per x and walks the line toward it, straight by straight.
+  - part: Feature vocabulary
+    does: >-
+      Thirteen kinds copy Gravity Defied ground. They are notch rows, slot rows, spike rows,
+      stairs up and down, blocks, wall hops, steps, bowls, pits, crests, launch ramps and cliffs.
+  - part: Measured tops
+    does: >-
+      Headless probes ride each kind at its biggest size on every league and gravity pair and at several approach phases.
+      The passing window stands as the top.
+  - part: Slider setting
+    does: >-
+      The game reads one number for the difficulty. The selector shows a slider with its value.
+      Each step starts a new ride at once.
+
+acceptance:
+  - One slider from 0 to 1 sets the difficulty; the page opens on 0.5.
+  - The line changes slope at more than 90% of its vertices and keeps whole-millimetre points.
+  - Each feature kind alone at its top passes all twenty league and gravity pairs under held gas at five approach phases.
+  - A held-gas rider on a medium track passes forty metres on every pair, and the middle pair passes sixty metres on a hard track.
+  - A higher slider shows taller early features and steeper ground sooner.
+
+steps:
+  - Probe the physics for the passing window of every feature kind.
+  - Rebuild the generator around the hill field and the feature table.
+  - Replace the three difficulty buttons with one slider in the shell and the page style.
+  - Rewrite the track and game checks for the slider and the approach phases.
+  - Update the game and tracks documents and their rationale.
+
+limits:
+  - The measured tops bound what the bike can do; they do not prove a whole track passable under held gas.
+  - The relief of the endless line stays below that of a short hand-made level.
+
+results:
+  - text: The slider sets the difficulty from 0 to 1 and each step starts a new ride; the page opens on 0.5.
+    evidence: src/shell.ts
+  - text: The rebuilt generator walks a seeded hill field and cuts thirteen Gravity Defied feature kinds into the line.
+    evidence: src/tracks.ts
+  - text: Every kind at its top passes all twenty pairs at five phases; the slope changes at 92% of vertices.
+    evidence: scripts/tracks-check.mjs
+  - text: The tracks and game documents and the tracks rationale state the new design.
+    evidence: docs/spec/tracks.yaml
+
+references: {}

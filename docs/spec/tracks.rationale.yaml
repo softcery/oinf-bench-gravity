@@ -1,13 +1,14 @@
 domain: tracks
 
 idea: >-
-  The track is one endless line from a fixed seed. A table of feature kinds and difficulty ranges is the only design input of the track, and what the bike can do caps each range.
-  The line grows ahead of the bike, so the game has no levels and no track files.
+  The track is one endless line from a fixed seed. A hill field of summed noise cells carries the ground, a table of feature kinds cuts into it,
+  and what the bike can do caps every range. The line grows ahead of the bike, so the game has no levels and no track files.
 
 invariants:
   - The same seed gives the same track on each machine.
   - No person draws or edits the track.
   - Difficulty rises with distance.
+  - Every part of the line is straight and angular, as in Gravity Defied.
 
 decisions:
   - decision: The track set
@@ -16,26 +17,53 @@ decisions:
       - option: A fixed set of levels in groups
         reason: Levels need a menu, a difficulty curve per level and a proof that each level can be finished. The game does not need them.
   - decision: The source of the track
-    chosen: Full generation from a seed and a feature table.
+    chosen: Full generation from a seed, a hill field and a feature table.
     rejected:
       - option: Hand-made point files
         reason: Each track needs many points by hand. That breaks the invariant that no person draws the track.
+      - option: A feature table over a flat line
+        reason: The line never undulates, so the maps do not read as Gravity Defied ground.
+  - decision: The shape of the ground
+    chosen: A seeded hill field of summed parabolic cells, walked straight by straight, with slope noise and jitter on top.
+    rejected:
+      - option: Integrated gradient noise
+        reason: Integration turns one flat stretch into a permanent climb, and the line drifts away from any relief.
+      - option: Sines at several wavelengths
+        reason: A sum of sines reads as a washboard, and the rules forbid building the line from sine waves.
   - decision: The proof that the track can be passed
-    chosen: Range tops derived from what the bike can do.
+    chosen: Range tops from what the bike can do, derived for traction and flight and measured on every league and gravity pair for the corner kinds.
     rejected:
       - option: A headless driver that rides the track before the player
         reason: An endless track has no end to ride to. The driver adds code that the range tops make mostly unneeded.
+      - option: One held-gas ride at one approach
+        reason: Launch and landing resonate with the approach phase, so one ride proves nothing about the next one.
   - decision: The effect of the settings on the track
-    chosen: The difficulty setting sets the difficulty curve. The league and the gravity do not change the track.
+    chosen: The difficulty slider sets the difficulty curve. The league and the gravity do not change the track.
     rejected:
       - option: Range tops per league and gravity
         reason: A change of league or gravity then gives a different track, so the best distances of two leagues do not compare.
+      - option: Three fixed difficulty levels
+        reason: Three tiers leave the whole middle of the difficulty range unbuilt. One slider gives every step between the tiers.
   - decision: The random number generator
-    chosen: Mulberry32 with integer output, and points rounded to whole millimetres.
+    chosen: Mulberry32 with integer output, a stateless integer lattice hash for the noise, and points rounded to whole millimetres.
     rejected:
       - option: The random function of the browser
         reason: It takes no seed. That breaks the invariant that the same seed gives the same track.
 
+tests:
+  - test: Solo pass at the range tops
+    found: Each feature kind alone at its biggest size passes all twenty league and gravity pairs under held gas at five approach phases.
+  - test: Mixed held-gas runs
+    found: A medium track carries every pair past forty metres; a hard track carries the middle pair past sixty. Held gas is not a trials rider.
+
+prior_art:
+  - product: Gravity Defied built-in levels
+    confirms: Angular straights with sudden slope changes, rounded troughs, sharp crests, slot rows, notch rows, stairs, blocks and cliffs over rolling ground.
+    warns: Their bike climbs and jumps far beyond this one, so their sizes and slopes stand capped here.
+    sources: [gd2004]
+
 risks:
   - risk: Two hard features in a row stop the bike.
     effect: The player crashes at a place that cannot be passed. Lower range tops or a longer joining piece fix it.
+  - risk: A launch and a landing resonate at an approach phase that the five phases miss.
+    effect: One pair meets a feature it cannot pass alone. The measured windows keep a margin under the first failing size; wider windows fix it.
