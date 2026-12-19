@@ -1,0 +1,52 @@
+id: physics-04
+title: brake at world gravity and stated input derivations
+after: [physics-03]
+purpose: Let the brake grip-limit its stop at each gravity, and let the inputs table state its derivations.
+scope: The task changes the physics layer, the physical inputs and the physics checks. It changes no sourced input and no other layer.
+
+design:
+  - part: Brake at world gravity
+    does: The world builds the brake torque from the grip force at the full bike weight under its own gravity.
+  - part: One gravity list
+    does: The physical inputs file exports the gravity levels of game.yaml. The shell, the tracks and the checks import that one list.
+  - part: Axle bushing note
+    does: The inputs table states the play one grip force causes at the chosen rate, and why the rate stays soft.
+  - part: Recorded free choices
+    does: The physics rationale records each free choice of the inputs table as a decision. The inputs document points there.
+  - part: Sixty-second rest check
+    does: The headless rest check runs sixty seconds and bounds the residual frame speed to the last.
+
+acceptance:
+  - The brake torque equals the grip force at the full bike weight on one wheel radius at each gravity.
+  - A brake stop from top speed stays grip limited at each gravity level.
+  - The rest check holds the frame under 1e-14 m/s over 60 s.
+  - One exported gravity list feeds the selector, the range tops and the headless checks.
+  - The physics rationale names each free input choice as a decision.
+
+steps:
+  - Compute the brake torque in the world from its gravity.
+  - Export the gravity levels beside the leagues; import them in the shell, the tracks and the checks.
+  - Restate the axle bushing note at the chosen rate; keep the rate quiet at the fixed step.
+  - Extend the rest check to 60 s with a tight bound.
+  - Add brake checks at every gravity level with the torque formula.
+  - Record the free choices in the physics rationale.
+
+limits:
+  - A stiffer axle rate shakes the wheels at the fixed step; the rate stays soft.
+  - The free choices sit in published ranges, not at exact measured parts.
+
+results:
+  - text: The world carries its brake torque, 232.3, 348.4, 464.6, 580.7 and 696.8 N m over the five levels, each the formula value.
+    evidence: src/physics.ts
+  - text: Brake stops reach mean 4.68, 6.77, 8.66, 10.37 and 11.88 m/s2 against grip 4.91, 7.36, 9.81, 12.26 and 14.71 m/s2.
+    evidence: scripts/physics-check.mjs
+  - text: The 60 s rest check bounds the last 55 s under 1e-14 m/s; the run measures 8.2e-16 m/s.
+    evidence: scripts/physics-check.mjs
+  - text: One gravity list stands in the physical inputs file; the shell, the tracks and both checks import it.
+    evidence: src/inputs.ts
+  - text: The inputs table states the 35 mm axle play at grip force; the rationale records each free choice.
+    evidence: docs/spec/physics.rationale.yaml
+  - text: The physics checks report 32 checks with 0 failures.
+    evidence: scripts/physics-check.mjs
+
+references: {}

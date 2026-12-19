@@ -7,8 +7,8 @@ idea: >-
 
 invariants:
   - The frame shape never changes.
-  - Each motion comes from a force or a torque. No rule sets a speed, an angle or a position to a target.
-  - Each physical input has a source or derives from sourced inputs. Only the throttle ramp and the lean are arcade inputs.
+  - Each motion comes from a force or a torque. No rule but the contact projection sets a speed, an angle or a position to a target.
+  - Each physical input has a source, derives from sourced inputs, or stands in a recorded decision.
   - No body passes through the track.
   - Each motion comes from a design the agent can confirm in a headless run.
 
@@ -21,6 +21,17 @@ decisions:
       - option: The constants of the original game
         reason: Its units come from a truss of point masses and fixed point steps. They do not map one to one onto a rigid body model.
     sources: [beta2015, dirtrider2020]
+  - decision: The free choices of the inputs table
+    chosen: >-
+      Wheel masses come from a parts list. The frame centre of mass sits at 0.35 m, and the box top at 1.2 m above the ground.
+      The damping ratios stand at 0.25 and 0.7; the bump stop takes six times the spring rate.
+      Contact keeps one tenth of the speed into ground; the rolling coefficient stands at 0.03 for a knobby tyre.
+      The axle bushing stays soft so the fixed step stays quiet; each value sits in the published range for a trials bike.
+    rejected:
+      - option: Tune each free value to the ride feel
+        reason: That breaks the invariant that values come from sources and derivation, not from feel.
+      - option: State a derivation for every value
+        reason: A made-up formula hides a choice, and breaks the invariant that each input states its true source or derivation.
   - decision: The scale of the bike
     chosen: A trials bike at real size and real gravity.
     rejected:

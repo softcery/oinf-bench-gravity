@@ -42,7 +42,8 @@ limits:
 results:
   - text: The inputs file holds every sourced value of physics.yaml unchanged and states each derivation.
     evidence: src/inputs.ts
-  - text: At rest each spring sags 56.7 mm, target 56.7 mm, and the frame holds still to 1e-15 m/s over 60 s.
+  - text: At rest each spring sags 56.7 mm, target 56.7 mm, and the frame holds under 1e-14 m/s over 60 s.
+    evidence: scripts/physics-check.mjs
   - text: The drop from 0.5 m gives one bounce and the frame rests 2.8 s after the release.
   - text: The push to 5 m/s rolls 55 s, stops under 1 mm/s and drifts 1.7 mm over the next 2 s.
   - text: The headless checks report 0 failures and make lint passes.

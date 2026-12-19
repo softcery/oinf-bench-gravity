@@ -1,7 +1,7 @@
 // Endless angular track from one seed, the difficulty setting and the physical inputs.
-// Points are whole millimetres, so one seed gives one point list on every engine.
+// Points are whole millimetres; rounding absorbs last-bit trigonometry differences between engines.
 
-import { BIKE, LEAGUES, type League } from './inputs.ts';
+import { BIKE, GRAVITY_LEVELS, LEAGUES, type League } from './inputs.ts';
 
 export interface Point {
   x: number;
@@ -35,7 +35,6 @@ const CURVES: Record<Difficulty, { start: number; top: number; rise: number }> =
   hard: { start: 0.4, top: 1.0, rise: 300 },
 };
 
-const GRAVITY_LEVELS = [0.5, 0.75, 1, 1.25, 1.5];
 const STEP_RUN = 2600; // mm, longest step riser
 const TABLE_MIN = 400; // mm, shortest table under launch lip
 const DOWN_TAN = 3; // near-vertical step-down, drop and ramp face; tan 3

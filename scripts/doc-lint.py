@@ -230,7 +230,7 @@ def check_text(
 
 
 class UniqueKeyLoader(yaml.SafeLoader):
-    """Refuses a repeated key in a map, which PyYAML takes as the last value."""
+    """Refuses repeated keys in one map; PyYAML otherwise keeps last value silently."""
 
     def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict:
         keys = [self.construct_object(key, deep=deep) for key, _ in node.value]

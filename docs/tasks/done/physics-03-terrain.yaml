@@ -40,13 +40,13 @@ results:
     evidence: src/physics.ts
   - text: The frame carries the rider head point and three points under the engine. They collide with the line like the wheels, without spin.
     evidence: src/physics.ts
-  - text: A head point contact sets the crash cause to head. The world steps on for a second and moves 1.18 m, and the held controls act no more, the ramp falling to zero.
+  - text: A head point contact sets the crash cause to head. The world steps on for a second and moves 1.17 m, and the held controls act no more, the ramp falling to zero.
     evidence: scripts/physics-check.mjs
   - text: The bike passes a 0.4 m step, a 0.6 m step down, 0.1 m spikes and 0.02 m knife edges. It passes a 1.2 m drop and 0.1 m rough waves. No body ends a step inside the line.
   - text: An 18 m/s fall onto a knife tip and a 2.4 s backflip land with no body inside the line.
   - text: Gas with lean back in the air at 325cc flips the bike and crashes the head at 2.42 s. A frame contact under the engine, resting the frame on a 0.36 m block, does not end the ride.
   - text: Held gas with lean back on flat ground settles into a nose-high ride at the top speed instead of flipping. The physics document records this as an issue.
-  - text: The acceptance of physics-01 and physics-02 still holds. All 27 headless checks pass with 0 failures.
+  - text: The acceptance of physics-01 and physics-02 still holds. The headless checks pass with 0 failures.
     evidence: scripts/physics-check.mjs
 
 references: {}
