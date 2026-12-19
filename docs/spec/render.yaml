@@ -1,6 +1,6 @@
 domain: render
 purpose: Draw each frame of a ride as thin line art in the style of the original phone game, with smooth motion at each refresh rate.
-scope: Render reads the ride, the bike before the last step, the step fraction, the track and the canvas size. It writes the pixels of the canvas.
+scope: Render reads the ride, the lean axis, the bike before the last step, the step fraction, the track and the canvas size. It writes the pixels of the canvas.
 
 design:
   - part: Canvas
@@ -24,7 +24,8 @@ design:
     does: Each wheel is a black ring with a white inside, a small grey hub and five spokes that turn with the spin angle.
   - part: Bike
     does: >-
-      The bike is a red dirt bike seen from the side, drawn as one shape in the frame pose. It has a tank, a grey engine, a seat with an upswept tail and a handlebar.
+      The bike is a red dirt bike seen from the side, drawn as one shape in the frame pose. It has a tank, a grey engine,
+      a seat with an upswept tail, a handlebar and two fenders.
       A fork line and a swingarm line join the frame to the wheels.
   - part: Rider
     does: >-
@@ -46,7 +47,6 @@ limits:
   - The art is vector lines and arcs drawn in code. The game has no image files.
   - The game has one fixed zoom. The player cannot zoom.
 
-issues:
-  - text: The code draws the bike as plain lines. The body shapes, the rider and the shadow are not built.
+issues: []
 
 references: {}
