@@ -1,27 +1,35 @@
-// Shell layer: keys, frame loop, track growth and game rules of game.yaml.
-// Settings stay fixed on Medium, 175cc and 1G; selector comes in game-01.
+// Shell layer: keys, selector, frame loop, track growth and game rules of game.yaml.
 
-import { LEAGUES } from './inputs.ts';
+import { LEAGUES, type LeagueName } from './inputs.ts';
 import { type Controls, STEP_DT, World } from './physics.ts';
 import { capturePose, type Pose, Renderer, type Ride } from './render.ts';
-import { TrackGenerator } from './tracks.ts';
+import { DIFFICULTIES, type Difficulty, TrackGenerator } from './tracks.ts';
 
 const SEED = 1234567;
-const LEAGUE = LEAGUES['175cc'];
-const GRAVITY_LEVEL = 1;
 const SPAWN_X = 0;
 const TRACK_AHEAD = 70; // m of track kept grown ahead of the bike
 const MAX_STEPS = 16; // steps in one frame; the shell drops the rest of the accumulator
 const CRASH_LINGER = 240; // one game second of physics after a head crash
 
+// The levels of game.yaml. The page opens on Medium, 175cc and 1G.
+const LEAGUE_NAMES = Object.keys(LEAGUES) as LeagueName[];
+const GRAVITY_LEVELS = [0.5, 0.75, 1, 1.25, 1.5];
+const settings: { difficulty: Difficulty; league: LeagueName; gravity: number } = {
+  difficulty: 'medium',
+  league: '175cc',
+  gravity: 1,
+};
+
 const canvas = document.querySelector<HTMLCanvasElement>('#game');
 if (!canvas) throw new Error('canvas #game is missing');
 const ctx = canvas.getContext('2d');
 if (!ctx) throw new Error('canvas 2d context is unavailable');
+const selector = document.getElementById('selector');
+if (!selector) throw new Error('selector #selector is missing');
 
-runGame(canvas, ctx);
+runGame(canvas, ctx, selector);
 
-function runGame(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D): void {
+function runGame(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, selector: HTMLElement): void {
   const held = { gas: false, brake: false, back: false, forward: false };
   const keys: Record<string, keyof typeof held> = {
     ArrowUp: 'gas',
@@ -63,10 +71,71 @@ function runGame(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D): void
     return { throttle: Math.sign(throttle) as -1 | 0 | 1, lean: Math.sign(lean) as -1 | 0 | 1 };
   }
 
-  const generator = new TrackGenerator(SEED, 'medium');
-  generator.ensureAhead(SPAWN_X, TRACK_AHEAD);
+  // One row per setting, one button per level. choose guards the index for the type checker.
+  const levels = [
+    {
+      labels: ['Easy', 'Medium', 'Hard'],
+      index: () => DIFFICULTIES.indexOf(settings.difficulty),
+      choose: (i: number) => {
+        settings.difficulty = DIFFICULTIES[i] ?? 'medium';
+      },
+    },
+    {
+      labels: LEAGUE_NAMES,
+      index: () => LEAGUE_NAMES.indexOf(settings.league),
+      choose: (i: number) => {
+        settings.league = LEAGUE_NAMES[i] ?? '175cc';
+      },
+    },
+    {
+      labels: GRAVITY_LEVELS.map((g) => `${g}G`),
+      index: () => GRAVITY_LEVELS.indexOf(settings.gravity),
+      choose: (i: number) => {
+        settings.gravity = GRAVITY_LEVELS[i] ?? 1;
+      },
+    },
+  ];
+  const rows: HTMLButtonElement[][] = levels.map((row, r) => {
+    const line = document.createElement('div');
+    const buttons = row.labels.map((label, b) => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.textContent = label;
+      el.dataset.row = String(r);
+      el.dataset.level = String(b);
+      line.append(el);
+      return el;
+    });
+    selector.append(line);
+    return buttons;
+  });
+  function paint(): void {
+    rows.forEach((buttons, r) => {
+      const selected = levels[r]?.index();
+      buttons.forEach((el, b) => {
+        el.setAttribute('aria-pressed', String(b === selected));
+      });
+    });
+  }
+  // A click keeps no focus, so ride keys reach physics.
+  selector.addEventListener('mousedown', (e) => e.preventDefault());
+  selector.addEventListener('click', (e) => {
+    const el = e.target;
+    const button = el instanceof Element ? el.closest('button') : null;
+    if (!(button instanceof HTMLButtonElement)) return;
+    const r = Number(button.dataset.row);
+    const b = Number(button.dataset.level);
+    levels[r]?.choose(b);
+    paint();
+    newRide();
+  });
+  paint();
+
+  let generator: TrackGenerator;
   const renderer = new Renderer();
+  const bests = new Map<string, number>(); // the session's best distance per set of settings
   let best = 0;
+  let rideKey = '';
   let ride: Ride;
   let from: Pose;
   let to: Pose;
@@ -77,7 +146,17 @@ function runGame(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D): void
   let raf = 0;
 
   function newRide(): void {
-    const world = new World({ league: LEAGUE, gravityLevel: GRAVITY_LEVEL, x: SPAWN_X, track: generator.points });
+    const key = `${settings.difficulty} ${settings.league} ${settings.gravity}G`;
+    generator = new TrackGenerator(SEED, settings.difficulty);
+    generator.ensureAhead(SPAWN_X, TRACK_AHEAD);
+    const world = new World({
+      league: LEAGUES[settings.league],
+      gravityLevel: settings.gravity,
+      x: SPAWN_X,
+      track: generator.points,
+    });
+    rideKey = key;
+    best = bests.get(key) ?? 0;
     ride = { world, distance: 0, best, message: '' };
     from = capturePose(world);
     to = from;
@@ -125,7 +204,10 @@ function runGame(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D): void
     }
     if (acc >= STEP_DT) acc = 0; // a long pause slows the game and never skips it ahead
     ride.distance = Math.max(0, Math.floor(ride.world.front.pos.x));
-    if (ride.distance > best) best = ride.distance;
+    if (ride.distance > best) {
+      best = ride.distance;
+      bests.set(rideKey, best);
+    }
     ride.best = best;
     const f = acc / STEP_DT;
     // Controls act on physics only until a crash, and the rider pose follows that same lean.

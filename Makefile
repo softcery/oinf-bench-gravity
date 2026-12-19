@@ -1,11 +1,12 @@
 .PHONY: lint levels test
 
 # headless acceptance: physics rest sag, drop and roll; track determinism, growth and solo passes;
-# render pose, camera and draw calls on a stub context
+# render pose, camera and draw calls on a stub context; game settings, track change and per-setting best
 test:
 	node scripts/physics-check.mjs
 	node scripts/tracks-check.mjs
 	node scripts/render-check.mjs
+	node scripts/game-check.mjs
 
 # comment budget + slop scan, document schema, then code lint, format and types. --strict fails warnings.
 lint:

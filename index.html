@@ -8,11 +8,18 @@
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; }
       canvas { display: block; width: 100vw; height: 100vh; }
+      /* Selector: one row of buttons per setting, top right, clear of the distance and the message. */
+      #selector { position: fixed; top: 10px; right: 10px; display: flex; flex-direction: column;
+        align-items: flex-end; gap: 5px; font: 14px sans-serif; user-select: none; }
+      #selector div { display: flex; gap: 5px; }
+      #selector button { font: inherit; color: #111; background: #fff; border: 1px solid #111;
+        border-radius: 3px; padding: 2px 7px; cursor: pointer; }
+      #selector button[aria-pressed='true'] { color: #00b400; border-color: #00b400; font-weight: 700; }
     </style>
   </head>
   <body>
     <canvas id="game"></canvas>
-    <div id="menu"></div>
+    <div id="selector"></div>
     <script type="module" src="/src/shell.ts"></script>
   </body>
 </html>
