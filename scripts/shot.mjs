@@ -30,6 +30,20 @@ try {
       await page.waitForTimeout(Number(ms));
       continue;
     }
+    if (key === 'Slide') {
+      // Slide:<0..1>:<waitMs> moves the difficulty slider and restarts the ride.
+      await page.$eval(
+        'input[type=range]',
+        (el, v) => {
+          el.value = v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        },
+        arg,
+      );
+      await page.waitForTimeout(Number(ms));
+      continue;
+    }
     if (key === 'Down') {
       await page.keyboard.down(arg);
       await page.waitForTimeout(Number(ms));

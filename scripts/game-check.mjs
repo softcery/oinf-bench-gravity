@@ -4,7 +4,8 @@
 // Usage: node scripts/game-check.mjs
 import { BIKE, GRAVITY_LEVELS, LEAGUES } from '../src/inputs.ts';
 import { bests, newRide, ride, rideKey, settings, stepGame } from '../src/shell.ts';
-import { DIFFICULTIES } from '../src/tracks.ts';
+
+const DIFFICULTIES = [0.2, 0.5, 0.9]; // slider values standing for easy, medium and hard
 
 const GAS = { throttle: 1, lean: 0 };
 let failures = 0;
@@ -19,9 +20,9 @@ function lineOf() {
   return JSON.stringify(ride.world.track);
 }
 
-// Three difficulty settings give three lines; one setting gives one line.
+// Three slider values give three lines; one value gives one line.
 {
-  settings.difficulty = 'medium';
+  settings.difficulty = 0.5;
   settings.league = '175cc';
   settings.gravity = 1;
   const lines = new Map();
@@ -30,19 +31,19 @@ function lineOf() {
     newRide();
     lines.set(d, lineOf());
     newRide();
-    check(`${d} repeats its line`, lineOf() === lines.get(d), 'one setting gives one track');
+    check(`${d} repeats its line`, lineOf() === lines.get(d), 'one slider value gives one track');
   }
   const distinct = new Set(lines.values()).size;
   check(
     'difficulty changes the track',
     distinct === DIFFICULTIES.length,
-    `${distinct} lines from ${DIFFICULTIES.join(' ')}`,
+    `${distinct} lines from slider ${DIFFICULTIES.join(' ')}`,
   );
 }
 
 // Every league and gravity pair reaches its world through newRide and leaves the line alone.
 {
-  settings.difficulty = 'medium';
+  settings.difficulty = 0.5;
   settings.league = '175cc';
   settings.gravity = 1;
   newRide();
@@ -67,7 +68,7 @@ function lineOf() {
 // The best distance is keyed by the whole set of settings: step one ride, start others.
 {
   bests.clear();
-  settings.difficulty = 'medium';
+  settings.difficulty = 0.5;
   settings.league = '175cc';
   settings.gravity = 1;
   newRide();

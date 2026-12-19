@@ -111,7 +111,7 @@ const league = LEAGUES['175cc'];
 
 // Capture and blend: fraction zero is the first pose, one the second, mid between.
 {
-  const gen = new TrackGenerator(1234567, 'medium');
+  const gen = new TrackGenerator(1234567, 0.5);
   gen.ensureAhead(0, 70);
   const world = new World({ league, track: gen.points });
   const a = capturePose(world);
@@ -142,7 +142,7 @@ const league = LEAGUES['175cc'];
 
 // Drawing at rest on the flat run-in paints band, flag, shadow, bike, rider and both hud lines.
 {
-  const gen = new TrackGenerator(1234567, 'medium');
+  const gen = new TrackGenerator(1234567, 0.5);
   gen.ensureAhead(0, 70);
   const world = new World({ league, track: gen.points });
   const renderer = new Renderer();
@@ -189,7 +189,7 @@ const league = LEAGUES['175cc'];
 
 // The camera springs toward the moving bike: the world-shift of the transform follows.
 {
-  const gen = new TrackGenerator(1234567, 'medium');
+  const gen = new TrackGenerator(1234567, 0.5);
   const world = new World({ league, track: gen.points });
   const renderer = new Renderer();
   let prev = capturePose(world);
@@ -223,7 +223,7 @@ const league = LEAGUES['175cc'];
 
 // In the air: dropped from two metres, both wheels leave the line and the frame draws.
 {
-  const gen = new TrackGenerator(1234567, 'medium');
+  const gen = new TrackGenerator(1234567, 0.5);
   gen.ensureAhead(0, 70);
   const world = new World({ league, lift: 2, x: 0, track: gen.points });
   const renderer = new Renderer();
@@ -285,7 +285,7 @@ const league = LEAGUES['175cc'];
 
 // Crashed: a thrown bike finds the line with its head; the crash message draws.
 {
-  const gen = new TrackGenerator(1234567, 'medium');
+  const gen = new TrackGenerator(1234567, 0.5);
   gen.ensureAhead(0, 70);
   const world = new World({ league, lift: 2.6, x: 0, track: gen.points });
   world.frame.angle = 2.4;

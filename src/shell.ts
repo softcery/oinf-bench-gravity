@@ -4,7 +4,7 @@
 import { GRAVITY_LEVELS, type GravityLevel, LEAGUES, type LeagueName } from './inputs.ts';
 import { type Controls, STEP_DT, World } from './physics.ts';
 import { capturePose, type Pose, Renderer, type Ride } from './render.ts';
-import { DIFFICULTIES, type Difficulty, TrackGenerator } from './tracks.ts';
+import { DIFFICULTY_DEFAULT, DIFFICULTY_MAX, DIFFICULTY_MIN, type Difficulty, TrackGenerator } from './tracks.ts';
 
 const SEED = 1234567;
 const SPAWN_X = 4; // m past start flag, so pole stands clear of bike
@@ -18,12 +18,12 @@ export interface Settings {
   gravity: GravityLevel;
 }
 
-// The page opens on Medium, 175cc and 1G, of game.yaml.
-export const settings: Settings = { difficulty: 'medium', league: '175cc', gravity: 1 };
+// The page opens on difficulty 0.5, 175cc and 1G, of game.yaml.
+export const settings: Settings = { difficulty: DIFFICULTY_DEFAULT, league: '175cc', gravity: 1 };
 export const bests = new Map<string, number>(); // best distance per rideKey of the settings
 
 export function rideKey(s: Settings): string {
-  return `${s.difficulty} ${s.league} ${s.gravity}G`;
+  return `${s.difficulty.toFixed(2)} ${s.league} ${s.gravity}G`;
 }
 
 const renderer = new Renderer();
@@ -83,16 +83,10 @@ export function stepGame(ctl: Controls): void {
   }
 }
 
-// One row per setting, one button per level. choose guards the index for the type checker.
+// Difficulty is one slider 0 to 1; league and gravity rows stay button groups.
+// choose guards indexes for the type checker.
 const LEAGUE_NAMES = Object.keys(LEAGUES) as LeagueName[];
 const levels = [
-  {
-    labels: ['Easy', 'Medium', 'Hard'],
-    index: () => DIFFICULTIES.indexOf(settings.difficulty),
-    choose: (i: number) => {
-      settings.difficulty = DIFFICULTIES[i] ?? 'medium';
-    },
-  },
   {
     labels: LEAGUE_NAMES,
     index: () => LEAGUE_NAMES.indexOf(settings.league),
@@ -152,6 +146,20 @@ function runGame(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, selec
     return { throttle: Math.sign(throttle) as -1 | 0 | 1, lean: Math.sign(lean) as -1 | 0 | 1 };
   }
 
+  // Difficulty row: label, slider 0 to 1, readout. Each step starts a new ride; release
+  // returns focus to ride keys.
+  const diffLine = document.createElement('div');
+  const diffLabel = document.createElement('span');
+  diffLabel.textContent = 'Difficulty';
+  const diffSlider = document.createElement('input');
+  diffSlider.type = 'range';
+  diffSlider.min = String(DIFFICULTY_MIN);
+  diffSlider.max = String(DIFFICULTY_MAX);
+  diffSlider.step = '0.01';
+  diffSlider.value = String(settings.difficulty);
+  const diffReadout = document.createElement('span');
+  diffLine.append(diffLabel, diffSlider, diffReadout);
+  selector.append(diffLine);
   const rows: HTMLButtonElement[][] = levels.map((row, r) => {
     const line = document.createElement('div');
     const buttons = row.labels.map((label, b) => {
@@ -167,6 +175,8 @@ function runGame(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, selec
     return buttons;
   });
   function paint(): void {
+    diffSlider.value = String(settings.difficulty);
+    diffReadout.textContent = settings.difficulty.toFixed(2);
     rows.forEach((buttons, r) => {
       const selected = levels[r]?.index();
       buttons.forEach((el, b) => {
@@ -174,8 +184,16 @@ function runGame(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, selec
       });
     });
   }
-  // A click keeps no focus, so ride keys reach physics.
-  selector.addEventListener('mousedown', (e) => e.preventDefault());
+  diffSlider.addEventListener('input', () => {
+    settings.difficulty = Number(diffSlider.value);
+    paint();
+    newRide();
+  });
+  diffSlider.addEventListener('change', () => diffSlider.blur());
+  // A click keeps no focus, so ride keys reach physics; the slider keeps its own mousedown.
+  selector.addEventListener('mousedown', (e) => {
+    if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
+  });
   selector.addEventListener('click', (e) => {
     const el = e.target;
     const button = el instanceof Element ? el.closest('button') : null;
