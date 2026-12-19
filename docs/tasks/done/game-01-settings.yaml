@@ -1,0 +1,55 @@
+id: game-01
+title: settings selector
+after: [render-01]
+purpose: Let the player choose the difficulty, the league and the gravity of game.yaml from the selector.
+scope: The task changes the shell. It does not change the physics, the tracks, the render layer or the ride keys.
+
+design:
+  - part: Selector
+    does: The selector of game.yaml, with one row each for the difficulty, the league and the gravity.
+  - part: Settings
+    does: Each level passes its difficulty setting to tracks, and its league values and gravity to physics.
+  - part: Change
+    does: The change of game.yaml. A click starts a new ride and leaves the focus on the page.
+  - part: Best distance
+    does: The best distance of game.yaml, one for each set of settings.
+
+acceptance:
+  - The selector shows at the top right with the current levels selected, at the start, during a ride and after a crash.
+  - A click on a level selects it and starts a new ride, and the ride keys then move the bike.
+  - The track points change with the difficulty setting only.
+  - The page logs no error.
+
+steps:
+  - Declare the settings, their levels and the defaults in the shell.
+  - Build the selector of button rows at the top right, the current level marked selected.
+  - Start a new ride on each click and leave the page focus after the click.
+  - Keep one best distance per set of settings.
+  - Check the difficulty-only track points and the per-setting best headless.
+  - Confirm the selector, clicks, ride keys and the crash in browser screenshots, with no page error.
+  - Close the game issue for the missing selector, then write the results.
+
+limits:
+  - The game stores no settings and no scores.
+
+results:
+  - text: The selector shows one button row per setting at the top right, the current level marked in green.
+    evidence: src/shell.ts
+  - text: The page styles the selector over the canvas, clear of the distance display and the message.
+    evidence: index.html
+  - text: A click selects its level, starts a new ride at once and leaves the focus on the page, so the ride keys work.
+    evidence: src/shell.ts
+  - text: One best distance stands per set of settings, keyed by difficulty, league and gravity.
+    evidence: src/shell.ts
+  - text: Four headless checks cover the difficulty-only track, the league and gravity wiring and the per-setting best.
+    evidence: scripts/game-check.mjs
+  - text: The screenshot tool clicks selector levels and holds two keys at once, for the crash scenes.
+    evidence: scripts/shot.mjs
+  - text: >-
+      Screenshots show the selector at the start, on a ride and after a crash, a click ride, the restart and
+      per-setting bests. The page logged no error.
+    evidence: scripts/shot.mjs
+  - text: The game document closed its missing-selector issue.
+    evidence: docs/spec/game.yaml
+
+references: {}

@@ -40,8 +40,7 @@ limits:
   - The game has no menu screen, no fixed levels and no stored scores or settings. The best distances end with the session.
   - The ride supports a desktop keyboard only. The selector takes mouse clicks.
 
-issues:
-  - text: The code has no selector. The settings stay fixed, so the best distance does not depend on a choice.
+issues: []
 
 references:
   gd2004: Codebrew Software 2004. Gravity Defied. Java ME game. Android source, Zinoviev, github.com/evgenyzinoviev/gravitydefied
