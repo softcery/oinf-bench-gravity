@@ -1,7 +1,7 @@
 // Headless acceptance checks for tracks-01: determinism, whole-millimetre angular points,
 // growth with distance, kind variety, and every feature kind alone at its range top on
 // every league and gravity. Usage: node scripts/tracks-check.mjs
-import { LEAGUES } from '../src/inputs.ts';
+import { GRAVITY_LEVELS, LEAGUES } from '../src/inputs.ts';
 import { STEP_DT, World } from '../src/physics.ts';
 import { DIFFICULTIES, FEATURE_KINDS, soloTrack, TrackGenerator } from '../src/tracks.ts';
 
@@ -137,7 +137,7 @@ for (const kind of FEATURE_KINDS) {
   const { points, endX } = soloTrack(kind);
   const bad = [];
   for (const [name, league] of Object.entries(LEAGUES)) {
-    for (const gl of [0.5, 0.75, 1, 1.25, 1.5]) {
+    for (const gl of GRAVITY_LEVELS) {
       const w = new World({ league, gravityLevel: gl, track: points, x: -25 });
       let t = 0;
       while (t < 30 && w.rear.pos.x < endX && w.crashCause === null) {

@@ -1,4 +1,4 @@
-// Physical inputs of the trials bike, its rider and the four leagues. Sourced values stand unchanged.
+// Inputs of trials bike, rider and leagues; sourced values stand; free choices: see physics rationale.
 
 export interface League {
   readonly peakPower: number;
@@ -22,33 +22,33 @@ const boundingHeight = 1.2; // ground to helmet top
 const frameMass = dryMass + riderMass - frontWheelMass - rearWheelMass;
 const frameInertia = (frameMass / 12) * (boundingLength * boundingLength + boundingHeight * boundingHeight);
 const frameCoMHeight = 0.35; // low trials bike with rider
-const frameAnchorHeight = 0.7; // steering head, swingarm pivot, one model height
+const frameAnchorHeight = 0.7; // steering head, swingarm pivot
 const frontWheelInertia = frontWheelMass * wheelRadius * wheelRadius;
 const rearWheelInertia = rearWheelMass * wheelRadius * wheelRadius;
-const staticSag = suspensionTravel / 3; // one third of travel at rest
-const springRate = (frameMass * gravity) / 2 / staticSag; // half frame weight per spring
+const staticSag = suspensionTravel / 3;
+const springRate = (frameMass * gravity) / 2 / staticSag; // half frame weight each
 const damperZeta = 0.25;
 const damperRate = 2 * damperZeta * Math.sqrt(springRate * (frameMass / 2));
 const bumpStopRate = 6 * springRate;
-const axleRate = 20000; // axle bushing stays under 2 mm play at full grip force
+const axleRate = 20000; // stiff rates shake this step; grip shifts wheel 35 mm
 const axleZeta = 0.7;
 const reducedFront = (frameMass * frontWheelMass) / (frameMass + frontWheelMass);
 const reducedRear = (frameMass * rearWheelMass) / (frameMass + rearWheelMass);
 const axleDamperFront = 2 * axleZeta * Math.sqrt(axleRate * reducedFront);
 const axleDamperRear = 2 * axleZeta * Math.sqrt(axleRate * reducedRear);
-const contactRestitution = 0.1; // contact keeps one tenth of speed into ground
-const contactBounceMin = 0.5; // below this ground holds
-const rollingResistanceCoefficient = 0.03; // knobby tyre on hard ground
+const contactRestitution = 0.1; // tenth speed kept into ground
+const contactBounceMin = 0.5; // below: ground holds
+const rollingResistanceCoefficient = 0.03; // knobby tyre, hard ground
 const frontStaticLoad = (frameMass * gravity) / 2 + frontWheelMass * gravity;
 const rearStaticLoad = (frameMass * gravity) / 2 + rearWheelMass * gravity;
 const rollingTorqueFront = rollingResistanceCoefficient * frontStaticLoad * wheelRadius;
 const rollingTorqueRear = rollingResistanceCoefficient * rearStaticLoad * wheelRadius;
-const rollingDragScale = 5; // rad/s; below this the drag torque rises with spin
+const rollingDragScale = 5; // rad/s; drag torque rises below it
 const rollingDragFront = rollingTorqueFront / rollingDragScale;
 const rollingDragRear = rollingTorqueRear / rollingDragScale;
 const freeStrutLength = frameAnchorHeight - wheelRadius + staticSag;
-const engineLocalY = wheelRadius - 0.03 - frameCoMHeight; // crank bottom 30 mm above axle line, frame local
-const engineHalfWidth = 0.2; // half crank width at its lowest line
+const engineLocalY = wheelRadius - 0.03 - frameCoMHeight; // crank bottom 30 mm above axle line
+const engineHalfWidth = 0.2; // half crank width
 
 export const BIKE = {
   gravity,
@@ -86,7 +86,7 @@ export const BIKE = {
   engineHalfWidth,
 } as const;
 
-// Four leagues of physics.yaml. Watts, newton metres, m/s from km/h, radians.
+// Leagues of physics.yaml: W, N m, m/s from km/h, rad/s.
 export const LEAGUES = {
   '100cc': {
     peakPower: 4100,
@@ -119,3 +119,7 @@ export const LEAGUES = {
 } satisfies Record<string, League>;
 
 export type LeagueName = keyof typeof LEAGUES;
+
+// Gravity levels of game.yaml, multiples of g; one list for all layers.
+export const GRAVITY_LEVELS = [0.5, 0.75, 1, 1.25, 1.5] as const;
+export type GravityLevel = (typeof GRAVITY_LEVELS)[number];

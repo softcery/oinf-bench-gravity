@@ -1,0 +1,35 @@
+id: tracks-02
+title: shared gravity list and stated generator behaviours
+after: [tracks-01]
+purpose: Tie the range tops to one shared gravity list and state two generator behaviours in the tracks document.
+scope: The task changes the tracks layer and the tracks document. It changes no feature shape and no point of any track.
+
+design:
+  - part: Shared gravity list
+    does: The generator takes the gravity levels from the physical inputs file, beside the leagues.
+  - part: One-kind joining
+    does: The document states that the generator adds joining bumps while the level allows no kind but the last.
+  - part: Rounding wording
+    does: The document states whole-millimetre rounding as the guard against last-bit trigonometry differences between browser engines.
+
+acceptance:
+  - The tracks layer imports the gravity list, and points keep whole millimetres with x strictly increasing.
+  - The tracks document states the joining-bump behaviour and the rounding guard.
+
+steps:
+  - Import the gravity levels from the physical inputs file.
+  - Write the joining sentence into the Sequence part.
+  - Write the rounding sentence into the Rounding part.
+
+limits:
+  - The generator keeps its fixed tops; the document wording changes no number.
+
+results:
+  - text: The generator imports the gravity list; determinism, growth and the solo passes hold.
+    evidence: src/tracks.ts
+  - text: The tracks document states the joining bumps at one allowed kind and the rounding guard for browser engines.
+    evidence: docs/spec/tracks.yaml
+  - text: Twenty headless checks pass with 0 failures.
+    evidence: scripts/tracks-check.mjs
+
+references: {}

@@ -20,12 +20,16 @@ design:
       The generator derives the top of each range from what the bike can do. Each top comes from the league and gravity pair that limits it most.
       So each feature is passable alone with each league and gravity. The track does not depend on the league or the gravity.
   - part: Sequence
-    does: The generator picks features by weight among the kinds that the difficulty allows. It does not pick one kind twice in a row.
+    does: >-
+      The generator picks features by weight among the kinds that the difficulty allows. It does not pick one kind twice in a row.
+      When the level allows no kind but the last, the generator adds joining bumps until a second kind opens.
   - part: Feature shape
     does: >-
       Each feature is built from straight segments of uneven length with sudden changes of slope. A short rough piece joins two features.
   - part: Rounding
-    does: The generator uses integer random numbers and rounds each point to whole millimetres. The same seed gives the same points on each browser engine.
+    does: >-
+      The generator uses integer random numbers and rounds each point to whole millimetres.
+      Whole millimetres absorb the last-bit differences of trigonometry between browser engines.
 
 rules:
   - Do not draw, edit or store the points of a track. The generator gives them.

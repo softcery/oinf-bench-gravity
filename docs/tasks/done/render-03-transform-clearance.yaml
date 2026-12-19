@@ -1,0 +1,39 @@
+id: render-03
+title: frame transform check and engine clearance
+after: [render-02]
+purpose: Prove the one-transform rule in a headless check and keep the engine art clear of the line.
+scope: The task changes the render layer, its headless check and the render document. It changes no camera rule and no layout.
+
+design:
+  - part: Transform record
+    does: The stub context records save, restore, translate and rotate calls in order, so a check can read the frame transform.
+  - part: One frame transform check
+    does: The check proves one save wraps one translate and one rotate, with the body and rider fills inside.
+  - part: Engine clearance
+    does: The drawn engine bottom stays above the engine collision points, so the art cannot graze the line before physics contacts.
+
+acceptance:
+  - The render check proves one frame transform wraps the body and the rider, with the wheels outside it.
+  - The engine art bottom and its outline ink stand 10 mm or more above the collision points.
+  - The render document names the shadow in the exception list of the drawn-object rule.
+
+steps:
+  - Record transform calls in the stub context.
+  - Add the frame transform check at rest.
+  - Raise the engine art bottom above the collision points.
+  - Name the shadow in the render rule.
+
+limits:
+  - The stub checks call order, not pixel output.
+
+results:
+  - text: The stub records the transform calls; one save wraps one translate, one rotate and the body and rider fills.
+    evidence: scripts/render-check.mjs
+  - text: The engine art bottom stands at frame local -0.02 m; art and ink stay 17 mm or more above the collision points at -0.05 m.
+    evidence: src/render.ts
+  - text: The render document names the rider figure, the start flag and the shadow in the exception.
+    evidence: docs/spec/render.yaml
+  - text: Fifteen headless checks pass with 0 failures; screenshots show the bike at rest and riding with the engine clear of the line.
+    evidence: scripts/shot.mjs
+
+references: {}

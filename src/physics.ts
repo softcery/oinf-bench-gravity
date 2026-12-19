@@ -7,13 +7,6 @@ const THROTTLE_RAMP_TIME = 0.2; // s, gas to full torque and back, of physics.ya
 // Substeps cap body travel at quarter wheel radius, so no body crosses thin line parts.
 const SUBSTEP_ADVANCE = BIKE.wheelRadius / 4;
 const SUBSTEP_MAX = 64;
-// Brake torque of physics.yaml, derived: the grip force at full bike weight times the
-// wheel radius. Held brakes lock loaded wheels, so grip limits the stop.
-const BRAKE_TORQUE =
-  BIKE.frictionCoefficient *
-  (BIKE.frameMass + BIKE.frontWheelMass + BIKE.rearWheelMass) *
-  BIKE.gravity *
-  BIKE.wheelRadius;
 
 export interface Vec {
   x: number;
@@ -112,6 +105,7 @@ export class World {
   readonly rear: Wheel;
   readonly league: League;
   readonly gravity: number;
+  readonly brakeTorque: number; // physics.yaml: grip force at the full bike weight on one wheel radius
   ramp = 0; // throttle ramp state, 0 to 1
   crashCause: CrashCause | null = null;
 
@@ -119,6 +113,12 @@ export class World {
     const { league, gravityLevel = 1, x = 0, lift = 0, track } = options;
     this.league = league;
     this.gravity = BIKE.gravity * gravityLevel;
+    // The brake takes this.gravity, so held brakes lock loaded wheels and grip limits the stop.
+    this.brakeTorque =
+      BIKE.frictionCoefficient *
+      (BIKE.frameMass + BIKE.frontWheelMass + BIKE.rearWheelMass) *
+      this.gravity *
+      BIKE.wheelRadius;
     this.track = [];
     if (track) {
       for (const p of track) this.addTrackPoint(p);
@@ -256,7 +256,7 @@ export class World {
         }
         const sign = Math.sign(spin);
         // toward zero spin, never past it
-        const torque = Math.min(BRAKE_TORQUE, (Math.abs(spin) * w.inertia) / dt);
+        const torque = Math.min(this.brakeTorque, (Math.abs(spin) * w.inertia) / dt);
         w.spinRate -= (sign * torque * dt) / w.inertia;
         tq += sign * torque; // the reaction drops the nose
       }

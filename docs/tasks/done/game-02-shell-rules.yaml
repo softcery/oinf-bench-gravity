@@ -1,0 +1,48 @@
+id: game-02
+title: plain keys, clear spawn and wired checks
+after: [game-01]
+purpose: Guard the ride keys from browser chords, start the bike clear of the flag, and drive the game checks through the real shell.
+scope: The task changes the shell layer, the page, the game check and the game document. It changes no physics, tracks or render rule.
+
+design:
+  - part: Plain action keys
+    does: The shell sets an action key only without Ctrl, Alt or Meta, the same guard as the restart key.
+  - part: Spawn past the flag
+    does: The bike starts a few metres past the start flag, and the distance counts from the spawn.
+  - part: Settings through the shell
+    does: >-
+      The shell exports the settings, the ride key, the ride start, the step and the bests map.
+      The page boots the loop through one call, so a headless run drives the same rules.
+
+acceptance:
+  - Ctrl, Alt or Meta with a ride key leaves both control axes at zero.
+  - The bike starts 4 m past the start flag and shows Distance 0 m.
+  - The game check starts real rides for all 20 league and gravity pairs through the settings.
+  - One best distance stands per set of settings, keyed by the shell itself.
+
+steps:
+  - Read action keys only plain, and release them under a modifier.
+  - Spawn the bike past the flag and count the distance from the spawn.
+  - Export the settings, the ride key, the ride start, the step and the bests map from the shell.
+  - Move the page start into one boot call behind the DOM.
+  - Drive the game checks through the exported shell.
+
+limits:
+  - Alt with an arrow stays the browser's chord; the game neither drives nor blocks it.
+  - The best distances end with the session, as the game document states.
+
+results:
+  - text: A screenshot holds Ctrl with gas for 2.5 s; the bike stays at Distance 0 m.
+    evidence: scripts/shot.mjs
+  - text: The bike spawns 4 m past the flag; the rest screenshot shows the pole clear of the bike and Distance 0 m.
+    evidence: scripts/shot.mjs
+  - text: Six headless checks pass with 0 failures.
+    evidence: scripts/game-check.mjs
+  - text: Each setting repeats its line, and 20 league and gravity pairs fill their worlds through the ride start.
+  - text: The 175cc best keeps its own key while a 100cc ride starts at 0 m.
+  - text: The page boots through the exported call; the loop stays only in the shell.
+    evidence: index.html
+  - text: The game document states the plain-key rule, the spawn past the flag and the distance from the spawn.
+    evidence: docs/spec/game.yaml
+
+references: {}

@@ -15,6 +15,7 @@ design:
       The front tyre is 2.75-21 and the rear tyre is 4.00-18, so each wheel has a radius of 0.33 m.
       The rider has a mass of 75 kg. The tyre friction coefficient is 1.0.
       The agent derives each input that no source gives, such as the wheel mass, the inertias and the damping, from the sizes and masses.
+      A free choice with no derivation stands as a decision in the physics rationale.
     cite: [beta2015, eu168, pacejka2012]
   - part: Gravity
     does: Gravity is 9.81 metres per second squared times the gravity level. It acts on each body at each moment.

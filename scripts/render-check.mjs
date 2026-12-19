@@ -18,13 +18,15 @@ function check(name, ok, detail) {
 const NO = { throttle: 0, lean: 0 };
 const GAS = { throttle: 1, lean: 0 };
 
-// A stub context records call counts, the styles behind stroke and fill, and the world
-// transform shift, so checks can read where the camera drew without a browser.
+// A stub context records call counts, the styles behind stroke and fill, the world
+// transform shift and the frame transform calls, so checks can read where the camera drew
+// without a browser.
 function stubCtx() {
   const n = {};
   const bumps = [];
   const strokes = [];
   const fills = [];
+  const events = [];
   let strokeStyle = '';
   let fillStyle = '#000';
   const bump = (k) => {
@@ -36,6 +38,7 @@ function stubCtx() {
     bumps,
     strokes,
     fills,
+    events,
     set strokeStyle(v) {
       strokeStyle = v;
     },
@@ -64,12 +67,25 @@ function stubCtx() {
     },
     fill: () => {
       fills.push(fillStyle);
+      events.push(`fill:${fillStyle}`);
       bump('fill');
     },
-    save: () => {},
-    restore: () => {},
-    translate: () => {},
-    rotate: () => {},
+    save: () => {
+      events.push('save');
+      bump('save');
+    },
+    restore: () => {
+      events.push('restore');
+      bump('restore');
+    },
+    translate: (x, y) => {
+      events.push({ translate: [x, y] });
+      bump('translate');
+    },
+    rotate: (a) => {
+      events.push({ rotate: a });
+      bump('rotate');
+    },
     fillText: (text) => bump(`text:${text}`),
   };
 }
@@ -143,6 +159,32 @@ const league = LEAGUES['175cc'];
   const bike = ctx.fills.filter((st) => st === '#cc2a1e').length;
   const gear = ctx.fills.includes('#8a8a8a') && ctx.fills.includes('#f2c400') && ctx.fills.includes('#20242a');
   check('bike body and rider drawn', bike >= 3 && gear, `red fills=${bike}`);
+  // render.yaml: frame, body and rider share one frame transform; the wheels stand outside it.
+  const ev = ctx.events;
+  const s0 = ev.indexOf('save');
+  const r0 = ev.indexOf('restore');
+  const inner = ev.slice(s0 + 1, r0);
+  const tr = inner.find((e) => typeof e === 'object' && e !== null && 'translate' in e);
+  const rot = inner.find((e) => typeof e === 'object' && e !== null && 'rotate' in e);
+  const oneTransform =
+    s0 >= 0 &&
+    r0 > s0 &&
+    ev.filter((e) => e === 'save').length === 1 &&
+    inner.filter((e) => typeof e === 'object' && e !== null && 'translate' in e).length === 1 &&
+    inner.filter((e) => typeof e === 'object' && e !== null && 'rotate' in e).length === 1;
+  const holdsArt = inner.includes('fill:#cc2a1e') && inner.includes('fill:#f2c400');
+  const framePose =
+    tr !== undefined &&
+    rot !== undefined &&
+    tr.translate[0] === pose.x &&
+    tr.translate[1] === pose.y &&
+    rot.rotate === pose.angle;
+  const wheelsOutside = ev.slice(0, s0).includes('fill:#fff');
+  check(
+    'one frame transform wraps body and rider',
+    oneTransform && holdsArt && framePose && wheelsOutside,
+    `saves=${ev.filter((e) => e === 'save').length}, at x=${tr?.translate?.[0].toFixed(2)} m, angle=${rot?.rotate.toFixed(3)} rad`,
+  );
 }
 
 // The camera springs toward the moving bike: the world-shift of the transform follows.

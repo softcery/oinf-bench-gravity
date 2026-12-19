@@ -1,8 +1,9 @@
-// Headless acceptance checks for physics-01, physics-02 and physics-03: rest sag, the drop, the roll,
-// the top speed per league, the lean spin limit, the nose in the air, the front wheel, the brake stop,
-// riding steps, spikes, drops and rough ground with no body inside the line, and the head crash.
+// Headless acceptance checks for physics-01, physics-02 and physics-03: rest sag, the 60 s stillness,
+// the drop, the roll, the top speed per league, the lean spin limit, the nose in the air, the front
+// wheel, the brake stop at each gravity, riding steps, spikes, drops and rough ground with no body
+// inside the line, and the head crash.
 // Usage: node scripts/physics-check.mjs
-import { BIKE, LEAGUES } from '../src/inputs.ts';
+import { BIKE, GRAVITY_LEVELS, LEAGUES } from '../src/inputs.ts';
 import { FRAME_POINTS, STEP_DT, World } from '../src/physics.ts';
 
 const NO_CONTROLS = { throttle: 0, lean: 0 };
@@ -44,6 +45,14 @@ check(
   speed(rest) < 0.02 && Math.abs(rest.frame.angularVelocity) < 0.02,
   `speed=${speed(rest).toFixed(4)} m/s`,
 );
+
+// The 60 s rest of physics-01: after 5 s the residual frame speed stays under 1e-14 m/s to 60 s.
+let lateSpeed = 0;
+for (let i = 0; i < Math.round(55 / STEP_DT); i += 1) {
+  rest.step(NO_CONTROLS);
+  lateSpeed = Math.max(lateSpeed, speed(rest));
+}
+check('rest holds 60 s', lateSpeed < 1e-14, `max frame speed over the last 55 s=${lateSpeed.toExponential(1)} m/s`);
 
 // Dropped from 0.5 m: comes to rest with at most one bounce. A bounce lifts both wheels 20 mm off the line.
 const drop = new World({ league, lift: 0.5 });
@@ -168,23 +177,30 @@ for (const [name, controls, lifts] of [
   check(label, lifts ? lift > 0.02 : lift <= 0.005, `front lift=${lift.toFixed(3)} m`);
 }
 
-// The brake stops the bike from its top speed, and grip limits the stop.
-const braked = new World({ league });
-run(braked, 12, GAS);
-const vTop = braked.frame.vel.x;
-const x0 = braked.frame.pos.x;
-let stopT = 0;
-while (Math.abs(braked.frame.vel.x) > 0.05 && stopT < 5) {
-  braked.step(BRAKE);
-  stopT += STEP_DT;
+// The brake stops the bike from its top speed at each gravity level, and grip limits the stop.
+for (const gl of GRAVITY_LEVELS) {
+  const braked = new World({ league, gravityLevel: gl });
+  const gripWeight = BIKE.frameMass + BIKE.frontWheelMass + BIKE.rearWheelMass;
+  const wanted = BIKE.frictionCoefficient * gripWeight * BIKE.gravity * gl * BIKE.wheelRadius;
+  run(braked, 12, GAS);
+  const vTop = braked.frame.vel.x;
+  const x0 = braked.frame.pos.x;
+  let stopT = 0;
+  while (Math.abs(braked.frame.vel.x) > 0.05 && stopT < 5) {
+    braked.step(BRAKE);
+    stopT += STEP_DT;
+  }
+  const gripStop = BIKE.frictionCoefficient * BIKE.gravity * gl;
+  const decel = vTop / stopT;
+  check(
+    `brake stop is grip limited at ${gl}G`,
+    Math.abs(braked.brakeTorque / wanted - 1) < 1e-9 &&
+      Math.abs(braked.frame.vel.x) <= 0.05 &&
+      decel <= 1.05 * gripStop &&
+      decel >= 0.75 * gripStop,
+    `torque=${braked.brakeTorque.toFixed(1)} N m wanted=${wanted.toFixed(1)} N m, from ${vTop.toFixed(2)} m/s in ${stopT.toFixed(2)} s over ${(braked.frame.pos.x - x0).toFixed(2)} m, mean decel=${decel.toFixed(2)} m/s2, grip=${gripStop.toFixed(2)} m/s2`,
+  );
 }
-const gripStop = BIKE.frictionCoefficient * BIKE.gravity;
-const decel = vTop / stopT;
-check(
-  'brake stop is grip limited',
-  Math.abs(braked.frame.vel.x) <= 0.05 && decel <= 1.05 * gripStop && decel >= 0.5 * gripStop,
-  `from ${vTop.toFixed(2)} m/s in ${stopT.toFixed(2)} s over ${(braked.frame.pos.x - x0).toFixed(2)} m, mean decel=${decel.toFixed(2)} m/s2, grip=${gripStop.toFixed(2)} m/s2`,
-);
 
 // Terrain helpers of physics-03: the line height at x, the distance from a point to the line,
 // and the count of bodies inside the solid side.

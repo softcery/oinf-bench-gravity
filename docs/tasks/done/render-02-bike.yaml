@@ -44,7 +44,7 @@ results:
     evidence: scripts/render-check.mjs
   - text: The shell passes the lean axis to each draw, zero after a crash, as physics ignores controls then.
     evidence: src/shell.ts
-  - text: Fourteen headless checks cover the poses, the body fills, the shadow fade and the earlier scene draws.
+  - text: Headless checks cover the poses, the body fills, the shadow fade and the earlier scene draws.
     evidence: scripts/render-check.mjs
   - text: Browser screenshots show the bike and rider at rest, leaning forward, leaning back and in the air above a pit.
     evidence: scripts/shot.mjs

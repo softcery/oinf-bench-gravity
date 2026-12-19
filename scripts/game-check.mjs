@@ -1,12 +1,12 @@
-// Headless acceptance checks for the game rules of the shell: the track changes with the difficulty
-// setting only, each league and gravity pair reaches physics, and one best distance stands per set of settings.
+// Headless acceptance checks for the game rules of the shell: the difficulty setting alone changes
+// the track, every league and gravity pair reaches its ride through the settings, and one best
+// distance stands per set of settings. The checks start real rides through the shell.
 // Usage: node scripts/game-check.mjs
-import { BIKE, LEAGUES } from '../src/inputs.ts';
-import { World } from '../src/physics.ts';
-import { DIFFICULTIES, TrackGenerator } from '../src/tracks.ts';
+import { BIKE, GRAVITY_LEVELS, LEAGUES } from '../src/inputs.ts';
+import { bests, newRide, ride, rideKey, settings, stepGame } from '../src/shell.ts';
+import { DIFFICULTIES } from '../src/tracks.ts';
 
-const SEED = 1234567;
-const GRAVITY_LEVELS = [0.5, 0.75, 1, 1.25, 1.5];
+const GAS = { throttle: 1, lean: 0 };
 let failures = 0;
 let checks = 0;
 function check(name, ok, detail) {
@@ -15,55 +15,74 @@ function check(name, ok, detail) {
   if (!ok) failures += 1;
 }
 
-function grown(seed, difficulty, toX) {
-  const g = new TrackGenerator(seed, difficulty);
-  g.ensureAhead(toX);
-  return JSON.stringify(g.points);
+function lineOf() {
+  return JSON.stringify(ride.world.track);
 }
 
-// Three difficulty settings on one seed give three lines; one setting gives one line.
+// Three difficulty settings give three lines; one setting gives one line.
 {
-  const lines = DIFFICULTIES.map((d) => grown(SEED, d, 300));
+  settings.difficulty = 'medium';
+  settings.league = '175cc';
+  settings.gravity = 1;
+  const lines = new Map();
+  for (const d of DIFFICULTIES) {
+    settings.difficulty = d;
+    newRide();
+    lines.set(d, lineOf());
+    newRide();
+    check(`${d} repeats its line`, lineOf() === lines.get(d), 'one setting gives one track');
+  }
+  const distinct = new Set(lines.values()).size;
   check(
     'difficulty changes the track',
-    new Set(lines).size === 3,
-    `${DIFFICULTIES.join(' ')} give ${new Set(lines).size} lines`,
+    distinct === DIFFICULTIES.length,
+    `${distinct} lines from ${DIFFICULTIES.join(' ')}`,
   );
-  const same = grown(SEED, 'medium', 300) === lines[1];
-  check('one setting gives one track', same, 'a new generator with the same seed and setting repeats the line');
 }
 
-// League and gravity reach physics only: every pair rides the difficulty's one line.
+// Every league and gravity pair reaches its world through newRide and leaves the line alone.
 {
-  const line = grown(SEED, 'medium', 300);
+  settings.difficulty = 'medium';
+  settings.league = '175cc';
+  settings.gravity = 1;
+  newRide();
+  const medium = lineOf();
   let ok = true;
-  for (const name of Object.keys(LEAGUES)) {
+  for (const [name, one] of Object.entries(LEAGUES)) {
     for (const g of GRAVITY_LEVELS) {
-      ok &&= grown(SEED, 'medium', 300) === line;
-      const world = new World({ league: LEAGUES[name], gravityLevel: g, x: 0, track: [] });
-      ok &&= world.gravity === BIKE.gravity * g && world.league === LEAGUES[name];
+      settings.league = name;
+      settings.gravity = g;
+      newRide();
+      ok &&= ride.world.league === one && ride.world.gravity === BIKE.gravity * g;
+      ok &&= lineOf() === medium;
     }
   }
   check(
-    'league and gravity leave the track alone',
+    'league and gravity fill the ride, not the line',
     ok,
-    `${Object.keys(LEAGUES).length * GRAVITY_LEVELS.length} pairs ride one line and fill their world`,
+    `${Object.keys(LEAGUES).length * GRAVITY_LEVELS.length} pairs ride one line through newRide`,
   );
 }
 
-// The best distance is keyed by the whole set of settings, not by the ride.
+// The best distance is keyed by the whole set of settings: step one ride, start others.
 {
-  const key = (d, league, g) => `${d} ${league} ${g}G`;
-  const bests = new Map();
-  const a = key('medium', '175cc', 1);
-  const b = key('hard', '175cc', 1);
-  bests.set(a, 42);
-  const kept = bests.get(a) === 42 && !bests.has(b);
-  bests.set(b, 7);
+  bests.clear();
+  settings.difficulty = 'medium';
+  settings.league = '175cc';
+  settings.gravity = 1;
+  newRide();
+  for (let i = 0; i < 900 && ride.world.crashCause === null; i += 1) stepGame(GAS);
+  const d = ride.distance;
+  const saved = ride.best;
+  settings.league = '100cc';
+  newRide();
+  const otherFresh = ride.best === 0;
+  settings.league = '175cc';
+  newRide();
   check(
     'one best per set of settings',
-    kept && bests.get(a) === 42 && bests.get(b) === 7,
-    'each set keeps its own best',
+    d > 10 && saved === bests.get(rideKey(settings)) && otherFresh && ride.best === saved,
+    `175cc keeps ${saved} m, 100cc starts at 0 m, distance after the run=${d} m, crash=${ride.world.crashCause}`,
   );
 }
 

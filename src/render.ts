@@ -39,9 +39,9 @@ export interface RiderPose {
 }
 
 const TAU = Math.PI * 2;
-const VIEW_METRES = 10; // metres in the canvas height; the bike takes about one eighth
+const VIEW_METRES = 10; // metres in canvas height; bike takes about one eighth
 const BAND_RISE = 1.4; // m, front-to-back shift of the terrain band at camera height
-const BAND_DEPTH = 20; // m, the far point above the camera that the back line leans to
+const BAND_DEPTH = 20; // m; far point above camera; back line leans to it
 const CAM_OMEGA = 4.2; // rad/s, the critically damped camera spring
 const LOOK_METRES = 2.8; // look-ahead at LOOK_SPEED metres per second and above
 const LOOK_SPEED = 6; // m/s
@@ -241,8 +241,8 @@ export class Renderer {
     this.rider.reset();
   }
 
-  // Draw one frame from the interpolated pose: from is the pre-step pose, f the accumulator
-  // fraction, time game seconds, lean the current lean axis. Sizes are device pixels.
+  // Draw one frame from interpolated poses: from is pre-step pose, f the accumulator fraction,
+  // time game seconds, lean current lean axis. Sizes are device pixels.
   draw(ctx: CanvasRenderingContext2D, ride: Ride, from: Pose, f: number, time: number, lean: number): void {
     const w = ctx.canvas.width;
     const h = ctx.canvas.height;
@@ -264,8 +264,8 @@ export class Renderer {
   }
 }
 
-// Front line bright green, back line a copy leaning to a point far above the camera,
-// one short darker line joining each pair. The band has no fill.
+// Front line bright green; back line a copy leaning far above camera; short darker lines join
+// each pair. Band has no fill.
 function drawBand(ctx: CanvasRenderingContext2D, track: readonly Vec[], camera: Camera, s: number, w: number): void {
   if (track.length < 2) return;
   const half = w / (2 * s) + 2;
@@ -310,7 +310,7 @@ function drawBand(ctx: CanvasRenderingContext2D, track: readonly Vec[], camera: 
   ctx.stroke();
 }
 
-// Green pennant on a black pole at the start point. The wave follows game time.
+// Green pennant on black pole at start point; pennant wave follows game time.
 function drawFlag(ctx: CanvasRenderingContext2D, track: readonly Vec[], time: number, s: number): void {
   if (track.length < 2) return;
   const base = trackYAt(track, 0);
@@ -407,9 +407,9 @@ const ENGINE: Pt[] = [
   [0.14, 0.18],
   [-0.12, 0.12],
   [-0.24, 0],
-  [-0.26, -0.06],
-  [-0.02, -0.13],
-  [0.24, -0.1],
+  [-0.26, -0.02],
+  [-0.02, -0.02],
+  [0.24, -0.02],
   [0.34, -0.02],
 ];
 

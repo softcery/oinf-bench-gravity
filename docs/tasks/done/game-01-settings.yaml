@@ -41,7 +41,7 @@ results:
     evidence: src/shell.ts
   - text: One best distance stands per set of settings, keyed by difficulty, league and gravity.
     evidence: src/shell.ts
-  - text: Four headless checks cover the difficulty-only track, the league and gravity wiring and the per-setting best.
+  - text: Headless checks cover the difficulty-only track, the league and gravity wiring and the per-setting best.
     evidence: scripts/game-check.mjs
   - text: The screenshot tool clicks selector levels and holds two keys at once, for the crash scenes.
     evidence: scripts/shot.mjs

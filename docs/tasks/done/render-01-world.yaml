@@ -48,7 +48,7 @@ results:
     evidence: src/shell.ts
   - text: The loop stops on a hidden page and starts again with an empty accumulator. Focus loss releases each key.
     evidence: src/shell.ts
-  - text: Nine headless checks cover the pose blend, camera follow, fixed scale and draw calls at rest, in air and crashed.
+  - text: Headless checks cover the pose blend, camera follow, fixed scale and draw calls at rest, in air and crashed.
     evidence: scripts/render-check.mjs
   - text: Browser screenshots show the scene at rest, on gas, in the air and after a crash, and the restart. The page logged no error.
     evidence: scripts/shot.mjs
