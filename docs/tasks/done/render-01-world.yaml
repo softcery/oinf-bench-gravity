@@ -1,0 +1,58 @@
+id: render-01
+title: playable game with plain drawing
+after: [physics-03, tracks-01]
+purpose: Make the game playable in the browser, with the terrain, a plain bike, the distance and the crash restart.
+scope: The task builds the render layer and the shell. It does not build the bike art, the rider or the selector.
+
+design:
+  - part: Render
+    does: >-
+      Render draws one frame from the interpolated bike and owns the camera state.
+      It draws the background, the terrain band, the start flag, a plain bike of lines and the display of render.yaml.
+  - part: Shell
+    does: >-
+      The shell runs the loop of architecture.yaml, maps the keys to controls and extends the track ahead of the bike.
+      It holds the rules of game.yaml for distance, best distance, crash restart, R and pause, on Medium, 175cc and 1G.
+
+acceptance:
+  - The game shows the scene of render.yaml with a plain bike, at rest, on gas, in the air and after a crash.
+  - A crash gives Crashed and a new ride with the best distance kept, and the page logs no error.
+
+steps:
+  - Build the render layer with interpolated pose, damped camera, scale, terrain band and start flag.
+  - Draw the plain bike of lines, with wheels, spokes, fork, swingarm and frame lines.
+  - Draw the display with distance and best at the top left and the message centred high.
+  - Build the shell with the key map, fixed settings, seeded track growth and the capped loop.
+  - Add the game rules for distance, best distance, crash message, timed restart, R and pause.
+  - Check the plain drawing headless with a stub context at rest, in air and crashed.
+  - Confirm the scenes in browser screenshots, with no page error logged.
+  - Update the architecture and render documents, then write the results.
+
+limits:
+  - The bike is plain lines until render-02. The selector comes in game-01.
+
+results:
+  - text: The render layer draws the background, the terrain band, the waving start flag, a plain bike of lines and the display.
+    evidence: src/render.ts
+  - text: The camera follows the frame centre with a look-ahead on a critically damped spring, in world units, unrounded.
+    evidence: src/render.ts
+  - text: Render blends the two poses by the step fraction, angles along the short way. It changes no state and owns no loop.
+    evidence: src/render.ts
+  - text: The shell runs the fixed-step loop with a 16-step cap, drops the rest, and maps keys to the two control axes.
+    evidence: src/shell.ts
+  - text: The shell grows the seeded track ahead of the bike and feeds each new point to physics.
+    evidence: src/shell.ts
+  - text: The page opens on Medium, 175cc and 1G. The selector and per-setting best distances come in game-01.
+    evidence: src/shell.ts
+  - text: A head crash shows Crashed, physics runs one second, then a new ride starts on the same track with the best kept. R restarts at each moment.
+    evidence: src/shell.ts
+  - text: The loop stops on a hidden page and starts again with an empty accumulator. Focus loss releases each key.
+    evidence: src/shell.ts
+  - text: Nine headless checks cover the pose blend, camera follow, fixed scale and draw calls at rest, in air and crashed.
+    evidence: scripts/render-check.mjs
+  - text: Browser screenshots show the scene at rest, on gas, in the air and after a crash, and the restart. The page logged no error.
+    evidence: scripts/shot.mjs
+  - text: The architecture document closed its missing-render issue. The render document records the plain bike as an issue until render-02.
+    evidence: docs/spec/render.yaml
+
+references: {}
